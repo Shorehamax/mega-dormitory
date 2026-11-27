@@ -239,6 +239,11 @@ public:
   std::string roadEndFloor = "2", roadLength = "24", driveX = "80", driveZ = "110",
               driveFloor = "2";
   Id selectedTeam = none;
+  Id inspectedStructure = none;
+  int structurePlanPage = 0, structureImpactPage = 0;
+  bool showStructureImpact = true;
+  enum class ImpactFilter { All, Property, Contents, Access };
+  ImpactFilter structureImpactFilter = ImpactFilter::All;
   std::map<Id, std::array<std::string, 3>> relocationInputs;
   std::map<Id, float> closetAnimation, curtainAnimation, lockerAnimation, characterHeading,
       walkBlend, liftDoorAnimation;
@@ -787,6 +792,8 @@ public:
   }
   void setWorld(World &&w) {
     world = std::make_unique<World>(std::move(w));
+    inspectedStructure = none;
+    structurePlanPage = structureImpactPage = 0;
     audioPositions.clear();
     smokeMasks.clear();
     feedbackSerial = world->newsSequence;
@@ -4178,6 +4185,263 @@ public:
     }
     return y;
   }
+  static const char *structuralTitle(const StructuralWork &job) {
+    if (job.replacesWall != none)
+      return "structure.edit_door";
+    switch (job.kind) {
+    case StructuralKind::Partition: return "structure.partition";
+    case StructuralKind::RemovePartition: return "structure.remove_wall";
+    case StructuralKind::RemoveFloor: return "structure.remove_floor";
+    case StructuralKind::RestoreFloor: return "structure.restore_floor";
+    case StructuralKind::Transport: return "traffic.build";
+    case StructuralKind::RemoveTransport: return "traffic.remove";
+    case StructuralKind::CutSlab: return "structure.cut_slab";
+    case StructuralKind::FillSlab: return "structure.fill_slab";
+    }
+    return "structure.title";
+  }
+  void openStructuralPlan(Id id) {
+    inspectedStructure = id;
+    structureImpactPage = 0;
+    showStructureImpact = true;
+    structureImpactFilter = ImpactFilter::All;
+    scrollOffset = 0;
+  }
+  static bool activeStructuralPlan(const StructuralWork &work) {
+    return work.state != StructuralState::Completed && work.state != StructuralState::Cancelled;
+  }
+  bool reviewingStructure() const {
+    return drawerOpen && tab == 4 && structuralOpen && inspectedStructure != none &&
+           std::size_t(inspectedStructure) < world->structuralWorks.size() &&
+           activeStructuralPlan(world->structuralWorks[inspectedStructure]);
+  }
+  static bool isWholeFloorWork(const StructuralWork &job) {
+    return job.kind == StructuralKind::RemoveFloor || job.kind == StructuralKind::RestoreFloor;
+  }
+  void showStructuralSite(const StructuralWork &job) {
+    setFirstPerson(false);
+    currentFloor = job.floor;
+    observerHeight = 0;
+    cutaway = true;
+    nextInstances = 0;
+    if (isWholeFloorWork(job)) {
+      cameraFocus = {};
+      const auto &floor = world->floorPlans[job.floor];
+      distance = float(std::max(floor.width, floor.depth));
+      pitch = .95f;
+    } else {
+      cameraFocus = job.site;
+      distance = 34;
+      pitch = .5f;
+    }
+  }
+  static ImpactFilter impactCategory(ClearanceKind kind) {
+    switch (kind) {
+    case ClearanceKind::Resident:
+    case ClearanceKind::Belonging:
+    case ClearanceKind::Remains:
+    case ClearanceKind::Vehicle:
+      return ImpactFilter::Contents;
+    case ClearanceKind::Walking:
+    case ClearanceKind::Exit:
+    case ClearanceKind::Ladder:
+    case ClearanceKind::Lift:
+    case ClearanceKind::LiftTrip:
+    case ClearanceKind::Road:
+      return ImpactFilter::Access;
+    default:
+      return ImpactFilter::Property;
+    }
+  }
+  std::string clearanceLabel(const ClearanceEntry &entry) {
+    auto &w = *world;
+    Id id = entry.id;
+    auto name = [&](Id resident) { return w.displayName(resident, locale.language); };
+    auto number = [&] { return " #" + std::to_string(id + 1); };
+    auto owner = [&](Id account) {
+      if (account == none)
+        return std::string{};
+      return " · " + t("structure.owner") + ": " +
+             (account == w.dormAccount ? t("manage.treasury") : shareholderName(account));
+    };
+    switch (entry.kind) {
+    case ClearanceKind::Bed: {
+      const auto &home = w.housing[id];
+      std::string tenant = home.tenant == none ? t("structure.vacant") : name(home.tenant);
+      return t("housing.bed") + number() + owner(home.owner) + " · " +
+             t("structure.tenant") + ": " + tenant;
+    }
+    case ClearanceKind::Facility: {
+      const auto &f = w.facilities[id];
+      return t(facilityKey(f.kind)) + number() + owner(f.owner);
+    }
+    case ClearanceKind::Wall:
+      return t("structure.wall") + number() + owner(w.interiorWalls[id].owner);
+    case ClearanceKind::Resident:
+      return t("structure.occupant") + " · " + name(id);
+    case ClearanceKind::Belonging: {
+      const auto &item = w.items[id];
+      return t(itemLabel(item.kind)) + number() + owner(item.owner);
+    }
+    case ClearanceKind::Remains:
+      return t("structure.remains") + " · " + name(id);
+    case ClearanceKind::Vehicle:
+      return t(vehicleKey(w.vehicles[id].kind)) + number() + owner(w.vehicles[id].owner);
+    case ClearanceKind::Walking:
+      return t("structure.walking_route") + " · " + name(id);
+    case ClearanceKind::Exit:
+      return t("structure.entrance_access");
+    case ClearanceKind::Ladder:
+      return t("structure.ladder_access") + number();
+    case ClearanceKind::Lift:
+      return t("structure.lift_access") + number() + owner(w.facilities[w.lifts[id].facility].owner);
+    case ClearanceKind::Road: {
+      const auto &road = w.roads[id];
+      return t(road.kind == RoadKind::Ramp ? "facility.ramp" : "facility.freight_lift") + number() +
+             owner(w.facilities[road.facility].owner);
+    }
+    case ClearanceKind::LiftTrip:
+      return t("structure.lift_trip") + " · " + name(id);
+    case ClearanceKind::Workspace: {
+      const auto &lease = w.workspaceLeases[id];
+      return t("structure.workspace_lease") + number() + " · " + t("structure.tenant") + ": " +
+             w.companies[lease.company].name;
+    }
+    case ClearanceKind::Locker: {
+      const auto &lease = w.storageLeases[id];
+      return t("structure.locker_lease") + number() + " · " + name(lease.holder) + " · " +
+             t("structure.stored_items") + ": " + std::to_string(lease.items.size());
+    }
+    case ClearanceKind::HousingWork:
+      return t("crew.housing") + number() + owner(w.housingWorks[id].payer);
+    case ClearanceKind::FacilityWork:
+      return t("crew.facility") + number() + owner(w.facilities[w.projects[id].facility].owner);
+    case ClearanceKind::Expansion:
+      return t("crew.expansion") + number() + owner(w.expansions[id].owner);
+    case ClearanceKind::StructuralWork:
+      return t(structuralTitle(w.structuralWorks[id])) + number() + owner(w.structuralWorks[id].payer);
+    }
+    return {};
+  }
+  float structuralImpactPanel(float x, float y, float width, Id id) {
+    auto &w = *world;
+    auto entries = w.inspectStructuralWork(id);
+    auto holds = std::count_if(entries.begin(), entries.end(),
+                               [](const auto &entry) { return entry.requiresClearance; });
+    y = ui.wrap(x, y, width,
+                t("structure.impact") + " · " + t("structure.outstanding") + ": " +
+                    std::to_string(holds),
+                15, hex(holds ? 0xe0bc76 : 0xa5cbb9)) + 8;
+    y = ui.wrap(x, y, width, t("structure.impact_help"), 12, hex(0x9fb4b7)) + 8;
+    constexpr std::array filterKeys{"structure.filter_all", "structure.filter_property",
+                                    "structure.filter_contents", "structure.filter_access"};
+    float buttonWidth = (width - 18) / filterKeys.size();
+    for (std::size_t i = 0; i < filterKeys.size(); ++i) {
+      auto filter = ImpactFilter(i);
+      if (ui.button(filterKeys[i], {x + (buttonWidth + 6) * i, y, buttonWidth, 27},
+                    t(filterKeys[i]), structureImpactFilter == filter)) {
+        structureImpactFilter = filter;
+        structureImpactPage = 0;
+      }
+    }
+    y += 34;
+    if (structureImpactFilter != ImpactFilter::All)
+      std::erase_if(entries, [&](const auto &entry) {
+        return impactCategory(entry.kind) != structureImpactFilter;
+      });
+    if (entries.empty())
+      return ui.wrap(x, y, width, t("structure.no_entries"), 13, hex(0x9fb4b7)) + 8;
+    std::stable_partition(entries.begin(), entries.end(),
+                          [](const auto &entry) { return entry.requiresClearance; });
+    constexpr int pageSize = 5;
+    if (entries.size() > pageSize)
+      y = historyPages("structureImpact", structureImpactPage, entries.size(), pageSize, x, y,
+                       width);
+    else
+      structureImpactPage = 0;
+    auto start = std::size_t(structureImpactPage * pageSize);
+    for (std::size_t row = start; row < std::min(start + pageSize, entries.size()); ++row) {
+      const auto &entry = entries[row];
+      y = ui.wrap(x, y, width, (entry.requiresClearance ? t("structure.clear_first") + " · " : "") +
+                                 clearanceLabel(entry),
+                  13, hex(entry.requiresClearance ? 0xe0bc76 : 0xc2d1ce)) + 2;
+      y = ui.wrap(x, y, width,
+                  t("status.floor") + " " + std::to_string(int(std::round(entry.where.y / 3)) + 1) +
+                      " · X/Z " + plotNumber(entry.where.x) + " / " + plotNumber(entry.where.z),
+                  11, hex(0x9fb4b7)) + 9;
+    }
+    return y;
+  }
+  float structuralJobPanel(float x, float y, float width, const StructuralWork &job) {
+    auto &w = *world;
+    std::string id = std::to_string(job.id);
+    y = ui.wrap(x, y, width, t(structuralTitle(job)) + " #" + std::to_string(job.id + 1), 16,
+                hex(0xe0bc76)) + 6;
+    y = ui.wrap(x, y, width, t("status.floor") + " " + std::to_string(job.floor + 1) + " · " +
+                               money(job.budget) + " · " +
+                               std::to_string(int(100 * (1 - job.remaining / job.total))) + "%",
+                13, hex(0xa5cbb9)) + 8;
+    if (job.kind == StructuralKind::CutSlab || job.kind == StructuralKind::FillSlab) {
+      const auto &cut = job.opening;
+      y = ui.wrap(x, y, width,
+                  "X/Z " + plotNumber(cut.x0) + " / " + plotNumber(cut.z0) + " · " +
+                      plotNumber(cut.x1 - cut.x0) + " × " + plotNumber(cut.z1 - cut.z0) + " m",
+                  13, hex(0x9fb4b7)) + 8;
+    } else if (isWholeFloorWork(job)) {
+      const auto &plan = w.floorPlans[job.floor];
+      y = ui.wrap(x, y, width, std::to_string(plan.width) + " × " + std::to_string(plan.depth) +
+                                 " m",
+                  13, hex(0x9fb4b7)) + 8;
+    }
+    if (!job.blocked.empty())
+      y = ui.wrap(x, y, width, t(job.blocked), 13, hex(0xd9a081)) + 8;
+    float half = (width - 8) / 2;
+    if (ui.button("locateStructure" + id, {x, y, half, 30}, t("structure.locate")))
+      showStructuralSite(job);
+    if (ui.button("structureDetails" + id, {x + half + 8, y, half, 30},
+                  t(showStructureImpact ? "structure.contract" : "structure.impact")))
+      showStructureImpact = !showStructureImpact;
+    y += 36;
+    if (showStructureImpact)
+      return structuralImpactPanel(x, y, width, job.id);
+    if (job.state == StructuralState::Proposed && job.actor == w.player) {
+      if (job.kind == StructuralKind::RemoveFloor) {
+        if (ui.button("prepareClearance" + id, {x, y, width, 32}, t("structure.prepare_clearance")))
+          act([&] { w.planFloorClearance(w.player, job.id); });
+        y += 38;
+      }
+      if (ui.button("fundStructure" + id, {x, y, width, 32}, t("build.fund")))
+        act([&] { w.fundStructuralWork(w.player, job.id); });
+      y += 38;
+    }
+    if (job.state != StructuralState::Proposed && job.team == none && selectedTeam != none) {
+      if (ui.button("assignStructure" + id, {x, y, width, 32}, t("structure.hire")))
+        act([&] { w.assignStructuralTeam(w.player, job.id, selectedTeam); });
+      y += 38;
+    }
+    if (job.team != none && w.constructionTeams[job.team].members.contains(w.player)) {
+      y = ui.wrap(x, y, width, t(job.supplied ? "build.materials_ready" : "build.materials_wait"),
+                  13, hex(0x9fb4b7)) + 8;
+      if (ui.button("walkStructure" + id, {x, y, width, 32}, t("action.walk")))
+        act([&] {
+          w.travel(w.player, w.structuralDestination(w.player, job.id), TaskKind::None, none);
+          paused = false;
+        });
+      y += 38;
+      if (ui.button("startStructure" + id, {x, y, width, 32}, t("build.start")))
+        act([&] {
+          w.beginStructuralWork(w.player, job.id);
+          paused = false;
+        });
+      y += 38;
+    }
+    if (job.actor == w.player) {
+      if (ui.button("cancelStructure" + id, {x, y, width, 32}, t("structure.cancel")))
+        act([&] { w.cancelStructuralWork(w.player, job.id); });
+      y += 38;
+    }
+    return y;
+  }
   float structuresPanel(float x, float y, float width) {
     auto &w = *world;
     if (ui.button("structuralOpen", {x, y, width, 36}, t("structure.title"), structuralOpen))
@@ -4185,6 +4449,36 @@ public:
     y += 46;
     if (!structuralOpen)
       return y;
+    if (reviewingStructure()) {
+      if (ui.button("backToPlans", {x, y, width, 32}, t("structure.back_to_plans"))) {
+        inspectedStructure = none;
+        scrollOffset = 0;
+      } else
+        return structuralJobPanel(x, y + 40, width, w.structuralWorks[inspectedStructure]) + 16;
+    }
+    std::vector<Id> visiblePlans;
+    for (const auto &job : w.structuralWorks)
+      if (activeStructuralPlan(job) &&
+          (job.floor == currentFloor || job.actor == w.player ||
+           (job.team != none && w.constructionTeams[job.team].members.contains(w.player))))
+        visiblePlans.push_back(job.id);
+    if (!visiblePlans.empty()) {
+      y = ui.wrap(x, y, width, t("structure.plans"), 15, hex(0xa5cbb9)) + 7;
+      constexpr int pageSize = 4;
+      if (visiblePlans.size() > pageSize)
+        y = historyPages("structurePlans", structurePlanPage, visiblePlans.size(), pageSize, x, y,
+                         width);
+      else
+        structurePlanPage = 0;
+      std::size_t start = structurePlanPage * pageSize;
+      for (std::size_t i = start; i < std::min(start + pageSize, visiblePlans.size()); ++i) {
+        const auto &job = w.structuralWorks[visiblePlans[i]];
+        if (ui.button("inspectStructure" + std::to_string(job.id), {x, y, width, 32},
+                      "#" + std::to_string(job.id + 1) + " · " + t(structuralTitle(job))))
+          openStructuralPlan(job.id);
+        y += 38;
+      }
+    }
     if (editingWall != none && (!w.interiorWalls[editingWall].active ||
                                 w.interiorWalls[editingWall].floor != currentFloor))
       editingWall = none;
@@ -4226,9 +4520,10 @@ public:
           Vec3 a{std::stof(buildX), currentFloor * 3.f, std::stof(buildZ)};
           float angle = std::stof(wallAngle) * .01745329252f;
           Vec3 b = a + Vec3{std::cos(angle), 0, std::sin(angle)} * std::stof(wallLength);
-          w.proposePartition(w.player, currentFloor, a, b, wallDoor, passage, offset);
-        } else {
-          w.proposeDoorwayEdit(w.player, editingWall, wallDoor, passage, offset);
+           openStructuralPlan(w.proposePartition(w.player, currentFloor, a, b, wallDoor, passage,
+                                                 offset));
+         } else {
+           openStructuralPlan(w.proposeDoorwayEdit(w.player, editingWall, wallDoor, passage, offset));
           editingWall = none;
         }
       });
@@ -4244,9 +4539,10 @@ public:
       if (ui.button("roadBuild" + std::to_string(int(kind)), {x, y, width, 32},
                     t(kind == RoadKind::Ramp ? "facility.ramp" : "facility.freight_lift")))
         act([&] {
-          w.proposeRoad(w.player, kind, currentFloor, std::stoi(roadEndFloor) - 1,
-                        {std::stof(buildX), currentFloor * 3.f, std::stof(buildZ)},
-                        std::stof(roadLength));
+           openStructuralPlan(w.proposeRoad(w.player, kind, currentFloor,
+                                            std::stoi(roadEndFloor) - 1,
+                                            {std::stof(buildX), currentFloor * 3.f,
+                                             std::stof(buildZ)}, std::stof(roadLength)));
         });
       y += 40;
     }
@@ -4254,7 +4550,7 @@ public:
       if (road.active && (road.from == currentFloor || road.to == currentFloor)) {
         if (ui.button("roadRemove" + std::to_string(road.id), {x, y, width, 32},
                       t("traffic.remove") + " #" + std::to_string(road.id + 1)))
-          act([&] { w.proposeRoadRemoval(w.player, road.id); });
+           act([&] { openStructuralPlan(w.proposeRoadRemoval(w.player, road.id)); });
         y += 40;
       }
     if (currentFloor > 0) {
@@ -4272,9 +4568,9 @@ public:
         if (ui.button("slabCut", {x, y, width, 34}, t("structure.cut_slab")))
           act([&] {
             float minX = std::stof(buildX), minZ = std::stof(buildZ);
-            w.proposeSlabWork(w.player, currentFloor,
-                              {minX, minX + std::stof(slabWidth), minZ,
-                               minZ + std::stof(slabDepth)}, false);
+             openStructuralPlan(w.proposeSlabWork(w.player, currentFloor,
+                                                  {minX, minX + std::stof(slabWidth), minZ,
+                                                   minZ + std::stof(slabDepth)}, false));
           });
         y += 42;
         const auto &openings = w.floorPlans[currentFloor].openings;
@@ -4283,7 +4579,7 @@ public:
           std::string coordinates = plotNumber(cut.x0) + " / " + plotNumber(cut.z0);
           if (ui.button("slabFill" + std::to_string(i), {x, y, width, 32},
                         t("structure.fill_slab") + " · " + coordinates))
-            act([&] { w.proposeSlabWork(w.player, currentFloor, cut, true); });
+             act([&] { openStructuralPlan(w.proposeSlabWork(w.player, currentFloor, cut, true)); });
           y += 40;
         }
       }
@@ -4291,7 +4587,8 @@ public:
                     t(w.floorPlans[currentFloor].deck ? "structure.remove_floor"
                                                       : "structure.restore_floor")))
         act([&] {
-          w.proposeFloorChange(w.player, currentFloor, !w.floorPlans[currentFloor].deck);
+           openStructuralPlan(w.proposeFloorChange(w.player, currentFloor,
+                                                   !w.floorPlans[currentFloor].deck));
         });
       y += 44;
       y = ui.wrap(x, y, width, t("structure.clearance_help"), 13, hex(0xa9b8bb)) + 12;
@@ -4312,7 +4609,7 @@ public:
         }
         if (ui.button("removeWall" + std::to_string(wall.id), {x, y, width, 32},
                       t("structure.remove_wall") + " #" + std::to_string(wall.id + 1)))
-          act([&] { w.proposePartitionRemoval(w.player, wall.id); });
+           act([&] { openStructuralPlan(w.proposePartitionRemoval(w.player, wall.id)); });
         y += 40;
       }
     if (ui.button("becomeForeman", {x, y, width, 34}, t("structure.become_foreman")))
@@ -4445,78 +4742,6 @@ public:
         y += 40;
       }
     }
-    for (auto &job : w.structuralWorks) {
-      if (job.state == StructuralState::Completed || job.state == StructuralState::Cancelled ||
-          (job.floor != currentFloor && job.actor != w.player &&
-           (job.team == none || !w.constructionTeams[job.team].members.contains(w.player))))
-        continue;
-      const char *kind = job.replacesWall != none                      ? "structure.edit_door"
-                         : job.kind == StructuralKind::CutSlab        ? "structure.cut_slab"
-                         : job.kind == StructuralKind::FillSlab       ? "structure.fill_slab"
-                         : job.kind == StructuralKind::Transport      ? "traffic.build"
-                         : job.kind == StructuralKind::RemoveTransport ? "traffic.remove"
-                         : job.kind == StructuralKind::Partition       ? "structure.partition"
-                         : job.kind == StructuralKind::RemovePartition ? "structure.remove_wall"
-                         : job.kind == StructuralKind::RemoveFloor     ? "structure.remove_floor"
-                                                                       : "structure.restore_floor";
-      y = ui.wrap(x, y, width, t(kind) + " #" + std::to_string(job.id + 1), 16, hex(0xe0bc76)) + 10;
-      ui.text(x, y,
-              money(job.budget) + " · " +
-                  std::to_string(int(100 * (1 - job.remaining / job.total))) + "%",
-              13, hex(0xa5cbb9));
-      y += 28;
-      if (job.kind == StructuralKind::CutSlab || job.kind == StructuralKind::FillSlab) {
-        const auto &cut = job.opening;
-        y = ui.wrap(x, y, width,
-                    plotNumber(cut.x0) + " / " + plotNumber(cut.z0) + " · " +
-                        plotNumber(cut.x1 - cut.x0) + " × " + plotNumber(cut.z1 - cut.z0) + " m",
-                    13, hex(0x9fb4b7)) + 10;
-      }
-      if (!job.blocked.empty())
-        y = ui.wrap(x, y, width, t(job.blocked), 13, hex(0xd9a081)) + 10;
-      if (job.state == StructuralState::Proposed && job.actor == w.player) {
-        if (job.kind == StructuralKind::RemoveFloor) {
-          if (ui.button("prepareClearance" + std::to_string(job.id), {x, y, width, 32},
-                        t("structure.prepare_clearance")))
-            act([&] { w.planFloorClearance(w.player, job.id); });
-          y += 40;
-        }
-        if (ui.button("fundStructure" + std::to_string(job.id), {x, y, width, 32}, t("build.fund")))
-          act([&] { w.fundStructuralWork(w.player, job.id); });
-        y += 40;
-      }
-      if (job.state != StructuralState::Proposed && job.team == none && selectedTeam != none) {
-        if (ui.button("assignStructure" + std::to_string(job.id), {x, y, width, 32},
-                      t("structure.hire")))
-          act([&] { w.assignStructuralTeam(w.player, job.id, selectedTeam); });
-        y += 40;
-      }
-      if (job.team != none && w.constructionTeams[job.team].members.contains(w.player)) {
-        y = ui.wrap(x, y, width, t(job.supplied ? "build.materials_ready" : "build.materials_wait"),
-                    13, hex(0x9fb4b7)) +
-            12;
-        if (ui.button("walkStructure" + std::to_string(job.id), {x, y, width, 32},
-                      t("action.walk")))
-          act([&] {
-            w.travel(w.player, w.structuralDestination(w.player, job.id), TaskKind::None, none);
-            paused = false;
-          });
-        y += 40;
-        if (ui.button("startStructure" + std::to_string(job.id), {x, y, width, 32},
-                      t("build.start")))
-          act([&] {
-            w.beginStructuralWork(w.player, job.id);
-            paused = false;
-          });
-        y += 40;
-      }
-      if (job.actor == w.player) {
-        if (ui.button("cancelStructure" + std::to_string(job.id), {x, y, width, 32},
-                      t("structure.cancel")))
-          act([&] { w.cancelStructuralWork(w.player, job.id); });
-        y += 44;
-      }
-    }
     for (const auto &job : w.structuralWorks)
       if (job.state == StructuralState::Cancelled && job.material != none &&
           !w.items[job.material].consumed && w.items[job.material].reservedAt == none &&
@@ -4548,6 +4773,8 @@ public:
   }
   float managementPanel(float x, float y, float width) {
     auto &w = *world;
+    if (reviewingStructure())
+      return structuresPanel(x, y, width);
     ui.text(x, y, t("manage.title"), 22, hex(0xe4e8e0));
     y += 45;
     if (w.config.layoutVersion > 1) {
@@ -5016,7 +5243,9 @@ public:
       bottom = workPanel(content.x, start, content.w);
     if (tab == 3)
       bottom = housingPanel(content.x, start, content.w);
-    if (tab == 4) {
+    if (tab == 4 && reviewingStructure()) {
+      bottom = managementPanel(content.x, bottom, content.w);
+    } else if (tab == 4) {
       auto &w = *world;
       bottom =
           ui.wrap(content.x, bottom, content.w,
@@ -6653,9 +6882,16 @@ public:
           }
         }
       }
+    auto showFootprint = [&](int width, int depth, Color color) {
+      float x = width * .5f, z = depth * .5f, y = currentFloor * 3.f + .08f;
+      std::array<Vec3, 4> corners = {{{-x, y, -z}, {x, y, -z}, {x, y, z}, {-x, y, z}}};
+      for (std::size_t i = 0; i < corners.size(); ++i)
+        cylinder(v, corners[i], corners[(i + 1) % corners.size()], .075f, color, 6);
+    };
+    const bool reviewingPlan = reviewingStructure();
     for (const auto &job : w.structuralWorks)
-      if (job.floor == currentFloor && job.state != StructuralState::Completed &&
-          job.state != StructuralState::Cancelled) {
+      if (job.floor == currentFloor && activeStructuralPlan(job) &&
+          (!reviewingPlan || job.id == inspectedStructure)) {
         if (job.wall != none) {
           const auto &wall = w.interiorWalls[job.wall];
           cylinder(v, wall.a + Vec3{0, .05f, 0}, wall.b + Vec3{0, .05f, 0}, .04f, hex(0xddba6a), 5);
@@ -6670,21 +6906,19 @@ public:
           for (std::size_t i = 0; i < corners.size(); ++i)
             cylinder(v, corners[i], corners[(i + 1) % corners.size()], .055f,
                      hex(job.kind == StructuralKind::CutSlab ? 0xddba6a : 0x76c0a7), 6);
+        } else if (reviewingPlan && isWholeFloorWork(job)) {
+          const auto &plan = w.floorPlans[job.floor];
+          showFootprint(plan.width, plan.depth,
+                        hex(job.kind == StructuralKind::RemoveFloor ? 0xddba6a : 0x76c0a7));
         }
         box(v, job.site + Vec3{0, .45f, -.8f}, {.9f, .9f, .08f}, hex(0xd4ad63));
       }
-    auto showFootprint = [&](int width, int depth) {
-      float x = width * .5f, z = depth * .5f, y = currentFloor * 3.f + .08f;
-      std::array<Vec3, 4> corners = {{{-x, y, -z}, {x, y, -z}, {x, y, z}, {-x, y, z}}};
-      for (std::size_t i = 0; i < corners.size(); ++i)
-        cylinder(v, corners[i], corners[(i + 1) % corners.size()], .075f, hex(0x76c0a7), 6);
-    };
-    if (drawerOpen && tab == 4 && expansionFloor == currentFloor && previewWidth > 0 &&
+    if (!reviewingPlan && drawerOpen && tab == 4 && expansionFloor == currentFloor && previewWidth > 0 &&
         w.floorPlans[currentFloor].deck)
-      showFootprint(previewWidth, previewDepth);
+      showFootprint(previewWidth, previewDepth, hex(0x76c0a7));
     for (const auto &expansion : w.expansions)
-      if (expansion.floor == currentFloor && !expansion.complete)
-        showFootprint(expansion.width, expansion.depth);
+      if (!reviewingPlan && expansion.floor == currentFloor && !expansion.complete)
+        showFootprint(expansion.width, expansion.depth, hex(0x76c0a7));
     if (currentFloor == 0 && w.config.layoutVersion > 1) {
       float front = w.layout(0).halfDepth();
       // A framed entrance hall with marked circulation aisles and service booths.
@@ -9394,6 +9628,26 @@ int runApplication(int argc, char **argv) {
                               ? w.proposeSlabWork(w.player, 1, replaySlab, false)
                               : w.proposePartition(w.player, 0, {70, 0, 160},
                                                    {78, 0, playAngled ? 168.f : 160.f}, true);
+        if (playSlab && !capture.empty()) {
+          app.structuralOpen = app.drawerOpen = true;
+          app.drawerSlide = 1;
+          app.tab = 4;
+          app.setFirstPerson(false);
+          app.currentFloor = 1;
+          app.cameraFocus = replaySlabCentre;
+          app.distance = 25;
+          app.pitch = .55f;
+          auto capturePlan = [&](Id plan, const char *suffix) {
+            app.openStructuralPlan(plan);
+            app.showStructuralSite(w.structuralWorks[plan]);
+            app.frame(0, capture.parent_path() / (capture.stem().string() + suffix));
+          };
+          capturePlan(constructionJob, "-proposal.ppm");
+          Id floorRemoval = w.proposeFloorChange(w.player, 1, false);
+          capturePlan(floorRemoval, "-clearance.ppm");
+          w.cancelStructuralWork(w.player, floorRemoval);
+          app.openStructuralPlan(constructionJob);
+        }
         auto &job = w.structuralWorks[constructionJob];
         Money startingBudget = job.budget * (playSlab ? 3 : playAngled ? 2 : 1);
         if (w.accounts[job.payer].balance < startingBudget)

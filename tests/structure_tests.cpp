@@ -121,6 +121,9 @@ static void cleared(World &w, int floor) {
       f.open = false;
       f.demolished = true;
     }
+  for (auto &vehicle : w.vehicles)
+    if (std::abs(vehicle.pos.y - floor * 3.f) < 1.8f)
+      vehicle.pos = {110 + vehicle.id * 3.f, 0, 170};
   w.invalidateGeometry(floor);
 }
 static void supply(World &w, Id job) {
@@ -306,9 +309,18 @@ int main() {
          rich(w);
          cleared(w, 5);
          int floors = w.config.floors;
-         Id p = w.proposeFloorChange(w.dormOwner, 5, false),
-            t = crew(w, w.structuralWorks[p].workshop);
-         w.fundStructuralWork(w.dormOwner, p);
+          Id p = w.proposeFloorChange(w.dormOwner, 5, false),
+             t = crew(w, w.structuralWorks[p].workshop);
+          auto oldParking = w.vehicles[2].pos;
+          w.vehicles[2].pos = {100, 15, 100};
+          auto impact = w.inspectStructuralWork(p);
+          require(std::any_of(impact.begin(), impact.end(), [](const ClearanceEntry &e) {
+                    return e.kind == ClearanceKind::Vehicle && e.id == 2 && e.requiresClearance;
+                  }),
+                  "The parked vehicle was missing from required clearance");
+          rejects([&] { w.fundStructuralWork(w.dormOwner, p); });
+          w.vehicles[2].pos = oldParking;
+          w.fundStructuralWork(w.dormOwner, p);
          w.assignStructuralTeam(w.dormOwner, p, t);
          supply(w, p);
          finish(w, p);
@@ -507,16 +519,31 @@ int main() {
          require(loaded.structuralWorks[edit].replacesWall == wall &&
                      loaded.clearPosition({74, 0, 100}),
                  "Pending edit or the live passage was lost on reload");
-         loaded.assignStructuralTeam(loaded.dormOwner, edit, team);
-         supply(loaded, edit);
-         finish(loaded, edit);
-         const auto &closed = loaded.interiorWalls[wall];
+          loaded.assignStructuralTeam(loaded.dormOwner, edit, team);
+          supply(loaded, edit);
+          place(loaded, 7, {74, 0, 94});
+          Vec3 destination{74, 0, 106};
+          loaded.travel(7, destination, TaskKind::None, none);
+          require(loaded.residents[7].route.size() == 2, "The old doorway wasn't used directly");
+          attend(loaded, edit);
+          loaded.structuralWorks[edit].remaining = 1;
+          loaded.structuralTick();
+          loaded.time += 10;
+          Vec3 before = loaded.position(7);
+          loaded.structuralTick();
+          const auto &closed = loaded.interiorWalls[wall];
          require(closed.active && closed.doorWidth == 2 && closed.doorOffset == 2 &&
                      !loaded.clearPosition({74, 0, 100}) && loaded.clearPosition({76, 0, 100}) &&
                      loaded.lineOfSight({76, 1.5f, 98}, {76, 1.5f, 102}) &&
                      !loaded.lineOfSight({74, 1.5f, 98}, {74, 1.5f, 102}) &&
                      loaded.accounts[loaded.structuralWorks[edit].escrow].balance == 0,
-                 "The installed edit did not preserve wall identity, move clearance or settle escrow");
+                  "The installed edit did not preserve wall identity, move clearance or settle escrow");
+          const auto &reroute = loaded.residents[7].route;
+          require(reroute.size() > 2 && loaded.near(7, before, .05f) &&
+                      length(reroute.back().p - destination) < .05f,
+                  "A resident did not detour from their current position around the closed passage");
+          loaded.advance(650);
+          require(loaded.near(7, destination, .05f), "The doorway detour never reached its goal");
          loaded.validate();
          std::filesystem::remove(path);
          std::filesystem::remove(path.string() + ".meta.json");
@@ -622,6 +649,24 @@ int main() {
     rejects([&] { w.proposeSlabWork(w.dormOwner, 1, {70, 70.1f, 139, 147}, false); });
     Id cut = w.proposeSlabWork(w.dormOwner, 1, opening, false);
     rejects([&] { w.proposeSlabWork(w.dormOwner, 1, opening, false); });
+    place(w, 7, middle);
+    Item belongings;
+    belongings.id = Id(w.items.size());
+    belongings.pos = {79.19f, 3, 143};
+    belongings.owner = w.residents[7].account;
+    w.items.push_back(belongings);
+    auto inspect = [&](ClearanceKind kind, Id id) {
+      auto entries = w.inspectStructuralWork(cut);
+      return std::any_of(entries.begin(), entries.end(), [&](const ClearanceEntry &e) {
+        return e.kind == kind && e.id == id && e.requiresClearance;
+      });
+    };
+    auto cash = w.accounts[w.dormAccount].balance;
+    require(inspect(ClearanceKind::Resident, 7) &&
+                inspect(ClearanceKind::Belonging, belongings.id) &&
+                w.accounts[w.dormAccount].balance == cash && w.clearPosition(middle),
+            "Inspecting a proposal missed a clearance entry or changed the world");
+    place(w, 7, {100, 0, 100});
     w.fundStructuralWork(w.dormOwner, cut);
     rejects([&] { w.commissionBed(w.dormOwner, 1, middle); });
     require(w.clearPosition(middle) && w.supportHeight(middle, 3.01f) == 3,
@@ -645,6 +690,15 @@ int main() {
     require(job.blocked == "structure.error.occupied" && w.clearPosition(middle) &&
                 w.near(7, middle, .05f),
             "Partial demolition removed support from under an occupant");
+    place(w, 7, {100, 0, 100});
+    w.advance(10);
+    w.structuralTick();
+    require(job.blocked == "structure.error.contents" && w.clearPosition(middle) &&
+                inspect(ClearanceKind::Belonging, belongings.id),
+            "The final site check ignored property displayed by the inspection");
+    w.items[belongings.id].pos = {100, 3, 143};
+    require(!inspect(ClearanceKind::Belonging, belongings.id),
+            "Inspection did not update after the property moved");
     place(w, 7, {65, 3, 143});
     w.travel(7, {86, 3, 143}, TaskKind::None, none);
     place(w, 8, {65, 3, 139});
@@ -765,6 +819,15 @@ int main() {
          rich(w);
          Id p = w.proposeFloorChange(w.dormOwner, 1, false);
          auto cash = w.accounts[w.dormAccount].balance;
+         auto impact = w.inspectStructuralWork(p);
+         require(std::any_of(impact.begin(), impact.end(), [&](const ClearanceEntry &e) {
+                   return e.kind == ClearanceKind::Bed && e.requiresClearance &&
+                          w.housing[e.id].tenant != none && w.housing[e.id].owner != none;
+                 }) &&
+                     std::any_of(impact.begin(), impact.end(), [](const ClearanceEntry &e) {
+                       return e.kind == ClearanceKind::Ladder && !e.requiresClearance;
+                     }),
+                 "The review did not identify occupied property and preserved access");
          int homes = 0;
          for (const auto &h : w.housing)
            if (h.floor == 1 && h.active)

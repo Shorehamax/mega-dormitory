@@ -8,9 +8,9 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M04.4** — Show affected owners, tenants, contents, access routes and outstanding clearance before funding; verify the complete M04 gate with a mixed interior and floor edit.
+**M05.1** — Connect read-only site surveys and itemized quotes to funding, then reconcile workshop procurement, physical delivery and attended execution across construction project types.
 
-This register contains **33 milestones / 132 tasks** for remaining work. **4 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
+This register contains **33 milestones / 132 tasks** for remaining work. **5 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
 The JSON [progress tracker](completion-progress.json) is authoritative. To update this document, edit that tracker and run `python3 tools/render_completion_plan.py` from the project root; use `--check` to check for drift. Root [AGENTS.md](../AGENTS.md) tells implementation sessions to resume this pointer.
 
@@ -260,7 +260,7 @@ Gate 3 evidence: B06/B07 execute in the native scheduler and provide actual care
 
 ### M04 — Arbitrary supported interior layouts and partial floor edits
 
-**Status:** in_progress · **Depends on:** M03 · **Phase:** P2
+**Status:** complete · **Depends on:** M03 · **Phase:** P2
 
 **Tasks**
 
@@ -273,7 +273,9 @@ Gate 3 evidence: B06/B07 execute in the native scheduler and provide actual care
 - [x] **M04.3** Make rendering, support, navigation, visibility, queues and lift/road links use the same edited geometry.
   - Evidence: docs/evidence/edited-geometry-verification.json: shared slab sight/rendering/support, ongoing pedestrian and vehicle journeys, reachable detours, blocked destinations, queues and transport regressions.
   - Evidence: docs/construction.md: route reconciliation after terrain edits and what happens when a destination is no longer usable.
-- [ ] **M04.4** Expose a usable planning interface that identifies affected owners, tenants, contents, access routes and required clearance.
+- [x] **M04.4** Expose a usable planning interface that identifies affected owners, tenants, contents, access routes and required clearance.
+  - Evidence: docs/evidence/m04-completion-verification.json: installed pre-funding site impact review, live occupant and item holds, whole-floor vehicle clearance and protected routes.
+  - Evidence: docs/construction.md: inspection, category filters, worksite preview and separate clearance/contract controls.
 
 **Gate — all must pass**
 
@@ -283,13 +285,24 @@ Gate 3 evidence: B06/B07 execute in the native scheduler and provide actual care
 
 **Requirement coverage:** R03, R19, R20, R32
 
-**Starting references:** [src/structures.cpp](../src/structures.cpp), [src/slab_work.cpp](../src/slab_work.cpp), [src/housing_work.cpp](../src/housing_work.cpp), [include/mega/layout.hpp](../include/mega/layout.hpp), [src/movement.cpp](../src/movement.cpp)
+**Starting references:** [src/structures.cpp](../src/structures.cpp), [src/slab_work.cpp](../src/slab_work.cpp), [src/construction_inspection.cpp](../src/construction_inspection.cpp), [src/housing_work.cpp](../src/housing_work.cpp), [include/mega/layout.hpp](../include/mega/layout.hpp), [src/movement.cpp](../src/movement.cpp)
+
+**Recorded milestone evidence:**
+
+- docs/evidence/m04-completion-verification.json: all three M04 criteria, 59 native and rendered suites, installed localized replay and follow-up retests.
+- docs/evidence/interior-placement-verification.json, docs/evidence/partial-slab-verification.json and docs/evidence/edited-geometry-verification.json: preceding geometry and construction checkpoints.
+
+Gate 1 evidence: Paid crews install and edit a real doorway and separately cut and rebuild the exact slab footprint on a running world; see docs/evidence/m04-completion-verification.json acceptance[0].
+
+Gate 2 evidence: Site impact shows outstanding clearance before funding. Occupants, possessions and vehicles hold work, and edits that cut off access are rejected; see docs/evidence/m04-completion-verification.json acceptance[1].
+
+Gate 3 evidence: Residents physically reach original destinations around the new gap and closed old doorway; unsupported goals are cancelled in place and drivers replan without jumping position; see docs/evidence/m04-completion-verification.json acceptance[2].
 
 <a id="m05"></a>
 
 ### M05 — Complete construction-company and worker execution
 
-**Status:** pending · **Depends on:** M04 · **Phase:** P2
+**Status:** in_progress · **Depends on:** M04 · **Phase:** P2
 
 **Tasks**
 
@@ -1017,3 +1030,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-27** — Completed M04.1: funded doorway edits preserve the installed wall until completion, and real bed, storage, workplace and service plots check continuous support and competing claims. Resident and possession clearance can hold final installation. M04.2 continues with partial slab cuts and repairs.
 - **2026-11-27** — Completed M04.2: rectangular slab work uses persistent funded plans, real crew work, clearance and exact cut/fill geometry. Footprint expansion shows a perimeter preview and quote for independent dimensions. M04.3 continues with live route, queue, visibility and transport reconciliation.
 - **2026-11-27** — Completed M04.3: edited geometry replans active pedestrian and vehicle paths without moving their bodies, protects reservation timing, and uses rendered slab geometry for sight. M04.4 now owns clearer plan impact and the full M04 gate.
+- **2026-11-27** — Completed M04.4 and the M04 gate: proposals show property, tenants, contents, access and live clearance before funding; completed wall and slab edits preserve physical routes and reroute active journeys. M05.1 starts common construction surveys, quotes and contract execution.

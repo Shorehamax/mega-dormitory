@@ -1,0 +1,36 @@
+{
+  "recorded": "2026-11-27",
+  "milestone": "M04",
+  "task": "M04.4",
+  "code_predecessor": "bfc0e513257113f16d42f2c9d19471c7bad204c6",
+  "installed_executable_sha256": "a3f86ac178e79bc59abc9674c68bf92eb0bf162e42228c3d170f9c9bc0da029d",
+  "acceptance": [
+    {
+      "criterion": "A player can change an interior and cut/rebuild part of a floor while the world runs; the same opening exists visually and physically.",
+      "evidence": "The angled construction and slab work playthroughs run paid crew contracts for an installed doorway edit and a rectangular cut followed by a separately funded rebuild. Physical clearance, slab support, sight and smoke checks follow the installed geometry. Flexible construction tests preserve the live wall while an edit is pending and preserve the exact opening and its rebuild across save/reload."
+    },
+    {
+      "criterion": "An invalid plan explains the conflict and cannot silently remove occupancy, possessions or access.",
+      "evidence": "The Site impact review shows a quote, owners, tenants, loose and stored property, local access, and clearance entries before funding. Inspection is read-only and changes with the live site. The construction suite rejects sealing a furnished or occupied route and overlapping protected plots. A partial cut waits first for a resident and then for belongings at the edge; a vehicle prevents whole-floor funding. Preparing separate relocation and demolition agreements does not pay for them or clear existing property."
+    },
+    {
+      "criterion": "NPCs reroute after completed edits and never teleport across missing support or sealed doors.",
+      "evidence": "Residents already en route detour around both the cut and the old doorway after it closes, starting from their current positions and reaching the original destinations. A target inside the cut cancels its trip in place. Vehicle traffic checks that a replacement path avoids the opening while the vehicle stays where it was. Angled-wall, queue, lift, smoke and body physics coverage exercise shared geometry and protected access."
+    }
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "coverage": "59/59 suites pass with Vulkan enabled, covering structural edits, whole-floor and partial clearance, route reconciliation, co-operative construction, private property and imported saves."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(flexible_construction|vulkan_partial_slab|vulkan_angled_construction|vulkan_construction_playthrough|multilingual_ui|localization_catalogues)$'",
+      "coverage": "6/6 focused suites pass after the UI layout and doorway reroute checks. The final treasury translation also passes both locale suites and flexible_construction."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --playtest-slab-work --lang fr --width 1000 --height 720 --capture <path>",
+      "coverage": "Installed runtime verifies. Inspected the unfunded cut and separate whole-floor review with owner, tenant, quote, clearance and category filters, then the paid opening and rebuilt floor. The final 1000×720 review shows the selected footprint. Live support follows the actual edit. 1,424 translation keys match across English, French and Chinese."
+    }
+  ],
+  "next": "M05.1 — unify surveying, quotes, permits, procurement and execution across construction project types."
+}

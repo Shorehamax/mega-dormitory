@@ -242,6 +242,12 @@ bool World::floorCleared(int floor, Id except) const {
   for (const auto &road : roads)
     if (road.active && floor >= road.from && floor <= road.to)
       return false;
+  auto level = layout(floor);
+  for (const auto &vehicle : vehicles)
+    if (std::abs(vehicle.pos.y - floor * 3.f) < 1.8f &&
+        std::abs(vehicle.pos.x) <= level.halfWidth() &&
+        std::abs(vehicle.pos.z) <= level.halfDepth())
+      return false;
   for (const auto &h : housing)
     if (h.floor == floor && h.active)
       return false;
@@ -341,7 +347,8 @@ void World::planFloorClearance(Id actor, Id id) {
       throw std::runtime_error("structure.error.clearance");
   for (const auto &f : facilities)
     if (f.floor == p.floor && !f.demolished &&
-        (leasedWorkspaces.contains(f.id) || activeFires.contains(f.id)))
+        (leasedWorkspaces.contains(f.id) || activeFires.contains(f.id) ||
+         (f.kind == FacilityKind::Locker && storageFacilityBusy(f.id))))
       throw std::runtime_error("structure.error.clearance");
   for (Id home : floorHomes[p.floor]) {
     const auto &h = housing[home];

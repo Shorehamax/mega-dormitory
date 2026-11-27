@@ -2,6 +2,15 @@
 
 Open **Management → Interior & structural works**. Dormitory owners can commission changes to the common structure; Cheat mode also permits them. Construction requires a real funded contract. Proposing a plan does not change collision or spend its construction budget.
 
+New proposals open a **Site impact** review. Reopen pending work from **Active plans**. The review shows
+the quote, floor, affected property with its owners and tenants, loose contents, and local access
+including crossing foot routes and lift or road links. Entries marked **Clearance needed** are shown
+first. They update as people move or clear the site. Filter by **Property**, **On site** or **Access**.
+**Show worksite** centres the camera on the selected footprint;
+**Contract & funding** opens the contract controls. Whole-floor work needs clearance before funding;
+a partial opening may be funded while the site is still occupied, but the crew cannot cut until the
+footprint is clear.
+
 ## Interior layouts
 
 Set the starting X/Z coordinates, angle in degrees and length to create connected partitions and rooms. Segments can face any horizontal angle and are 2.5–64 metres long, 18 cm thick and 2.7 metres tall. An open doorway is 2.15 metres high. Its width is adjustable from 1.1 to 4 metres, with at least 30 cm of wall at each end. Its offset is measured from the wall's centre towards the end of the segment; reversing the segment reverses the offset.
@@ -34,9 +43,9 @@ Openings must leave a supporting margin, keep clear of ladders, lifts, links, wa
 
 When a wall, bed, road job or slab cut crosses an active route, the affected resident replans from their current position to the same destination if it remains reachable. An unsupported destination cancels the trip. Admitted services keep their places while routing to a reachable station; an unreachable station releases its reservation. Automatic drivers replan affected journeys and leave the vehicle where it is if a path is unavailable. Walkers keep room beside cut edges and vehicle plans clear them with the whole vehicle footprint. Vertical sight checks the same slab pieces the renderer draws.
 
-Propose removal on any level above the entrance. **Prepare separate clearance offers** creates outstanding bed-relocation and facility-demolition proposals without granting consent, spending their budgets or deleting property. Existing leases and active fires block the batch before proposals are created. Existing claims are reused rather than duplicated.
+Propose removal on any level above the entrance. **Prepare separate clearance offers** creates outstanding bed-relocation and facility-demolition proposals without granting consent, spending their budgets or deleting property. Workspace and locker leases and active fires block the batch before proposals are created. Existing claims are reused rather than duplicated.
 
-Resolve those contracts first: even vacant owned beds must be removed, businesses must complete demolition, and partitions, loose belongings and remains must be cleared. Residents, routes ending on the level and lift journeys must also clear it. Funding is refused until the level is clear; final clearance is checked again before the slab disappears. Funding locks out new beds, facilities and expansion on that level.
+Resolve those contracts first: even vacant owned beds must be removed, businesses must complete demolition, and partitions, loose belongings, remains and vehicles must be cleared. Residents, routes ending on the level and lift journeys must also clear it. Funding is refused until the level is clear; final clearance is checked again before the slab disappears. Funding locks out new beds, facilities and expansion on that level.
 
 For whole-floor removal and rebuilding, the crew works from a supported lower landing. Removal preserves the level number, other floors, continuous ladders and structural columns. It removes the slab in both renderer paths and from physical support. Bodies can fall through the resulting void and receive the existing fall damage. Residents cannot dismount ladders onto a removed level. Lift stops on that level are removed. Rebuilding the slab uses another funded, supplied and attended contract; lift stops are not silently restored. The entrance slab is protected. Load-bearing-column editing and collapse analysis remain separate work.
 
@@ -60,6 +69,6 @@ The rendered scenario also exposed a ladder-entry deadlock. Landing entrants now
 
 `cooperative_construction_contracts` checks shared escrow/wages, physical attendance, supplied jobs, original-lead inspection, job exclusivity, dismissal, voluntary dispatch, save/load, all four contract types and recoverable expansion cargo. `--playtest-crew` runs actual workshop staffing, material hauling, paid assistance and facility completion in an isolated rendered world, with continuous movement checks.
 
-`--playtest-slab-work` runs a cut and exact rebuild on an occupied building using crew work and escrow. It checks live walking support before and after rebuilding and records the outlined plan and the finished floor when asked to capture frames.
+`--playtest-slab-work` runs a cut and exact rebuild on an occupied building using crew work and escrow. It checks live walking support before and after rebuilding. With `--capture` it also records the unfunded proposal, whole-floor clearance review, opening and rebuilt slab.
 
 Automatic builders arriving at a new-build workshop after clock-off wait until their next shift before buying or collecting materials. A shipment already carried to site can be set down after hours, but construction and wages do not begin until an attended working shift. Site arrivals after shift end retain the same paid contract and supplied crate.

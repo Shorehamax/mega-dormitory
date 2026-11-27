@@ -198,6 +198,16 @@ struct StructuralWork {
   std::string blocked;
   DeckCut opening;
 };
+enum class ClearanceKind {
+  Bed, Facility, Wall, Resident, Belonging, Remains, Vehicle, Walking, Exit, Ladder, Lift, Road,
+  LiftTrip, Workspace, Locker, HousingWork, FacilityWork, Expansion, StructuralWork
+};
+struct ClearanceEntry {
+  ClearanceKind kind;
+  Id id = none;
+  Vec3 where{};
+  bool requiresClearance = false;
+};
 struct ConstructionTeam {
   Id id = none, workshop = none, foreman = none, work = none, contract = none;
   std::set<Id> members;
@@ -1328,6 +1338,7 @@ public:
   void validateCrewContracts() const;
   bool builderCommitted(Id worker) const;
   void validateStructures() const;
+  std::vector<ClearanceEntry> inspectStructuralWork(Id work) const;
   void checkPartition(Id wall, Id replaces = none);
   void checkInteriorEgress(int floor, Vec3 from) const;
   void checkInteriorPlot(int floor, const Obstacle &plot, Id skipHome, Id skipFacility) const;

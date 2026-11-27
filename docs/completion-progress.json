@@ -24,9 +24,9 @@
     "Creative mode (superseded by Survival, Manager and Cheat)"
   ],
   "current": {
-    "milestone": "M04",
-    "task": "M04.4",
-    "next_action": "Show affected owners, tenants, contents, access routes and outstanding clearance before funding; verify the complete M04 gate with a mixed interior and floor edit."
+    "milestone": "M05",
+    "task": "M05.1",
+    "next_action": "Connect read-only site surveys and itemized quotes to funding, then reconcile workshop procurement, physical delivery and attended execution across construction project types."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -909,7 +909,7 @@
       "id": "M04",
       "phase": "P2",
       "title": "Arbitrary supported interior layouts and partial floor edits",
-      "status": "in_progress",
+      "status": "complete",
       "depends_on": [
         "M03"
       ],
@@ -922,6 +922,7 @@
       "sources": [
         "src/structures.cpp",
         "src/slab_work.cpp",
+        "src/construction_inspection.cpp",
         "src/housing_work.cpp",
         "include/mega/layout.hpp",
         "src/movement.cpp"
@@ -957,8 +958,11 @@
         {
           "id": "M04.4",
           "title": "Expose a usable planning interface that identifies affected owners, tenants, contents, access routes and required clearance.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/m04-completion-verification.json: installed pre-funding site impact review, live occupant and item holds, whole-floor vehicle clearance and protected routes.",
+            "docs/construction.md: inspection, category filters, worksite preview and separate clearance/contract controls."
+          ]
         }
       ],
       "acceptance": [
@@ -966,16 +970,23 @@
         "An invalid plan explains the conflict and cannot silently remove occupancy, possessions or access.",
         "NPCs reroute after completed edits and never teleport across missing support or sealed doors."
       ],
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/m04-completion-verification.json: all three M04 criteria, 59 native and rendered suites, installed localized replay and follow-up retests.",
+        "docs/evidence/interior-placement-verification.json, docs/evidence/partial-slab-verification.json and docs/evidence/edited-geometry-verification.json: preceding geometry and construction checkpoints."
+      ],
       "blocker": null,
-      "acceptance_evidence": [],
-      "completed_on": null
+      "acceptance_evidence": [
+        "Paid crews install and edit a real doorway and separately cut and rebuild the exact slab footprint on a running world; see docs/evidence/m04-completion-verification.json acceptance[0].",
+        "Site impact shows outstanding clearance before funding. Occupants, possessions and vehicles hold work, and edits that cut off access are rejected; see docs/evidence/m04-completion-verification.json acceptance[1].",
+        "Residents physically reach original destinations around the new gap and closed old doorway; unsupported goals are cancelled in place and drivers replan without jumping position; see docs/evidence/m04-completion-verification.json acceptance[2]."
+      ],
+      "completed_on": "2026-11-27"
     },
     {
       "id": "M05",
       "phase": "P2",
       "title": "Complete construction-company and worker execution",
-      "status": "pending",
+      "status": "in_progress",
       "depends_on": [
         "M04"
       ],
@@ -2671,6 +2682,10 @@
     {
       "date": "2026-11-27",
       "change": "Completed M04.3: edited geometry replans active pedestrian and vehicle paths without moving their bodies, protects reservation timing, and uses rendered slab geometry for sight. M04.4 now owns clearer plan impact and the full M04 gate."
+    },
+    {
+      "date": "2026-11-27",
+      "change": "Completed M04.4 and the M04 gate: proposals show property, tenants, contents, access and live clearance before funding; completed wall and slab edits preserve physical routes and reroute active journeys. M05.1 starts common construction surveys, quotes and contract execution."
     }
   ],
   "open_defects": [
