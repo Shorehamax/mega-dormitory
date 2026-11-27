@@ -364,7 +364,9 @@ int main() {
     }
   });
   test("Prepaid service completes without taking money again", [] {
-    auto w = imported();
+    auto j = fixture();
+    j["arrays"]["born"][0] = 480 - 3 * 525600.;
+    auto w = imported(j);
     while (!w.events.empty())
       w.events.pop();
     for (auto &r : w.residents)
@@ -385,7 +387,8 @@ int main() {
     w.refreshServices();
     w.advance(600);
     w.validate();
-    require(w.residents[0].queuedAt == none &&
+    require(w.residents[0].age == 3 && w.residents[0].queuedAt == none &&
+                w.residents[0].hunger < .2f &&
                 w.accounts[w.residents[0].account].balance == wallet &&
                 w.accounts[w.facilities[0].owner].balance == owner,
             "Prepaid service failed/double charged");

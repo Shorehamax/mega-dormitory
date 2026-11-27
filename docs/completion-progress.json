@@ -25,8 +25,8 @@
   ],
   "current": {
     "milestone": "M03",
-    "task": "M03.3",
-    "next_action": "Connect actual guardian moves and protected budgets to dependent food, safe beds, staffed schooling and medical access; verify real care and the consequences of missing resources."
+    "task": "M03.4",
+    "next_action": "Keep private care and dependent needs consistent through absence, family or household separation, death and emigration; allow a qualified adult to take over in person and verify the complete M03 gate."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -871,8 +871,11 @@
         {
           "id": "M03.3",
           "title": "Connect dependent care to actual caregivers, food, housing, school, medical access and household finances.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/dependent-care-verification.json: escorted staffed meal and clinic visits, a physically reached bed and funded rent, staffed school, reserve rechecks, lost care, browser services and the existing household supply chain.",
+            "docs/lifecycle.md: player/NPC care, funding and interruption rules; 58 native/rendered suites and four sanitizer suites pass."
+          ]
         },
         {
           "id": "M03.4",
@@ -2627,6 +2630,10 @@
     {
       "date": "2026-11-27",
       "change": "Continued from the other session's published M03.1 checkpoint (83d29f2). Completed M03.2: persistent guardian appointments and consent, real age-specific care needs and routines, birth-clock transitions, and localized family controls with save/migration evidence. M03 remains active; next M03.3 connects care to physical resources and services."
+    },
+    {
+      "date": "2026-11-27",
+      "change": "Completed M03.3: physical dependent care, staffed lessons and treatment, reachable bed leases, and permission to spend above the guardian's protected reserve. Verified real checkout, reload, interruption and deprivation. Next M03.4 handles unavailable caregivers and succession."
     }
   ],
   "open_defects": [

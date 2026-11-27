@@ -346,6 +346,19 @@ void World::repriceHousing() {
     }
 }
 void World::rentHome(Id id, Id unit) {
+  leaseHome(id, unit, id);
+}
+void World::rentDependentHome(Id guardian, Id child, Id unit) {
+  const auto &bed = housing.at(unit);
+  Vec3 where = homePosition(unit);
+  if (guardian == none || guardianOf(child) != guardian ||
+      !near(guardian, where, 2.5f) || dangerAt(where) > .02f ||
+      std::abs(supportHeight(where, where.y + .15f) - where.y) > .15f ||
+      dependentFunds(guardian, child) < bed.rent)
+    throw std::runtime_error("family.care_no_bed");
+  leaseHome(child, unit, guardian);
+}
+void World::leaseHome(Id id, Id unit, Id payer) {
   auto &r = residents.at(id);
   auto &h = housing.at(unit);
   if (!r.alive || !r.present || !h.active || (h.tenant != none && h.tenant != id))
@@ -356,7 +369,7 @@ void World::rentHome(Id id, Id unit) {
       throw std::runtime_error("This bed is reserved for removal");
   if (h.tenant == id)
     return;
-  pay(r.account, h.owner, h.rent, "housing-rent");
+  pay(residents[payer].account, h.owner, h.rent, "housing-rent");
   Id old = residentHomes.at(id);
   if (old != none)
     housing[old].tenant = none;

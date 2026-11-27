@@ -44,7 +44,7 @@ PlanChange World::serviceProblem(Id id, Id fid, bool joining) const {
     return PlanChange::NoStock;
   if (joining && f.queue.size() >= 64)
     return PlanChange::FullQueue;
-  if (accounts[residents[id].account].balance < f.price)
+  if (servicePayer(id, fid, f.price) == none)
     return PlanChange::Funds;
   if (!dailyServiceAllowed(id, fid, f.price))
     return PlanChange::Savings;
@@ -187,7 +187,7 @@ void World::resumeAfterService(Id person, Id fid) {
   // Keep the resident's existing periodic decision chain; a meal must not spawn
   // another permanent chain of decision events.
   decide(person, false);
-  if (r.activity == Activity::Idle && r.route.empty())
+  if (r.age >= 6 && r.activity == Activity::Idle && r.route.empty())
     clearServiceArea(person, fid);
 }
 } // namespace mega

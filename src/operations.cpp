@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cmath>
 namespace mega {
-Id World::serviceChoice(Id id, FacilityKind kind) const {
+Id World::serviceChoice(Id id, FacilityKind kind, bool escortedPlan) const {
   const auto &r = residents.at(id);
   Vec3 p = position(id);
   Id best = none;
@@ -16,7 +16,8 @@ Id World::serviceChoice(Id id, FacilityKind kind) const {
            (kind == FacilityKind::Food &&
             (f.kind == FacilityKind::Cafe || (f.kind == FacilityKind::Shop && r.hunger > .9f)))) &&
           f.open && f.stock > 0 && !serviceRetryPending(id, f.id) && accessAllowed(id, f.id) &&
-          accounts[r.account].balance >= f.price && f.queue.size() < 64 && operational(f.id)) {
+           f.queue.size() < 64 && operational(f.id) &&
+           servicePayer(id, f.id, f.price, escortedPlan) != none) {
         // Compare the walking/climbing time and expected queue, not just straight-line distance.
         double seconds = (std::hypot(p.x - f.pos.x, p.z - f.pos.z) / walkingSpeed(id) +
                           std::abs(p.y - f.pos.y) / 3.0) *
@@ -274,6 +275,14 @@ void World::settleRent(Id id) {
   if (amount) {
     pay(r.account, h.owner, amount, "daily-rent");
     h.arrears -= amount;
+  }
+  Id guardian = r.age < 18 ? guardianOf(id) : none;
+  if (guardian != none && h.arrears > 0) {
+    Money support = std::min(h.arrears, dependentFunds(guardian, id));
+    if (support > 0) {
+      pay(residents[guardian].account, h.owner, support, "dependent-rent");
+      h.arrears -= support;
+    }
   }
   if (h.arrears > 0)
     r.happiness = std::max(0.f, r.happiness - .025f);

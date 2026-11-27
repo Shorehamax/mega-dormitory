@@ -91,6 +91,8 @@ void World::acceptGuardianship(Id candidate, Id child) {
       guardianOf(child) != prior || !guardianMeeting(*this, prior, child, candidate) ||
       trust(prior, candidate) < .5f || trust(candidate, prior) < .5f)
     throw std::runtime_error("family.error.guardian");
+  endDependentVisit(child);
+  life.careSponsor = none;
   life.guardian = candidate;
   clearGuardianOffer(life);
   Id group = householdOf(child);
@@ -393,9 +395,12 @@ void World::lifecycleTick() {
                                (priorAge < 13 && age >= 13) ||
                                (priorAge < 18 && age >= 18)))
         setAgeSleepSchedule(person);
+      if ((age >= 6 && !life.careBed) || age >= 18)
+        endDependentVisit(actor);
       if (age >= 18) {
         life.guardian = none;
         clearGuardianOffer(life);
+        life.careSponsor = none;
         Id group = householdOf(actor);
         if (group != none)
           households[group].dependents.erase(actor);
@@ -480,7 +485,8 @@ void World::validateLifecycle() const {
         life.nextConception < 0 || !std::isfinite(life.proposalUntil) || life.proposalUntil < 0)
       throw std::runtime_error("family.error.state");
     for (Id ref : {life.partner, life.mother, life.father, life.pregnancyFather, life.proposedBy,
-                   life.guardian, life.guardianOfferedBy, life.guardianCandidate})
+                    life.guardian, life.guardianOfferedBy, life.guardianCandidate, life.careSponsor,
+                    life.careEscort})
       if (ref != none && (!valid(ref) || ref == actor))
         throw std::runtime_error("family.error.state");
     if (!std::isfinite(life.guardianOfferUntil) || life.guardianOfferUntil < 0 ||
@@ -489,6 +495,17 @@ void World::validateLifecycle() const {
         ((life.guardianCandidate == none) != (life.guardianOfferUntil == 0)) ||
         (life.guardianCandidate != none && life.guardianCandidate == life.guardianOfferedBy) ||
         (life.guardian != none && residents[life.guardian].age < 18))
+      throw std::runtime_error("family.error.state");
+    const bool visiting = life.careEscort != none;
+    if (!std::isfinite(life.careRetryAt) || life.careRetryAt < 0 ||
+        life.careRetryAt > time + 3600 || !std::isfinite(life.careUntil) ||
+        life.careUntil < 0 || life.careUntil > time + 6 * 3600 ||
+        (life.careSponsor != none && residents[life.careSponsor].age < 18) ||
+        (visiting != (life.careUntil > 0)) ||
+        (visiting ? (life.careDestination < 0 || residents[life.careEscort].age < 18 ||
+                     std::size_t(life.careDestination) >=
+                         (life.careBed ? housing.size() : facilities.size()))
+                  : (life.careDestination != none || life.careBed || life.careStarted)))
       throw std::runtime_error("family.error.state");
     if ((life.partner != none && lives.at(life.partner).partner != actor) ||
         (life.mother != none && life.mother == life.father) ||

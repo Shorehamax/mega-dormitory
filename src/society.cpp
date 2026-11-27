@@ -581,7 +581,9 @@ void World::validate() const {
     for (const auto &s : f.serving)
       if (s.station >= f.stations || (s.station >= 0 && !stations.insert(s.station).second) ||
           !std::isfinite(s.until) || s.until < -1 || !std::isfinite(s.remaining) ||
-          s.remaining < 0 || s.price < 0)
+          s.remaining < 0 || s.price < 0 ||
+          (s.sponsor != none && (!residentValid(s.sponsor) || s.sponsor == s.resident ||
+                                 residents[s.sponsor].age < 18)))
         throw std::runtime_error("Invalid service progress");
     for (Id id : f.queue)
       if (!residentValid(id) || !residents[id].alive || !residents[id].present ||
@@ -621,7 +623,7 @@ void World::validate() const {
   if (!residentValid(dormOwner) || !accountValid(dormAccount))
     throw std::runtime_error("Invalid owner");
   for (const auto &r : residents) {
-    if (int(r.task) < 0 || int(r.task) > int(TaskKind::HouseholdSupplyErrand) ||
+    if (int(r.task) < 0 || int(r.task) > int(TaskKind::DependentWalk) ||
         ((r.task == TaskKind::Service || r.task == TaskKind::Work || r.task == TaskKind::Escort ||
           r.task == TaskKind::ShoppingTerminal || r.task == TaskKind::LeaveService ||
           r.task == TaskKind::EconomicVisit) &&
@@ -643,6 +645,9 @@ void World::validate() const {
         (r.task == TaskKind::Investigate &&
          (r.target < 0 || std::size_t(r.target) >= incidents.size())))
       throw std::runtime_error("Invalid resident task");
+    if ((r.task == TaskKind::DependentVisit || r.task == TaskKind::DependentWalk) &&
+        (!residentValid(r.target) || r.target == r.id))
+      throw std::runtime_error("Invalid dependent care task");
     if (r.task == TaskKind::BelongingCollect && !itemValid(r.target))
       throw std::runtime_error("Invalid belonging collection");
     if (r.task == TaskKind::HouseholdSupplyErrand &&

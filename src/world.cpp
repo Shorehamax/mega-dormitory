@@ -450,8 +450,9 @@ void World::travel(Id id, Vec3 dest, TaskKind task, Id target) {
                                                : Vec3{0, 0, -1.6f});
   // Personal market errands are priced for walking; unexpected fares must not use rent money.
   if (task != TaskKind::LiftWait && task != TaskKind::TradeMeet &&
-      task != TaskKind::ShoppingTerminal && task != TaskKind::EconomicVisit &&
-      planLift(id, dest, task, target)) {
+       task != TaskKind::ShoppingTerminal && task != TaskKind::EconomicVisit &&
+       task != TaskKind::DependentVisit && task != TaskKind::DependentWalk &&
+       planLift(id, dest, task, target)) {
     stopPersonalUse(id);
     return;
   }
@@ -490,8 +491,12 @@ void World::needs(Id id) {
   }
   if (r.activity == Activity::Walking && !crowd.contains(id))
     exercise(id, hours * 3600, .2f);
-  if (r.activity == Activity::Sleeping)
-    r.energy = std::min(1.f, r.energy + float(hours) * .22f);
+  if (r.activity == Activity::Sleeping) {
+    Id bed = residentHomes[id];
+    bool unsheltered = r.age < 6 && (bed == none || !housing[bed].active ||
+                                     !near(id, homePosition(bed), .8f));
+    r.energy = std::min(1.f, r.energy + float(hours) * (unsheltered ? .075f : .22f));
+  }
   r.health -= float(hours) * (std::max(0.f, r.hunger - 1) * 3 + std::max(0.f, r.thirst - 1) * 8 +
                               std::max(0, r.age - 85) * .0018f);
   if (r.age <= 85 && r.hunger < .8f && r.thirst < .8f && r.infectedAt < 0 &&
@@ -512,6 +517,12 @@ void World::decide(Id id, bool scheduleNext) {
     return;
   if (scheduleNext)
     schedule(time + 180 + random() * 120, EventKind::Decide, id);
+  if (r.age < 18) {
+    if (lives.at(id).careEscort != none)
+      advanceDependentVisit(id);
+    else if (!r.automatic)
+      dependentCareDecision(id);
+  }
   if (looseBodies.contains(id))
     return;
   if (prisonRescues.contains(id)) {
@@ -539,6 +550,11 @@ void World::decide(Id id, bool scheduleNext) {
     return;
   if (dangerAt(position(id)) > .02f && evacuate(id))
     return;
+  if (r.task == TaskKind::DependentVisit) {
+    advanceDependentVisit(r.target);
+    if (r.task == TaskKind::DependentVisit)
+      return;
+  }
   bool illness = r.health < 65 && r.hunger < .95f && r.thirst < .95f;
   Id clinic = illness ? serviceChoice(id, FacilityKind::Infirmary) : none;
   if (r.leaving) {
@@ -548,12 +564,17 @@ void World::decide(Id id, bool scheduleNext) {
       travel(id, layout(0).entrance(), TaskKind::Emigrate, id);
     return;
   }
-  if (r.age < 6 && (r.activity == Activity::Idle || r.activity == Activity::Sleeping)) {
+  if (r.age < 6) {
+    if (lives.at(id).careEscort != none ||
+        (r.activity != Activity::Idle && r.activity != Activity::Sleeping))
+      return;
     // Young children need attendance. Their need clocks keep running while they
     // wait, and they never independently go looking for a counter or a bed.
-    r.activity = sleepTime(id) && r.hunger < .9f && r.thirst < .9f ? Activity::Sleeping
-                                                                  : Activity::Idle;
+    r.activity = (sleepTime(id) || r.energy < .4f) && r.hunger < .9f && r.thirst < .9f
+                     ? Activity::Sleeping
+                     : Activity::Idle;
     householdSupplyNeeds(id);
+    dependentCareDecision(id);
     return;
   }
   if (r.activity == Activity::Fighting) {
@@ -683,6 +704,8 @@ void World::decide(Id id, bool scheduleNext) {
     return;
   if (dailyDecision(id))
     return;
+  if (r.age < 18 && dependentCareDecision(id))
+    return;
   if (r.health < 85)
     for (Id item : r.items)
       if (items[item].kind == ItemKind::Medicine && items[item].owner == r.account &&
@@ -801,7 +824,7 @@ void World::decide(Id id, bool scheduleNext) {
   }
   if (r.hunger > (workWindow ? .85f : .57f) || detourForWater) {
     Id f = serviceChoice(id, kind);
-    if (f != none && accounts[r.account].balance >= facilities[f].price) {
+    if (f != none && servicePayer(id, f, facilities[f].price) != none) {
       travel(id, facilities[f].pos, TaskKind::Service, f);
       return;
     }
@@ -819,7 +842,7 @@ void World::decide(Id id, bool scheduleNext) {
                    : r.hygiene < .35f ? FacilityKind::Shower
                                       : FacilityKind::Laundry;
     Id f = serviceChoice(id, service);
-    if (f != none && accounts[r.account].balance >= facilities[f].price) {
+    if (f != none && servicePayer(id, f, facilities[f].price) != none) {
       travel(id, facilities[f].pos, TaskKind::Service, f);
       return;
     }
@@ -1184,24 +1207,34 @@ void World::dispatch(const Event &e) {
       return;
     }
     Money price = it->price;
+    Id sponsor = it->sponsor;
     f.serving.erase(it);
     auto &r = residents[e.other];
     r.queuedAt = none;
     needs(r.id);
-    if (!r.alive || !r.present || accounts[r.account].balance < price ||
+    // Browser imports can already have a paid child in a service station. They
+    // finish that reserved service at zero cost without opening a new visit.
+    bool preexistingFreeService =
+        r.age < 6 && price == 0 && sponsor == none && lives.at(r.id).careEscort == none;
+    Id payer = preexistingFreeService ? r.id : servicePayer(r.id, f.id, price, false, sponsor);
+    if (!r.alive || !r.present || payer != (sponsor == none ? r.id : sponsor) ||
         !dailyServiceAllowed(r.id, f.id, price)) {
       ++f.stock;
       r.queuedAt = f.id;
       leaveQueue(r.id); // Release reserved clothing even if payment/death interrupts completion.
       if (r.automatic && r.alive && r.present)
         recordPlanChange(
-            r.id, accounts[r.account].balance < price ? PlanChange::Funds : PlanChange::Savings,
-            f.id);
+             r.id, payer != (sponsor == none ? r.id : sponsor) ? PlanChange::Funds
+                                                             : PlanChange::Savings,
+             f.id);
+      if (r.age < 6)
+        endDependentVisit(r.id);
       serve(f.id);
       return;
     }
     if (r.alive && r.present) {
-      pay(r.account, operatingAccount(f.id), price, "facility-service");
+      pay(residents[payer].account, operatingAccount(f.id), price,
+          sponsor == none ? "facility-service" : "dependent-service");
       f.condition = std::max(0.f, f.condition - .00002f);
       if (f.kind == FacilityKind::Food || f.kind == FacilityKind::Cafe ||
           f.kind == FacilityKind::Infirmary)
@@ -1265,6 +1298,8 @@ void World::dispatch(const Event &e) {
       r.queuedAt = none;
     }
     Id person = r.id;
+    if (r.age < 6)
+      endDependentVisit(person);
     serve(e.id);
     if (residents[person].automatic && residents[person].alive && residents[person].present)
       resumeAfterService(person, e.id);
@@ -1367,6 +1402,11 @@ void World::arrive(Id id) {
   r.activity = Activity::Idle;
   if (task == TaskKind::LeaveService) {
     resumeAfterService(id, target);
+  } else if (task == TaskKind::DependentVisit) {
+    r.task = task;
+    advanceDependentVisit(target);
+  } else if (task == TaskKind::DependentWalk) {
+    advanceDependentVisit(id);
   } else if (task == TaskKind::Service) {
     auto &f = facilities[target];
     auto problem = r.automatic ? serviceProblem(id, target, true) : PlanChange::None;
@@ -1548,7 +1588,7 @@ void World::joinQueue(Id id, Id fId) {
     leaveQueue(id);
   if (!dailyServiceAllowed(id, fId, f.price))
     throw std::runtime_error("daily.savings");
-  if (accounts[r.account].balance < f.price)
+  if (servicePayer(id, fId, f.price) == none)
     throw std::runtime_error("Cannot afford service");
   if (f.queue.size() >= 64)
     throw std::runtime_error("The waiting area is full");
@@ -1632,7 +1672,8 @@ void World::serve(Id fId) {
     Id id = f.queue.front();
     auto &r = residents[id];
     auto problem = serviceProblem(id, fId, false);
-    if (!r.alive || !r.present || problem != PlanChange::None) {
+    Id payer = servicePayer(id, fId, f.price);
+    if (!r.alive || !r.present || payer == none || problem != PlanChange::None) {
       if (r.automatic && r.alive && r.present)
         recordPlanChange(id, problem, fId);
       if (auto plan = residentPlans.find(id);
@@ -1686,7 +1727,7 @@ void World::serve(Id fId) {
     double arrival = r.route.back().time;
     double until =
         arrival + (f.kind == FacilityKind::School ? std::max(1800., f.duration) : f.duration);
-    f.serving.push_back({id, until, 0, f.price, station});
+    f.serving.push_back({id, until, 0, f.price, station, payer == id ? none : payer});
     schedule(until, EventKind::FinishService, fId, id);
   }
   layoutQueue(fId);

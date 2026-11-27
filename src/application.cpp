@@ -2615,6 +2615,8 @@ public:
                     t("family.guardian") + " · " +
                         (guardian == none ? t("family.no_guardian") : familyName(guardian)),
                     13, hex(0xc1cbb7)) + 8;
+        if (guardian != none)
+          y = ui.wrap(x, y, width, t(w.dependentCareStatus(selected)), 12, hex(0x8da5aa)) + 8;
       }
       if (life.pregnantUntil >= 0)
         y = ui.wrap(x, y, width,
@@ -2697,7 +2699,33 @@ public:
                             t("family.guardian_accept")))
                 act([&] { w.acceptGuardianship(selected, child); });
               y += 40;
-            } else if (w.guardianOf(child) == selected) {
+             } else if (w.guardianOf(child) == selected) {
+              std::string key = std::to_string(child);
+              Money funds = w.dependentFunds(selected, child);
+              std::string status = t(w.dependentCareStatus(child));
+              if (funds >= 0)
+                status += " · " + t("family.care_available") + " " + money(funds);
+              y = ui.wrap(x, y, width, status, 12, hex(0x8da5aa)) + 8;
+              if (!r.automatic) {
+                bool funded = record.careSponsor == selected;
+                if (ui.button("familyFunding" + key, {x, y, width, 32},
+                              t(funded ? "family.care_funding_on" : "family.care_funding_off")))
+                  act([&] { w.setDependentFunding(selected, child, !funded); });
+                y += 40;
+              }
+              if (record.careEscort == selected || w.residents[child].age < 6 ||
+                  w.residentHomes[child] == none) {
+                bool visiting = record.careEscort == selected;
+                if (ui.button("familyCareVisit" + key, {x, y, width, 32},
+                              t(visiting ? "family.care_cancel" : "family.care_arrange")))
+                  act([&] {
+                    if (visiting)
+                      w.endDependentVisit(child);
+                    else
+                      w.startDependentVisit(selected, child);
+                  });
+                y += 40;
+              }
               if (record.guardianCandidate != none && record.guardianOfferUntil >= w.time)
                 y = ui.wrap(x, y, width,
                             t("family.guardian_pending") + " · " +
@@ -7694,6 +7722,8 @@ int runApplication(int argc, char **argv) {
          playInformation = false, playChoices = false, playHistory = false, playDaily = false,
          playCoord = false, playFamily = false;
     Id familyChild = none;
+    Id familyKitchen = none;
+    int familyKitchenStock = 0;
     int familyFinished = -1;
     Money familyMoney = 0, familyMotherCash = 0, familyFatherCash = 0;
     double familyDue = 0;
@@ -8052,11 +8082,28 @@ int runApplication(int argc, char **argv) {
           r.needsAt = w.time;
           r.pos = {150 + r.id * 2.f, 0, 150};
         }
-        w.crowd.clear();
-        w.residents[0].sex = 0;
-        w.residents[1].sex = 1;
-        w.residents[0].pos = {100, 0, 100};
-        w.residents[1].pos = {101, 0, 100};
+         w.crowd.clear();
+         w.residents[0].sex = 0;
+         w.residents[1].sex = 1;
+         familyKitchen = w.nearestAt({0, 0, 0}, FacilityKind::Food);
+         auto &kitchen = w.facilities.at(familyKitchen);
+         kitchen.opensAt = 0;
+         kitchen.openHours = 24;
+         kitchen.open = kitchen.publicAccess = true;
+         kitchen.stock = familyKitchenStock = 10;
+         kitchen.staffNeeded = 1;
+         w.chooseJob(2, kitchen.staffRole, familyKitchen);
+         auto &cook = w.residents[2];
+         cook.routine.shiftStart = 0;
+         cook.routine.shiftHours = 24;
+         cook.routine.daysOff = 0;
+         cook.pos = kitchen.pos + Vec3{0, 0, -1.6f};
+         w.clockIn(2);
+         if (!w.operational(familyKitchen))
+           throw std::runtime_error("Family replay has no cook on duty");
+         Vec3 meeting = w.accessible(w.serviceApproach(familyKitchen) + Vec3{0, 0, 8});
+         w.residents[0].pos = meeting;
+         w.residents[1].pos = w.accessible(meeting + Vec3{1.1f, 0, 0});
         w.relationships[1] = {0, 1, .8f, -3600, 0};
         w.proposePartnership(0, 1);
         if (w.lives.at(0).partner != none || w.lives.at(1).proposedBy != 0)
@@ -9772,7 +9819,7 @@ int runApplication(int argc, char **argv) {
         auto &w = *app.world;
         if (frames == 2 && !capture.empty())
           frameCapture = capture.parent_path() / (capture.stem().string() + "-pregnant.ppm");
-        if (familyFinished < 0 && w.births > familyBirths) {
+        if (familyChild == none && w.births > familyBirths) {
           familyChild = Id(w.residents.size() - 1);
           const auto &child = w.residents.at(familyChild);
           const auto &life = w.lives.at(familyChild);
@@ -9820,13 +9867,25 @@ int runApplication(int argc, char **argv) {
           app.tab = 0;
           app.scrollOffset = 850;
           app.cameraFocus = app.world->position(familyChild);
-          app.currentFloor = 0;
+          app.currentFloor = app.world->facilities[familyKitchen].floor;
           app.distance = 20;
           app.pitch = .45f;
-          app.paused = true;
-          familyFinished = frames;
+          auto &resumed = *app.world;
+          resumed.residents[familyChild].hunger = .82f;
+          resumed.setDependentFunding(1, familyChild, true);
+          resumed.startDependentVisit(1, familyChild);
+          app.paused = false;
+          if (resumed.lives.at(familyChild).careDestination != familyKitchen)
+            throw std::runtime_error("Family replay did not arrange the staffed kitchen visit");
           if (!capture.empty())
             frameCapture = capture.parent_path() / (capture.stem().string() + "-newborn.ppm");
+        } else if (familyChild != none && familyFinished < 0) {
+          app.cameraFocus = w.position(familyChild);
+          if (w.residents[familyChild].hunger < .4f && w.lives.at(familyChild).careEscort == none) {
+            familyFinished = frames;
+            app.paused = true;
+            w.validate();
+          }
         }
         if (familyFinished >= 0 && frames >= familyFinished + 10) {
           if (!capture.empty())
@@ -10621,7 +10680,10 @@ int runApplication(int argc, char **argv) {
       if (familyFinished < 0 || familyChild == none || w.residents.size() != 41 ||
           w.births != familyBirths + 1 || w.internalMoney() != familyMoney ||
           w.accounts[w.residents[0].account].balance != familyMotherCash ||
-          w.accounts[w.residents[1].account].balance != familyFatherCash)
+          w.accounts[w.residents[1].account].balance !=
+              familyFatherCash - w.facilities[familyKitchen].price ||
+          w.facilities[familyKitchen].stock != familyKitchenStock - 1 ||
+          w.accounts[w.residents[familyChild].account].balance != 0)
         throw std::runtime_error(
             "Family lifecycle failed: finished=" + std::to_string(familyFinished) + " child=" +
             std::to_string(familyChild) + " residents=" + std::to_string(w.residents.size()) +
@@ -10630,8 +10692,8 @@ int runApplication(int argc, char **argv) {
             std::to_string(w.lives.at(0).pregnantUntil) + " time=" + std::to_string(w.time) +
             " money_delta=" + std::to_string(w.internalMoney() - familyMoney));
       std::cout << "FAMILY PLAYTEST PASS: physical consent; scheduled newborn with parents and "
-                   "localized names; private funds conserved; save/reload without duplicate birth; "
-                   "pregnancy and newborn family panels\n";
+                    "localized names; save/reload without duplicate birth; a guardian walked with "
+                    "the child to a staffed kitchen and paid for one meal; family panels\n";
     }
     if (playCoord) {
       auto &w = *app.world;

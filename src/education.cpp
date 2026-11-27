@@ -35,7 +35,7 @@ void World::enrollLesson(Id actor, Id school, int subject) {
       r.activity == Activity::Jailed || r.activity == Activity::Restrained ||
       r.activity == Activity::Escorted || r.activity == Activity::Fighting ||
       f.kind != FacilityKind::School || !accessAllowed(actor, school) || !operational(school) ||
-      accounts[r.account].balance < f.price ||
+       servicePayer(actor, school, f.price) == none ||
       (education.contains(actor) && education.at(actor).lastDay == int(time / 86400)))
     throw std::runtime_error("education.error.class");
   // Plan before changing the subject or abandoning a queue. No tuition is
@@ -115,9 +115,11 @@ bool World::educationDecision(Id actor) {
     return false;
   Id school = serviceChoice(actor, FacilityKind::School);
   if (school == none || !operational(school) ||
-      std::abs(position(actor).y - facilities[school].pos.y) > 36 ||
-      accounts[r.account].balance <
-          facilities[school].price + (r.age >= 18 ? householdReserve(actor) : 2000))
+      std::abs(position(actor).y - facilities[school].pos.y) > 36)
+    return false;
+  Money price = facilities[school].price;
+  if (servicePayer(actor, school, price) == actor &&
+      accounts[r.account].balance - price < (r.age >= 18 ? householdReserve(actor) : 2000))
     return false;
   int subject = r.role == Role::Programmer        ? 0
                 : r.role == Role::VideoEditor     ? 1

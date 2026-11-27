@@ -1,0 +1,29 @@
+{
+  "recorded": "2026-11-27",
+  "task": "M03.3",
+  "code_predecessor": "b2b04a38f1e3622a5ea225e4b2e0d9f79eb8247d",
+  "installed_executable_sha256": "bfed2da757ff12b0489a12f3736743f090ca7f19b3f699ff53b8263523243fc5",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^families_and_lifecycle$'",
+      "coverage": "36 cases pass, including a real guardian rendezvous and escorted meal paid once across save/reload; staffed clinic treatment and cancellation/restored stock; a visited and occupied bed with rent renewal and unpaid arrears after revocation; funded staffed education and an interrupted lesson after the payer loses available funds; lack of care causes thirst and health loss."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R 'browser_migration_and_personal_items|household_provisioning_and_care|education_and_training|daily_resident_plans|queue_flow_and_departures'",
+      "coverage": "Existing household medicine still uses a paid order, courier and handover. An already-paid browser service finishes for a three-year-old without payment or a new reservation. Ordinary staffed education, queue and daily needs continue."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --playtest-family-lifecycle --width 1000 --height 720",
+      "coverage": "A scheduled birth, consensual guardian transfer, reload, live escort to the staffed kitchen, and exactly one paid meal. The child's wallet stays at zero and the world balance is conserved. Installed resources verified; inspected the French hardware Vulkan and Chinese software Vulkan care status captures."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^(families_and_lifecycle|browser_migration_and_personal_items|education_and_training|household_provisioning_and_care)$'",
+      "coverage": "4/4 address, undefined-behavior and leak-instrumented suites pass."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "coverage": "58/58 suites pass with Vulkan playthroughs enabled."
+    }
+  ],
+  "next": "M03.4 — handle interrupted caregiving and consent to succession after caregiver absence, separation, death and emigration."
+}

@@ -138,7 +138,9 @@ enum class TaskKind {
   CrewWork,
   BelongingCollect,
   EconomicVisit,
-  HouseholdSupplyErrand
+  HouseholdSupplyErrand,
+  DependentVisit,
+  DependentWalk
 };
 enum class CrimeKind { QueueCutting, Assault, ExcessiveForce, Murder, Theft, Escape, Obstruction };
 enum class ProjectState { Proposed, AwaitingConsent, Funded, Working, Completed, Disputed };
@@ -359,6 +361,9 @@ struct LifeState {
   double proposalUntil = 0;
   Id guardian = none, guardianOfferedBy = none, guardianCandidate = none;
   double guardianOfferUntil = 0;
+  Id careSponsor = none, careEscort = none, careDestination = none;
+  double careUntil = 0, careRetryAt = 0;
+  bool careBed = false, careStarted = false;
 };
 struct NeedRates {
   float hunger = .045f, thirst = .065f, energy = .035f, hygiene = .035f, bladder = .13f;
@@ -407,6 +412,7 @@ struct Service {
   double until = 0, remaining = 0;
   Money price = 0;
   int station = -1;
+  Id sponsor = none;
 };
 enum class RescueState {
   Idle,
@@ -956,6 +962,15 @@ public:
   void setFamilyPlanning(Id actor, bool willing);
   Id deliverBirth(Id mother);
   void validateLifecycle() const;
+  void setDependentFunding(Id guardian, Id child, bool enabled);
+  Money dependentFunds(Id guardian, Id child) const;
+  Id servicePayer(Id child, Id facility, Money price, bool escortedPlan = false,
+                  Id requiredSponsor = none) const;
+  bool dependentCareDecision(Id child);
+  void startDependentVisit(Id guardian, Id child);
+  void advanceDependentVisit(Id child);
+  void endDependentVisit(Id child);
+  std::string dependentCareStatus(Id child) const;
   std::vector<Facility> facilities;
   std::vector<LocalName> names;
   std::vector<HousingUnit> housing;
@@ -1447,6 +1462,8 @@ public:
   Money housingPrice(int floor) const;
   void repriceHousing();
   void rentHome(Id, Id);
+  void rentDependentHome(Id guardian, Id child, Id unit);
+  void leaseHome(Id tenant, Id unit, Id payer);
   void buyHome(Id, Id);
   std::string displayName(Id, const std::string &) const;
   Id commissionVideo(Id, Id, Id, Money);
@@ -1529,7 +1546,7 @@ public:
   Vec3 housingWorkDestination(Id contract) const;
   void housingWorkTick();
   void settleRent(Id resident);
-  Id serviceChoice(Id resident, FacilityKind kind) const;
+  Id serviceChoice(Id resident, FacilityKind kind, bool escortedPlan = false) const;
   void generateMedical();
   void subscribeMedical(Id, Id provider, int tier);
   void callAmbulance(Id);

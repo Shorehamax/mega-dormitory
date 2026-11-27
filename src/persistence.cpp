@@ -50,7 +50,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LifeState, born, partner, mother
                                                 pregnantUntil, nextBirthAttempt, pregnancyFather,
                                                 nextConception, wantsChildren, proposedBy, proposalUntil,
                                                 guardian, guardianOfferedBy, guardianCandidate,
-                                                guardianOfferUntil)
+                                                 guardianOfferUntil, careSponsor, careEscort,
+                                                 careDestination, careUntil, careRetryAt, careBed,
+                                                 careStarted)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Ambulance, id, provider, patient, medic, pilot,
                                                 guard, state, tier, pos, landing, route, readyAt)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Remains, resident, carrier, storage, worker,
@@ -61,7 +63,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LocalName, en, fr, zh)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HousingUnit, owner, tenant, floor, bed, rent, price,
                                                 listed, active, decor, paidUntil, arrears, custom,
                                                 location)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Service, resident, until, remaining, price, station)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Service, resident, until, remaining, price, station,
+                                                sponsor)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Facility, id, owner, manager, kind, floor, pos,
                                                 stations, stock, price, duration, open, queue,
                                                 serving, stops, whitelist, subscriptionPrice,

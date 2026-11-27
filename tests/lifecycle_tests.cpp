@@ -126,6 +126,25 @@ void group(World &w) {
   w.inviteHousehold(0, 1);
   w.acceptHousehold(1, h);
 }
+Id localCareFacility(World &w, FacilityKind kind) {
+  Id id = w.nearest(0, kind);
+  auto &f = w.facilities.at(id);
+  f.opensAt = 0;
+  f.openHours = 24;
+  f.open = f.publicAccess = true;
+  f.staffNeeded = 1;
+  f.stock = 10;
+  f.price = 500;
+  w.chooseJob(3, f.staffRole, id);
+  auto &staff = w.residents[3];
+  staff.routine.shiftStart = 0;
+  staff.routine.shiftHours = 24;
+  staff.routine.daysOff = 0;
+  place(w, 3, f.pos + Vec3{0, 0, -1.6f});
+  w.clockIn(3);
+  require(w.operational(id), "The real service has no working employee");
+  return id;
+}
 } // namespace
 int main() {
   test("New worlds retain exact native ages and deterministic sex without family invention", [] {
@@ -553,6 +572,179 @@ int main() {
     require(r.age == 18 && r.routine.sleepHours == 8 && w.guardianOf(2) == none &&
                 life.guardian == none && life.mother == 0,
             "Coming of age left an active guardian or erased parentage");
+    conserved(w);
+  });
+  test("A guardian walks with a newborn to a staffed meal and pays exactly once after reload", [] {
+    auto w = small();
+    pregnant(w);
+    Id child = w.deliverBirth(0);
+    Id cafe = localCareFacility(w, FacilityKind::Food);
+    Vec3 entrance = w.serviceApproach(cafe);
+    place(w, child, w.accessible(entrance + Vec3{0, 0, 8}));
+    Vec3 before = w.position(child);
+    place(w, 0, w.accessible(before + Vec3{0, 0, 8}));
+    w.residents[child].hunger = .82f;
+    Id wallet = w.residents[0].account;
+    Id till = w.operatingAccount(cafe);
+    w.pay(w.dormAccount, wallet, w.householdReserve(0) + 1000, "test-care-budget");
+    Money payerBefore = w.accounts[wallet].balance, tillBefore = w.accounts[till].balance;
+    rejects([&] { w.startDependentVisit(0, child); });
+    w.setDependentFunding(0, child, true);
+    rejects([&] { w.setDependentFunding(1, child, true); });
+    w.startDependentVisit(0, child);
+    require(w.residents[0].task == TaskKind::DependentVisit &&
+                w.residents[child].route.empty() && w.facilities[cafe].stock == 10,
+            "Child or stock moved before the caregiver arrived");
+    auto path = slot("mega-funded-care.mdsave");
+    w.save(path);
+    auto loaded = World::load(path);
+    loaded.advance(900);
+    require(loaded.residents[child].hunger < .4f && loaded.residents[child].queuedAt == none &&
+                loaded.lives.at(child).careEscort == none && loaded.facilities[cafe].stock == 9 &&
+                loaded.accounts[wallet].balance == payerBefore - 500 &&
+                loaded.accounts[till].balance == tillBefore + 500 &&
+                loaded.accounts[loaded.residents[child].account].balance == 0 &&
+                length(loaded.position(child) - before) > 2.f,
+            "The real meal, payment, or paired journey did not finish after reload");
+    conserved(loaded);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+  });
+  test("A stocked clinic treats an escorted dependent and cancellation restores stock", [] {
+    auto w = small();
+    pregnant(w);
+    Id child = w.deliverBirth(0);
+    Id clinic = localCareFacility(w, FacilityKind::Infirmary);
+    Vec3 entrance = w.serviceApproach(clinic);
+    place(w, child, w.accessible(entrance + Vec3{0, 0, 3}));
+    place(w, 0, w.accessible(w.position(child) + Vec3{1.2f, 0, 0}));
+    auto &r = w.residents[child];
+    r.health = 60;
+    Id wallet = w.residents[0].account;
+    w.pay(w.dormAccount, wallet, w.householdReserve(0) + 1000, "test-care-budget");
+    Money cash = w.accounts[wallet].balance;
+    w.residents[0].automatic = true;
+    require(w.dependentCareDecision(child), "Automatic guardian did not choose treatment");
+    while (r.queuedAt == none && w.lives.at(child).careEscort != none)
+      w.advance(5);
+    require(r.queuedAt == clinic && w.facilities[clinic].stock == 9, "Clinic never admitted child");
+    w.endDependentVisit(child);
+    require(w.facilities[clinic].stock == 10 && r.queuedAt == none &&
+                w.accounts[wallet].balance == cash && r.health < 65,
+            "Cancelled treatment paid for or received an unused service");
+    w.startDependentVisit(0, child);
+    w.advance(1200);
+    require(r.health >= 89 && w.facilities[clinic].stock == 9 &&
+                w.accounts[wallet].balance == cash - 500,
+            "A real staffed appointment did not transfer its fee and improve health");
+    conserved(w);
+  });
+  test("A dependent gets a real bed lease and unpaid rent stays due if funding stops", [] {
+    auto w = small();
+    pregnant(w);
+    Id child = w.deliverBirth(0);
+    Id bed = none;
+    for (Id i = 0; std::size_t(i) < w.housing.size(); ++i)
+      if (w.housing[i].active && w.housing[i].tenant == none) {
+        bed = i;
+        break;
+      }
+    require(bed != none, "Fixture lacks a vacant bed");
+    Vec3 goal = w.homePosition(bed);
+    place(w, child, w.accessible(goal + Vec3{0, 0, 2}));
+    place(w, 0, w.accessible(goal + Vec3{1.2f, 0, 2}));
+    w.residents[child].energy = .2f;
+    auto &h = w.housing[bed];
+    h.rent = 800;
+    for (Id i = 0; std::size_t(i) < w.housing.size(); ++i)
+      if (i != bed && w.housing[i].tenant == none)
+        w.housing[i].rent = 10000000;
+    Id wallet = w.residents[0].account;
+    w.pay(w.dormAccount, wallet, w.householdReserve(0) + 4000, "test-housing-budget");
+    Money cash = w.accounts[wallet].balance;
+    w.setDependentFunding(0, child, true);
+    w.startDependentVisit(0, child);
+    require(w.lives.at(child).careBed && w.lives.at(child).careDestination == bed,
+            "The paid bed route did not start");
+    require(w.residentHomes[child] == none && h.tenant == none,
+            "The guardian secured a lease before reaching the real bed");
+    w.advance(240);
+    require(h.tenant == child && w.residentHomes[child] == bed, "Paid bed was not assigned");
+    require(w.near(child, goal, .8f) && w.residents[child].activity == Activity::Sleeping,
+            "Dependent did not reach and use the bed");
+    require(w.accounts[wallet].balance == cash - 800, "Initial rent was not charged exactly once");
+    // Check the lease clocks separately from the child's survival needs over the next two days.
+    while (!w.events.empty())
+      w.events.pop();
+    w.advance(86400);
+    w.settleRent(child);
+    require(h.arrears == 0 && w.accounts[wallet].balance == cash - 1600,
+            "Renewal did not debit the guardian's own funds");
+    w.setDependentFunding(0, child, false);
+    w.advance(86400);
+    w.settleRent(child);
+    require(h.arrears == 800 && w.accounts[wallet].balance == cash - 1600,
+            "Revoked funding erased arrears or continued charging the guardian");
+    conserved(w);
+  });
+  test("Guardian-backed school charges only for an attended lesson and protects the reserve", [] {
+    auto w = small();
+    Id child = 2;
+    auto &r = w.residents[child];
+    r.age = 9;
+    r.automatic = true;
+    w.lives[child].born = w.time - r.age * year;
+    w.lives[child].guardian = 0;
+    auto wallet = w.residents[0].account;
+    auto pupil = r.account;
+    w.pay(pupil, w.dormAccount, w.accounts[pupil].balance, "test-empty-wallet");
+    Id school = localCareFacility(w, FacilityKind::School);
+    auto &f = w.facilities[school];
+    Vec3 entrance = w.serviceApproach(school);
+    place(w, child, w.accessible(entrance + Vec3{0, 0, 3}));
+    w.setDependentFunding(0, child, true);
+    Money reserve = w.householdReserve(0);
+    auto balance = [&](Money amount) {
+      Money delta = w.accounts[wallet].balance - amount;
+      if (delta >= 0)
+        w.pay(wallet, w.dormAccount, delta, "test-school-budget");
+      else
+        w.pay(w.dormAccount, wallet, -delta, "test-school-budget");
+    };
+    balance(reserve);
+    require(!w.educationDecision(child), "School spent the guardian's protected reserve");
+    balance(reserve + f.price);
+    require(w.educationDecision(child), "Funded pupil did not plan a real lesson");
+    w.advance(300);
+    require(r.queuedAt == school && f.serving.front().sponsor == 0 &&
+                w.accounts[wallet].balance == reserve + f.price,
+            "School bypassed real admission or charged before completion");
+    balance(reserve);
+    w.advance(2000);
+    require(w.education.at(child).lastDay == -1 && f.stock == 10 &&
+                w.accounts[wallet].balance == reserve,
+            "An interrupted lesson taught without payment or failed to release stock");
+    place(w, child, entrance);
+    balance(reserve + f.price);
+    require(w.educationDecision(child), "Failed lesson could not be retried");
+    w.advance(2400);
+    require(w.education.at(child).lastDay == int(w.time / 86400) &&
+                w.accounts[wallet].balance == reserve && w.accounts[pupil].balance == 0 &&
+                f.stock == 9,
+            "Completed staffed lesson did not pay from sponsor funds exactly once");
+    conserved(w);
+  });
+  test("Missing actual care leaves a young child thirsty and harms their health", [] {
+    auto w = small();
+    pregnant(w);
+    Id child = w.deliverBirth(0);
+    auto &r = w.residents[child];
+    r.thirst = 1.1f;
+    auto start = w.position(child);
+    w.advance(7200);
+    require(r.thirst > 1.2f && r.health < 99 && r.route.empty() &&
+                length(w.position(child) - start) < .01f,
+            "An unattended child got invisible water or independently travelled");
     conserved(w);
   });
   test("Retirement at seventy stops employment without deleting unpaid wages", [] {

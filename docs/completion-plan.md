@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M03.3** — Connect actual guardian moves and protected budgets to dependent food, safe beds, staffed schooling and medical access; verify real care and the consequences of missing resources.
+**M03.4** — Keep private care and dependent needs consistent through absence, family or household separation, death and emigration; allow a qualified adult to take over in person and verify the complete M03 gate.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **3 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -228,7 +228,9 @@ Gate 3 evidence: A no-stock trip redirects to another station with a visible rea
 - [x] **M03.2** Implement persistent family/guardian/dependent relationships, ageing and age-appropriate needs and choices.
   - Evidence: docs/evidence/guardianship-verification.json: consent, persisted guardianship, aged needs and schedules, birthday transitions, localized native/browser save verification.
   - Evidence: docs/lifecycle.md: identity versus guardianship, age stages and in-game controls.
-- [ ] **M03.3** Connect dependent care to actual caregivers, food, housing, school, medical access and household finances.
+- [x] **M03.3** Connect dependent care to actual caregivers, food, housing, school, medical access and household finances.
+  - Evidence: docs/evidence/dependent-care-verification.json: escorted staffed meal and clinic visits, a physically reached bed and funded rent, staffed school, reserve rechecks, lost care, browser services and the existing household supply chain.
+  - Evidence: docs/lifecycle.md: player/NPC care, funding and interruption rules; 58 native/rendered suites and four sanitizer suites pass.
 - [ ] **M03.4** Handle caregiver absence, separation, death, emigration and succession without abandoned references or invented care.
 
 **Gate — all must pass**
@@ -991,3 +993,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-26** — Completed M02.4 and passed all three M02 acceptance scenarios: unattended bought-meal pantry journey, safe private claims and interrupted support/delivery, and saved localized reasons with quiet service retries. M02 is complete; resume M03.1 native continuation of accepted browser family and lifecycle behavior.
 - **2026-11-27** — Verified GitHub main and the clean relocated checkout at e611793, continuing after completed M02. Completed M03.1 active browser/native lifecycle, exact saved births and consent controls, with parallel audits and connected verification. Repaired promised-supply fallback and the saved-crowd station swap exposed by working-age rules. M03 remains in progress; next M03.2. The unavailable external-drive checkout was replaced by the existing /home/charlie/Documents/Codex/mega-dormitory checkout and the normal launcher cache was reconfigured; player saves and the browser prototype were preserved.
 - **2026-11-27** — Continued from the other session's published M03.1 checkpoint (83d29f2). Completed M03.2: persistent guardian appointments and consent, real age-specific care needs and routines, birth-clock transitions, and localized family controls with save/migration evidence. M03 remains active; next M03.3 connects care to physical resources and services.
+- **2026-11-27** — Completed M03.3: physical dependent care, staffed lessons and treatment, reachable bed leases, and permission to spend above the guardian's protected reserve. Verified real checkout, reload, interruption and deprivation. Next M03.4 handles unavailable caregivers and succession.
