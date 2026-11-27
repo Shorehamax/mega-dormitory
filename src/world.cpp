@@ -1757,12 +1757,24 @@ void World::serve(Id fId) {
 }
 void World::layoutQueue(Id fid) {
   auto &f = facilities.at(fid);
-  auto slots = queueSlots(fid, f.queue.size());
+  std::vector<Vec3> slots;
+  try {
+    slots = queueSlots(fid, f.queue.size());
+  } catch (const std::runtime_error &) {
+    return; // Preserve FIFO until the facility has accessible standing space again.
+  }
   for (std::size_t i = 0; i < f.queue.size(); ++i) {
     auto &r = residents[f.queue[i]];
     if (!r.route.empty() && length(r.route.back().p - slots[i]) < .01f)
       continue;
-    routeTo(r.id, slots[i]);
+    try {
+      routeTo(r.id, slots[i]);
+    } catch (const std::runtime_error &) {
+      // A standing slot can be valid while a changed approach is disconnected.
+      r.pos = position(r.id);
+      r.route.clear();
+      ++r.routeVersion;
+    }
   }
 }
 

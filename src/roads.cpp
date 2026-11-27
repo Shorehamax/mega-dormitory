@@ -165,6 +165,7 @@ void World::checkRoadSite(Id id) const {
 }
 void World::activateRoad(Id id, bool active) {
   auto &r = roads.at(id);
+  bool changed = r.active != active;
   if (!active && (r.occupant != none || !r.calls.empty() ||
                   std::any_of(vehicles.begin(), vehicles.end(), [&](const Vehicle &v) {
                     return v.road == id || v.freightLift == id;
@@ -189,6 +190,14 @@ void World::activateRoad(Id id, bool active) {
   facilities[r.facility].demolished = !active;
   for (int f = r.from; f <= r.to; ++f)
     invalidateGeometry(f);
+  if (!changed)
+    return;
+  auto plot = footprint(r);
+  for (int f = r.from; f <= r.to; ++f) {
+    float y = f * 3.f;
+    replanGeometryRoutes(f, {{{plot.x0, y, plot.z0}, {plot.x1, y + 2.7f, plot.z1}}},
+                         active ? none : id);
+  }
 }
 Id World::proposeRoad(Id actor, RoadKind kind, int from, int to, Vec3 pos, float length) {
   if (!residents.at(actor).alive || !residents[actor].present ||

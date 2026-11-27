@@ -117,7 +117,7 @@ const std::vector<Obstacle> &World::floorObstacles(int floor) const {
   for (const auto &road : roads)
     if (!road.active && floor >= road.from && floor <= road.to &&
         std::any_of(structuralWorks.begin(), structuralWorks.end(), [&](const StructuralWork &p) {
-          return p.transport == road.id &&
+          return p.kind == StructuralKind::Transport && p.transport == road.id &&
                  (p.state == StructuralState::Funded || p.state == StructuralState::Working);
         })) {
       float z = road.kind == RoadKind::Ramp ? road.pos.z + road.length / 2 : road.pos.z;
@@ -162,6 +162,10 @@ bool World::clearPosition(Vec3 p, float radius) const {
     return false;
   if (!l.supported(p))
     return false;
+  if (std::size_t(f) < floorPlans.size())
+    for (const auto &cut : floorPlans[f].openings)
+      if (obstacleClearance(p, {{cut.x0, p.y, cut.z0}, {cut.x1, p.y + 1, cut.z1}}) < radius)
+        return false;
   (void)floorObstacles(f);
   if (radius <= .4f) {
     auto it = obstacleCells.find(obstacleKey(f, int(std::floor(p.x)), int(std::floor(p.z))));
@@ -193,6 +197,7 @@ std::vector<Vec3> World::floorPath(Vec3 from, Vec3 to, bool avoidHazards, Id veh
   float allowedDanger = avoidHazards ? dangerAt(from) + .025f : 10.f;
   std::vector<Vec3> trafficPeople;
   float trafficRadius = 0;
+  std::vector<Obstacle> workOpenings;
   if (vehicle != none) {
     trafficRadius = std::hypot(vehicleWidth(vehicle) / 2, vehicleLength(vehicle) / 2) + .45f;
     for (const auto &r : residents)
@@ -202,6 +207,8 @@ std::vector<Vec3> World::floorPath(Vec3 from, Vec3 to, bool avoidHazards, Id veh
         if (std::abs(p.y - to.y) < 1.6f && std::hypot(p.x - from.x, p.z - from.z) > trafficRadius)
           trafficPeople.push_back(p);
       }
+    for (const auto &cut : floorPlans[floor].openings)
+      workOpenings.push_back({{cut.x0, to.y, cut.z0}, {cut.x1, to.y + 2.7f, cut.z1}});
   }
   auto safe = [&](Vec3 p) {
     if (!clearPosition(p) || (avoidHazards && dangerAt(p) > allowedDanger))
@@ -213,9 +220,17 @@ std::vector<Vec3> World::floorPath(Vec3 from, Vec3 to, bool avoidHazards, Id veh
           return false;
       }
     if (vehicle != none)
-      for (float yaw : {0.f, .7853982f, 1.5707963f, 2.3561945f})
+      for (float yaw : {0.f, .7853982f, 1.5707963f, 2.3561945f}) {
         if (!vehicleFits(vehicle, p, yaw, false))
           return false;
+        if (!workOpenings.empty()) {
+          auto footprint = orientedObstacle(p, {vehicleWidth(vehicle), 1.8f, vehicleLength(vehicle)},
+                                            yaw);
+          for (const auto &hole : workOpenings)
+            if (obstacleSeparation(footprint, hole) < .1f)
+              return false;
+        }
+      }
     return true;
   };
   auto clearLine = [&](Vec3 a, Vec3 b) {
@@ -373,6 +388,115 @@ void World::routeTo(Id id, Vec3 dest) {
   if (auto it = crowd.find(id); it != crowd.end()) {
     it->second.version = r.routeVersion;
     it->second.next = 1;
+  }
+}
+bool World::routeCrossesGeometry(const Resident &r, int floor,
+                                const std::vector<Obstacle> &plots) const {
+  if (r.route.size() < 2)
+    return false;
+  float y = floor * 3.f;
+  std::size_t next = 1;
+  if (auto body = crowd.find(r.id); body != crowd.end() && body->second.version == r.routeVersion)
+    next = std::max(next, body->second.next);
+  else
+    while (next < r.route.size() && r.route[next].time < time)
+      ++next;
+  Vec3 from = position(r.id);
+  for (; next < r.route.size(); ++next) {
+    Vec3 to = r.route[next].p;
+    if (std::abs(from.y - y) <= .1f && std::abs(to.y - y) <= .1f)
+      for (const auto &plot : plots)
+        if (plot.min.y < y + 1.75f && plot.max.y > y &&
+            segmentHitsObstacle(from + Vec3{0, .8f, 0}, to + Vec3{0, .8f, 0}, plot, .3f))
+          return true;
+    from = to;
+  }
+  return false;
+}
+void World::replanGeometryRoutes(int floor, const std::vector<Obstacle> &plots, Id removedRoad) {
+  for (auto &r : residents) {
+    if (!r.alive || !r.present || r.lift != none || r.ambulance != none || r.vehicle != none ||
+        r.carriedBy != none || r.ladder >= 0 || looseBodies.contains(r.id) || climbing(r.id) ||
+        !routeCrossesGeometry(r, floor, plots))
+      continue;
+    const Vec3 goal = r.route.back().p;
+    try {
+      if (!clearPosition(goal))
+        throw std::runtime_error("structure.error.route");
+      routeTo(r.id, goal);
+      double at = r.route.back().time;
+      if (r.queuedAt != none) {
+        auto &f = facilities[r.queuedAt];
+        for (auto &s : f.serving)
+          if (s.resident == r.id) {
+            double duration = f.kind == FacilityKind::School ? std::max(1800., f.duration)
+                                                            : f.duration;
+            if (s.until >= 0) {
+              s.until = at + duration;
+              schedule(s.until, EventKind::FinishService, f.id, r.id);
+            } else
+              s.remaining = std::max(s.remaining, at - time + duration);
+          }
+      } else {
+        schedule(std::max(time + .01, at), EventKind::Arrive, r.id, none, r.routeVersion);
+      }
+    } catch (const std::runtime_error &) {
+      Id service = r.queuedAt;
+      // A suspended lift call must not keep a resident whose approach no longer exists.
+      if (liftJourneys.contains(r.id))
+        cancelLift(r.id);
+      if (service != none)
+        leaveQueue(r.id);
+      if (r.activity != Activity::Escorted)
+        stopWalking(r.id);
+      else {
+        r.pos = position(r.id);
+        r.route.clear();
+        ++r.routeVersion;
+      }
+      if (r.automatic) {
+        recordPlanChange(r.id, PlanChange::Unreachable, service);
+        schedule(time + 1, EventKind::Decide, r.id, none, 1);
+      }
+    }
+  }
+  for (auto &[id, journey] : vehicleJourneys) {
+    auto &vehicle = vehicles[id];
+    if (vehicle.road != none || vehicle.freightLift != none || vehicle.airborne)
+      continue;
+    Vec3 from = vehicle.pos;
+    bool crosses = false;
+    float y = floor * 3.f, margin = vehicleWidth(id) / 2;
+    for (std::size_t i = journey.next; i < journey.path.size() && !crosses; ++i) {
+      Vec3 to = journey.path[i].pos;
+      if (removedRoad != none && journey.path[i].link == removedRoad) {
+        crosses = true;
+        break;
+      }
+      if (std::abs(from.y - y) < .15f && std::abs(to.y - y) < .15f)
+        for (const auto &plot : plots)
+          if (plot.min.y < y + 1.75f && plot.max.y > y &&
+              segmentHitsObstacle(from + Vec3{0, .8f, 0}, to + Vec3{0, .8f, 0}, plot, margin)) {
+            crosses = true;
+            break;
+          }
+      from = to;
+    }
+    if (!crosses)
+      continue;
+    vehicle.speed = 0;
+    for (auto &road : roads)
+      std::erase_if(road.calls, [&](const VehicleLiftCall &call) { return call.vehicle == id; });
+    try {
+      journey.path = planVehicleRoute(journey.driver, id, journey.goal);
+      journey.next = 0;
+      journey.blockedAt = journey.recoveryUntil = -1;
+      journey.reversing = false;
+    } catch (const std::runtime_error &) {
+      journey.path.clear();
+      journey.next = 0;
+      journey.autoExit = false;
+    }
   }
 }
 void World::focus(int floor) {

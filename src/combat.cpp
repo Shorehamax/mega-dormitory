@@ -18,10 +18,23 @@ bool World::hasGun(Id id) const {
 bool World::lineOfSight(Vec3 from, Vec3 to) const {
   if (std::abs(from.y - to.y) > 2.5f)
     return false;
-  int floor = std::clamp(int(std::floor(from.y / 3)), 0, config.floors - 1);
-  for (const auto &box : floorObstacles(floor))
-    if (segmentHitsObstacle(from, to, box))
-      return false;
+  if (from.y > to.y)
+    std::swap(from, to);
+  int first = std::clamp(int(std::floor(from.y / 3)), 0, config.floors - 1);
+  int last = std::clamp(int(std::floor(to.y / 3)), 0, config.floors - 1);
+  for (int floor = first; floor <= last; ++floor)
+    for (const auto &box : floorObstacles(floor))
+      if (segmentHitsObstacle(from, to, box))
+        return false;
+  for (int floor = first; floor <= std::min(config.floors - 1, last + 1); ++floor) {
+    float top = floor * 3.f;
+    if (from.y >= top || to.y <= top - Layout::slabThickness)
+      continue;
+    for (const auto &slab : layout(floor).slabs(floor))
+      if (segmentHitsObstacle(from, to,
+                              {slab.center - slab.size * .5f, slab.center + slab.size * .5f}))
+        return false;
+  }
   return true;
 }
 void World::shoot(Id attacker, Id victim) {

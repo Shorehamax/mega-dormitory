@@ -1343,7 +1343,9 @@ public:
   void checkSlabWork(const StructuralWork &work, bool completing);
   void validateSlabOpenings() const;
   bool slabWorkOverlaps(int floor, const Obstacle &plot) const;
-  bool routeCrossesSlab(const Resident &resident, int floor, DeckCut opening) const;
+  bool routeCrossesGeometry(const Resident &resident, int floor,
+                            const std::vector<Obstacle> &plots) const;
+  void replanGeometryRoutes(int floor, const std::vector<Obstacle> &plots, Id removedRoad = none);
   void reviseHomeRemoval(Id actor, Id work, Money tenantOffer, Money ownerOffer,
                          Id replacement = none);
   void replyHomeRemoval(Id resident, Id work, bool accept);

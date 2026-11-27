@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M04.3** — Reconcile completed geometry with live visibility, route and queue replanning, support and lift/road links; verify that actors route around unsupported or blocked areas without teleporting.
+**M04.4** — Show affected owners, tenants, contents, access routes and outstanding clearance before funding; verify the complete M04 gate with a mixed interior and floor edit.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **4 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -270,7 +270,9 @@ Gate 3 evidence: B06/B07 execute in the native scheduler and provide actual care
 - [x] **M04.2** Add partial slab openings, intermediate floor edits and footprint expansion with previews, support/egress checks and persistent plans.
   - Evidence: docs/evidence/partial-slab-verification.json: funded cut and exact rebuild, occupied-site holds, geometric support and egress, save/reload, paid crew playback and existing intermediate-floor regressions.
   - Evidence: docs/construction.md: partial floor and footprint expansion controls, previews, quotes and saved work.
-- [ ] **M04.3** Make rendering, support, navigation, visibility, queues and lift/road links use the same edited geometry.
+- [x] **M04.3** Make rendering, support, navigation, visibility, queues and lift/road links use the same edited geometry.
+  - Evidence: docs/evidence/edited-geometry-verification.json: shared slab sight/rendering/support, ongoing pedestrian and vehicle journeys, reachable detours, blocked destinations, queues and transport regressions.
+  - Evidence: docs/construction.md: route reconciliation after terrain edits and what happens when a destination is no longer usable.
 - [ ] **M04.4** Expose a usable planning interface that identifies affected owners, tenants, contents, access routes and required clearance.
 
 **Gate — all must pass**
@@ -1014,3 +1016,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-27** — Completed M03.4 and the M03 acceptance gate: unavailable caregivers stop visits, deaths and emigration vacate guardianship, and successors must meet the child. Care, save/browser lifecycle and localized rendered succession passed. M04.1 now starts supported interior placement and editing.
 - **2026-11-27** — Completed M04.1: funded doorway edits preserve the installed wall until completion, and real bed, storage, workplace and service plots check continuous support and competing claims. Resident and possession clearance can hold final installation. M04.2 continues with partial slab cuts and repairs.
 - **2026-11-27** — Completed M04.2: rectangular slab work uses persistent funded plans, real crew work, clearance and exact cut/fill geometry. Footprint expansion shows a perimeter preview and quote for independent dimensions. M04.3 continues with live route, queue, visibility and transport reconciliation.
+- **2026-11-27** — Completed M04.3: edited geometry replans active pedestrian and vehicle paths without moving their bodies, protects reservation timing, and uses rendered slab geometry for sight. M04.4 now owns clearer plan impact and the full M04 gate.

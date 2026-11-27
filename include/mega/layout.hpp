@@ -11,6 +11,7 @@ struct Slab {
   Vec3 center{}, size{};
 };
 struct Layout {
+  static constexpr float slabThickness = .18f;
   Layout(int v = 2, float w = 512, float d = 512, bool slab = true)
       : version(v), width(w), depth(d), deck(slab) {}
   int version = 2;
@@ -106,8 +107,8 @@ struct Layout {
     }
     std::vector<Slab> out;
     for (auto r : pieces)
-      out.push_back({{(r.x0 + r.x1) / 2, floor * 3.f - .09f, (r.z0 + r.z1) / 2},
-                     {r.x1 - r.x0, .18f, r.z1 - r.z0}});
+      out.push_back({{(r.x0 + r.x1) / 2, floor * 3.f - slabThickness / 2, (r.z0 + r.z1) / 2},
+                     {r.x1 - r.x0, slabThickness, r.z1 - r.z0}});
     return out;
   }
   Vec3 facility(int floor, int slot) const {

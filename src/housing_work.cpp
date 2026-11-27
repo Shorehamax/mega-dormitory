@@ -399,6 +399,9 @@ void World::housingWorkTick() {
         }
         pay(p.escrow, p.contractor, accounts[p.escrow].balance, "housing-contractor-profit");
         invalidateGeometry(p.floor);
+        if (p.kind == HousingWorkKind::BuildBed)
+          replanGeometryRoutes(p.floor, {{p.site + Vec3{-.59f, 0, -1.25f},
+                                         p.site + Vec3{.59f, 1.1f, 1.25f}}});
         repriceHousing();
         log("housing.work_completed", r.id, p.id);
       }

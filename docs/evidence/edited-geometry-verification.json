@@ -1,0 +1,25 @@
+{
+  "recorded": "2026-11-27",
+  "task": "M04.3",
+  "code_predecessor": "c23d5cc7e2945cc8bddc1a2e62f67d473d1f2bac",
+  "installed_executable_sha256": "5b616699aeeb5644bfbceb699dbdad089b076e55941f93ecfadd41688e01850e",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R 'flexible_construction|vehicle_traffic|queue_flow_and_departures|vertical_fire_smoke_and_cargo'",
+      "coverage": "A resident reroutes mid-trip and physically reaches the original destination around a completed slab opening. A destination now inside the gap stops the trip at its physical position. A driver's live journey gets a replacement path around a new cut with whole-vehicle clearance. Sight works in both directions only after the slab is cut and is blocked again after rebuilding. Existing queue, road, lift and smoke fixtures continue to use their real geometry."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --software --playtest-slab-work --lang zh --width 1000 --height 720 --capture <path>",
+      "coverage": "The installed software renderer draws the proposed footprint, the new opening, and the restored floor. The same playthrough checks physical support and walking clearance at the saved opening."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "coverage": "59/59 suites pass with Vulkan enabled. The final climbing clearance and road-obstacle changes pass five focused suites, including the real rendered cut and rebuild. Installed resources verify."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^(vehicle_traffic|queue_flow_and_departures|vertical_fire_smoke_and_cargo)$'",
+      "coverage": "3/3 memory-instrumented suites pass."
+    }
+  ],
+  "next": "M04.4 — expose plan clearance, affected property, occupants, contents and access in the UI; review the full M04 gate."
+}

@@ -134,6 +134,31 @@ static void serviceSite(World &w) {
       v.pos = v.garage = {-68, 0, 150};
 }
 int main() {
+  test("A newly cut slab replans an active driver's destination without moving the vehicle", [] {
+    auto w = small();
+    Vec3 start{65, 3, 145}, goal{92, 3, 145};
+    DeckCut cut{73, 82, 141, 150};
+    Obstacle plot{{cut.x0, 3, cut.z0}, {cut.x1, 5.7f, cut.z1}};
+    car(w, start);
+    w.driveTo(0, goal, false);
+    const auto &direct = w.vehicleJourneys.at(2);
+    require(direct.path.size() < 4, "The initial journey did not take the clear path");
+    w.floorPlans[1].openings.push_back(cut);
+    w.invalidateGeometry(1);
+    w.replanGeometryRoutes(1, {plot});
+    const auto &detour = w.vehicleJourneys.at(2);
+    require(detour.path.size() >= 3 && length(detour.goal - goal) < .01f &&
+                length(w.vehicles[2].pos - start) < .01f,
+            "The vehicle was moved or lost a reachable destination");
+    Vec3 from = start + Vec3{0, .8f, 0};
+    for (const auto &waypoint : detour.path) {
+      Vec3 to = waypoint.pos + Vec3{0, .8f, 0};
+      require(!segmentHitsObstacle(from, to, plot, w.vehicleWidth(2) / 2),
+              "The replacement route crosses unsupported flooring");
+      from = to;
+    }
+    w.validate();
+  });
   test("New modern worlds have sparse real road infrastructure and preserved floor identifiers",
        [] {
          auto w = small();

@@ -616,6 +616,7 @@ int main() {
     rich(w);
     DeckCut opening{71, 79, 139, 147};
     Vec3 middle{75, 3, 143};
+    Vec3 below{75, 2, 143}, above{75, 4, 143};
     rejects([&] { w.proposeSlabWork(w.dormOwner, 0, opening, false); });
     rejects([&] { w.proposeSlabWork(w.dormOwner, 1, {-8, 8, -4, 4}, false); });
     rejects([&] { w.proposeSlabWork(w.dormOwner, 1, {70, 70.1f, 139, 147}, false); });
@@ -625,6 +626,8 @@ int main() {
     rejects([&] { w.commissionBed(w.dormOwner, 1, middle); });
     require(w.clearPosition(middle) && w.supportHeight(middle, 3.01f) == 3,
             "A funded opening removed support before the work was complete");
+    require(!w.lineOfSight(below, above) && !w.lineOfSight(above, below),
+            "A queued proposal allowed vision through solid flooring");
     auto path = std::filesystem::temp_directory_path() / "mega-slab-opening.mdsave";
     w.save(path);
     w = World::load(path);
@@ -644,15 +647,24 @@ int main() {
             "Partial demolition removed support from under an occupant");
     place(w, 7, {65, 3, 143});
     w.travel(7, {86, 3, 143}, TaskKind::None, none);
+    place(w, 8, {65, 3, 139});
+    w.travel(8, middle, TaskKind::None, none);
     w.advance(10);
     auto before = w.position(7);
     w.structuralTick();
-    require(job.state == StructuralState::Completed && w.residents[7].route.empty() &&
-                w.near(7, before, .05f),
-            "Cut failed to complete or a crossing route moved the resident");
+    const auto &detour = w.residents[7].route;
+    require(job.state == StructuralState::Completed && detour.size() >= 3 &&
+                length(detour.back().p - Vec3{86, 3, 143}) < .05f && w.near(7, before, .05f) &&
+                w.residents[8].route.empty() && !w.near(8, middle, .3f),
+            "Changed support failed to replan the destination or cancel an unsupported target");
     require(!w.clearPosition(middle) && w.supportHeight(middle, 3.01f) == 0 &&
                 w.fireOpening(1, middle) && w.clearPosition({81, 3, 143}),
             "Opening did not change only the selected support or was invisible to smoke");
+    require(w.lineOfSight(below, above) && w.lineOfSight(above, below) &&
+                !w.clearPosition({79.15f, 3, 143}),
+            "Visibility or walking clearance disagreed with the installed opening");
+    w.advance(420);
+    require(w.near(7, {86, 3, 143}, .05f), "The detour never reached the original destination");
     const auto slabs = w.layout(1).slabs(1);
     require(std::none_of(slabs.begin(), slabs.end(), [&](const Slab &piece) {
               return std::abs(piece.center.x - middle.x) < piece.size.x / 2 &&
@@ -671,6 +683,7 @@ int main() {
     finish(loaded, fill);
     require(loaded.floorPlans[1].openings.empty() && loaded.clearPosition(middle) &&
                 loaded.supportHeight(middle, 3.01f) == 3 && !loaded.fireOpening(1, middle) &&
+                !loaded.lineOfSight(below, above) &&
                 total(loaded) == total(w),
             "The rebuild did not restore the slab or preserve money");
     loaded.validate();

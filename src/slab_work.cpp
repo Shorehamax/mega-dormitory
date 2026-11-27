@@ -31,21 +31,6 @@ bool World::slabWorkOverlaps(int floor, const Obstacle &plot) const {
   });
 }
 
-bool World::routeCrossesSlab(const Resident &r, int floor, DeckCut opening) const {
-  auto plot = slabPlot(floor, opening, .3f);
-  float y = floor * 3.f;
-  for (std::size_t i = 1; i < r.route.size(); ++i) {
-    const auto &from = r.route[i - 1], &to = r.route[i];
-    if (to.time < time || std::abs(from.p.y - y) > .1f || std::abs(to.p.y - y) > .1f)
-      continue;
-    Vec3 start = from.time < time ? position(r.id) : from.p;
-    if (std::abs(start.y - y) <= .1f &&
-        segmentHitsObstacle(start + Vec3{0, .8f, 0}, to.p + Vec3{0, .8f, 0}, plot))
-      return true;
-  }
-  return false;
-}
-
 void World::checkSlabWork(const StructuralWork &work, bool completing) {
   int floor = work.floor;
   auto &plan = floorPlans.at(floor);
@@ -125,8 +110,15 @@ void World::checkSlabWork(const StructuralWork &work, bool completing) {
   for (const auto &obstacle : floorObstacles(floor))
     if (obstacleSeparation(plot, obstacle) < 0)
       throw std::runtime_error("structure.error.plot");
-  if (completing)
-    checkPlotContents(slabPlot(floor, work.opening, .12f), work.material, true);
+  if (completing) {
+    auto boundary = slabPlot(floor, work.opening, .12f);
+    checkPlotContents(boundary, work.material, true);
+    if (!fill)
+      for (const auto &r : residents)
+        if (r.alive && r.present && climbing(r.id) &&
+            routeCrossesGeometry(r, floor, {boundary}))
+          throw std::runtime_error("structure.error.occupied");
+  }
   if (fill) {
     checkInteriorEgress(floor, work.site);
     return;

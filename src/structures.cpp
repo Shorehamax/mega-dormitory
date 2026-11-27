@@ -843,26 +843,20 @@ void World::structuralTick() {
       if (residents[worker].activity == Activity::Working)
         residents[worker].activity = Activity::Idle;
     invalidateGeometry(p.floor);
-    // Apply completed geometry before deciding which routes can still be used.
-    for (auto &r : residents)
-      if (r.alive && r.present && !r.route.empty() &&
-           ((p.kind == StructuralKind::Partition &&
-             crossesWall(*this, r, interiorWalls[p.replacesWall == none ? p.wall : p.replacesWall])) ||
-            (p.kind == StructuralKind::CutSlab && routeCrossesSlab(r, p.floor, p.opening))) &&
-           !climbing(r.id) && r.ladder < 0 &&
-          r.lift == none && r.ambulance == none && r.carriedBy == none &&
-          r.activity != Activity::Jailed && r.activity != Activity::Restrained &&
-          r.activity != Activity::Escorted) {
-        r.pos = position(r.id);
-        r.route.clear();
-        ++r.routeVersion;
-        r.task = TaskKind::None;
-        r.target = none;
-        if (r.activity == Activity::Walking || r.activity == Activity::Working)
-          r.activity = Activity::Idle;
-        if (r.automatic)
-          schedule(time + 1, EventKind::Decide, r.id, none, 1);
-      }
+    if (p.kind == StructuralKind::Partition)
+      replanGeometryRoutes(p.floor, wallSegments(interiorWalls[p.replacesWall == none
+                                                                   ? p.wall
+                                                                   : p.replacesWall]));
+    else if (p.kind == StructuralKind::CutSlab) {
+      const auto &cut = p.opening;
+      float y = p.floor * 3.f;
+      replanGeometryRoutes(p.floor, {{{cut.x0, y, cut.z0}, {cut.x1, y + 2.7f, cut.z1}}});
+    } else if (p.kind == StructuralKind::RemoveFloor) {
+      auto level = layout(p.floor);
+      float y = p.floor * 3.f;
+      replanGeometryRoutes(p.floor, {{{-level.halfWidth(), y, -level.halfDepth()},
+                                      {level.halfWidth(), y + 2.7f, level.halfDepth()}}});
+    }
     repriceHousing();
     log("structure.completed", p.actor, p.id);
   }
