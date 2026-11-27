@@ -1,0 +1,30 @@
+{
+  "recorded": "2026-11-27",
+  "task": "M03.2",
+  "milestone": "M03",
+  "code_predecessor": "83d29f25c8b51d1cfc6de1fd33387abdfe1f23f7",
+  "installed_executable_sha256": "e27aef8c967a8bba8e5015708ff645e8b26068ab2a474ba1c070f2957ac595da",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(families_and_lifecycle|browser_migration_and_personal_items|daily_resident_plans|household_provisioning_and_care)$'",
+      "result": "31 lifecycle cases, including birth guardian, offer persistence, rejection at a distance, consensual transfer without changing kinship or property, and birthday-driven transition out of dependency. Browser fixtures verify a living guardian and the imported school-age routine. Daily forecasts match child/adult/elder need rates, and a staffed lesson takes priority over the school-age playground."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^(families_and_lifecycle|browser_migration_and_personal_items|daily_resident_plans|household_provisioning_and_care)$'",
+      "result": "4/4 suites pass with address, undefined-behavior and leak instrumentation."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "result": "58/58 native and rendered suites pass with MEGA_VULKAN_TESTS=ON, including household care, schooling, preserved legacy crowd playback and browser migration."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --playtest-family-lifecycle --lang <en|fr|zh> --width 1000 --height 720 --capture <path>",
+      "result": "An actual scheduled birth establishes the mother as guardian. The adults agree to transfer responsibility in person; the same newborn, both parent IDs, accepted guardian and private funds remain after reload and one hour of continuation. The newborn does not start an independent route. Inspected the rendered guardian label in English/French on hardware Vulkan and Chinese with --software. Installed runtime verification and normal startup pass."
+    },
+    {
+      "command": "mega_dormitory --headless --mode cheat --autoplay --seconds 3600 --save <large-save>; mega_dormitory --headless --load <large-save> --seconds 60",
+      "result": "100,000 residents across 2,000 floors complete one hour, save, reload, and continue for a minute at the same internal balance. A separate 600-start population runs a full day with 103 delivered orders and continues for another hour after reload."
+    }
+  ],
+  "next": "M03.3 — connect guardian actions and private financial commitments to real food, housing, staffed schooling and medical care. M03.4 and the combined M03 acceptance gate remain open."
+}

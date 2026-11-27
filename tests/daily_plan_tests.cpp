@@ -176,10 +176,14 @@ int main() {
   test("Food and water deadlines forecast different actual need rates", [] {
     auto w = small();
     strip(w, ItemKind::Food);
-    auto food = step(w, DailyNeed::Food), water = step(w, DailyNeed::Water);
-    require(std::abs(food.due - w.time - (.57 - .1) / .045 * 3600) < 1 &&
-                std::abs(water.due - w.time - (.65 - .1) / .065 * 3600) < 1,
-            "Need forecast does not match depletion");
+    for (auto [age, hunger, thirst] :
+         {std::tuple{9, .052, .068}, {30, .045, .065}, {76, .042, .068}}) {
+      w.residents[0].age = age;
+      auto food = step(w, DailyNeed::Food), water = step(w, DailyNeed::Water);
+      require(std::abs(food.due - w.time - (.57 - .1) / hunger * 3600) < 1 &&
+                  std::abs(water.due - w.time - (.65 - .1) / thirst * 3600) < 1,
+              "Need forecast does not match age-specific depletion");
+    }
   });
   test("Owned meal is consumed before an upcoming shift without magic delivery", [] {
     auto w = small();
@@ -669,7 +673,7 @@ int main() {
                 w.accounts[r.account].balance == cash && w.internalMoney() == total,
             "Cancellation did not release waiting plan or refund real escrow");
   });
-  test("A staffed affordable lesson takes priority over an available preferred arcade", [] {
+  test("A staffed lesson takes priority over the school-age playground plan", [] {
     auto w = small();
     quiet(w);
     auto &r = w.residents[0];
@@ -689,10 +693,11 @@ int main() {
     place(w, 2, f.pos + Vec3{0, 0, -1.6f});
     w.clockIn(2);
     require(w.operational(school), "Teacher is not at work");
-    facility(w, FacilityKind::Arcade);
+    auto playground = facility(w, FacilityKind::Playground);
     fund(w, w.householdReserve(0) + 10000);
     place(w, 0, w.accessible(f.pos + Vec3{0, 0, 4}));
-    require(step(w, DailyNeed::Recreation).state == DailyState::Ready,
+    require(step(w, DailyNeed::Recreation).state == DailyState::Ready &&
+                step(w, DailyNeed::Recreation).facility == playground,
             "Fixture has no competing recreation");
     w.decide(0);
     require(r.task == TaskKind::Service && r.target == school &&

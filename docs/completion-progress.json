@@ -25,8 +25,8 @@
   ],
   "current": {
     "milestone": "M03",
-    "task": "M03.2",
-    "next_action": "Complete persistent family/guardian/dependent relationships and age-appropriate needs and choices, building on the active birth clocks and parent/partner records from M03.1."
+    "task": "M03.3",
+    "next_action": "Connect actual guardian moves and protected budgets to dependent food, safe beds, staffed schooling and medical access; verify real care and the consequences of missing resources."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -862,8 +862,11 @@
         {
           "id": "M03.2",
           "title": "Implement persistent family/guardian/dependent relationships, ageing and age-appropriate needs and choices.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/guardianship-verification.json: consent, persisted guardianship, aged needs and schedules, birthday transitions, localized native/browser save verification.",
+            "docs/lifecycle.md: identity versus guardianship, age stages and in-game controls."
+          ]
         },
         {
           "id": "M03.3",
@@ -2620,6 +2623,10 @@
     {
       "date": "2026-11-27",
       "change": "Verified GitHub main and the clean relocated checkout at e611793, continuing after completed M02. Completed M03.1 active browser/native lifecycle, exact saved births and consent controls, with parallel audits and connected verification. Repaired promised-supply fallback and the saved-crowd station swap exposed by working-age rules. M03 remains in progress; next M03.2. The unavailable external-drive checkout was replaced by the existing /home/charlie/Documents/Codex/mega-dormitory checkout and the normal launcher cache was reconfigured; player saves and the browser prototype were preserved."
+    },
+    {
+      "date": "2026-11-27",
+      "change": "Continued from the other session's published M03.1 checkpoint (83d29f2). Completed M03.2: persistent guardian appointments and consent, real age-specific care needs and routines, birth-clock transitions, and localized family controls with save/migration evidence. M03 remains active; next M03.3 connects care to physical resources and services."
     }
   ],
   "open_defects": [

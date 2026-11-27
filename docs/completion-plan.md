@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M03.2** — Complete persistent family/guardian/dependent relationships and age-appropriate needs and choices, building on the active birth clocks and parent/partner records from M03.1.
+**M03.3** — Connect actual guardian moves and protected budgets to dependent food, safe beds, staffed schooling and medical access; verify real care and the consequences of missing resources.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **3 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -225,7 +225,9 @@ Gate 3 evidence: A no-stock trip redirects to another station with a visible rea
   - Evidence: docs/lifecycle.md; docs/evidence/lifecycle-verification.json: exact B06/B07 birth clocks, parents/partners, consent, fertility, actual native birth identities and old-import activation.
   - Evidence: 29 lifecycle cases plus browser migration/reload and 30 physical cases: one zero-cash child at the saved deadline, stable parent/name IDs, 70-birth cohort, actual contact, safe maternal deferral, retirement commitments, death/departure and protected promises.
   - Evidence: 30 native + 28 installed rendered suites, four memory suites, EN/FR/ZH hardware/software family captures, default-size/day save regressions and normal launcher pass. Saved-crowd station swap repaired without altering the fixture or bypassing contacts.
-- [ ] **M03.2** Implement persistent family/guardian/dependent relationships, ageing and age-appropriate needs and choices.
+- [x] **M03.2** Implement persistent family/guardian/dependent relationships, ageing and age-appropriate needs and choices.
+  - Evidence: docs/evidence/guardianship-verification.json: consent, persisted guardianship, aged needs and schedules, birthday transitions, localized native/browser save verification.
+  - Evidence: docs/lifecycle.md: identity versus guardianship, age stages and in-game controls.
 - [ ] **M03.3** Connect dependent care to actual caregivers, food, housing, school, medical access and household finances.
 - [ ] **M03.4** Handle caregiver absence, separation, death, emigration and succession without abandoned references or invented care.
 
@@ -988,3 +990,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-26** — Completed M02.3: protected fees and resale commitments, retained usable spares, physical job and business/lease visits with revalidated terms, saved savings goals, localized visit controls, and a stocked-workplace water fix found by the saved-crowd replay. M02 remains active; resume M02.4 on coherent replanning and the milestone gate.
 - **2026-11-26** — Completed M02.4 and passed all three M02 acceptance scenarios: unattended bought-meal pantry journey, safe private claims and interrupted support/delivery, and saved localized reasons with quiet service retries. M02 is complete; resume M03.1 native continuation of accepted browser family and lifecycle behavior.
 - **2026-11-27** — Verified GitHub main and the clean relocated checkout at e611793, continuing after completed M02. Completed M03.1 active browser/native lifecycle, exact saved births and consent controls, with parallel audits and connected verification. Repaired promised-supply fallback and the saved-crowd station swap exposed by working-age rules. M03 remains in progress; next M03.2. The unavailable external-drive checkout was replaced by the existing /home/charlie/Documents/Codex/mega-dormitory checkout and the normal launcher cache was reconfigured; player saves and the browser prototype were preserved.
+- **2026-11-27** — Continued from the other session's published M03.1 checkpoint (83d29f2). Completed M03.2: persistent guardian appointments and consent, real age-specific care needs and routines, birth-clock transitions, and localized family controls with save/migration evidence. M03 remains active; next M03.3 connects care to physical resources and services.

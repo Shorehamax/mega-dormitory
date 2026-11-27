@@ -198,6 +198,8 @@ World World::importBrowser(const std::filesystem::path &path, Mode mode) {
       resident.needsAt = w.time;
       resident.aggression = float(field("personality", id, .3, 0, 1) * .65);
       resident.strength = 25 + (id % 30);
+      if (resident.age < 18)
+        resident.strength = 2.f + 1.6f * resident.age;
       resident.infectedAt = field("disease", id, 0, 0, 10) > 0
                                 ? std::max(0., field("infectedAt", id, minutes, -1, minutes) * 60)
                                 : -1;
@@ -394,6 +396,8 @@ World World::importBrowser(const std::filesystem::path &path, Mode mode) {
     // Supply and emergency providers acquire vehicles through the native system.
     w.generateMedical();
     for (auto &resident : w.residents) {
+      if (resident.age < 18)
+        setAgeSleepSchedule(resident);
       resident.routine.workSince = -1;
       resident.routine.unpaidWages = 0;
       if (!resident.alive || !resident.present)

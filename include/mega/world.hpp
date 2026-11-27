@@ -357,7 +357,13 @@ struct LifeState {
   bool wantsChildren = true;
   Id proposedBy = none;
   double proposalUntil = 0;
+  Id guardian = none, guardianOfferedBy = none, guardianCandidate = none;
+  double guardianOfferUntil = 0;
 };
+struct NeedRates {
+  float hunger = .045f, thirst = .065f, energy = .035f, hygiene = .035f, bladder = .13f;
+};
+NeedRates needRates(int age);
 struct Resident {
   Id id = none, account = none, home = 0, employer = none, jobSite = none;
   std::string name;
@@ -395,6 +401,7 @@ struct Resident {
   bool ladderExit = false, ladderWait = false;
   int ladderTarget = -1, ladderDirection = 0;
 };
+void setAgeSleepSchedule(Resident &resident);
 struct Service {
   Id resident = none;
   double until = 0, remaining = 0;
@@ -936,6 +943,9 @@ public:
   void rebuildLifecycle();
   void restoreBrowserLifecycle();
   void ensureLifecycleTick();
+  Id guardianOf(Id child) const;
+  void offerGuardianship(Id guardian, Id child, Id candidate);
+  void acceptGuardianship(Id candidate, Id child);
   void lifecycleTick();
   void lifecycleUnavailable(Id actor);
   void familySocial(Id a, Id b);

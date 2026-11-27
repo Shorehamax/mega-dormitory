@@ -47,8 +47,10 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     medicalDuty, carriedBy, bodyCarrying, medicalProvider, medicalTier, medicalUntil, infectedAt,
     immuneUntil, surrenderUntil, personality)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LifeState, born, partner, mother, father,
-                                                pregnantUntil, nextBirthAttempt, pregnancyFather, nextConception,
-                                                wantsChildren, proposedBy, proposalUntil)
+                                                pregnantUntil, nextBirthAttempt, pregnancyFather,
+                                                nextConception, wantsChildren, proposedBy, proposalUntil,
+                                                guardian, guardianOfferedBy, guardianCandidate,
+                                                guardianOfferUntil)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Ambulance, id, provider, patient, medic, pilot,
                                                 guard, state, tier, pos, landing, route, readyAt)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Remains, resident, carrier, storage, worker,

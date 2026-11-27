@@ -175,6 +175,8 @@ public:
   std::string floorWidth = "512", floorDepth = "512", lobbyWidth = "640", lobbyDepth = "640";
   float networkScroll = 0, helpScroll = 0;
   int customCategory = 0, buildKind = 1, cheatStat = 0;
+  bool familyPeopleOpen = false;
+  int familyPeoplePage = 0;
   bool householdOpen = false, educationOpen = false, informationScreen = false,
        behaviorOpen = false, historyScreen = false;
   Id historyViewer = none, historyContact = none;
@@ -794,6 +796,8 @@ public:
     estateListActor = none;
     nextEstateList = 0;
     informationScreen = behaviorOpen = historyScreen = false;
+    familyPeopleOpen = false;
+    familyPeoplePage = 0;
     historyViewer = historyContact = messageViewer = messageCacheActor = messageCacheContact =
         messageContact = none;
     historyContacts.clear();
@@ -2594,8 +2598,10 @@ public:
       y = ui.wrap(x, y, width,
                   t("family.age") + " · " + std::to_string(r.age) + " · " +
                       t(r.age < 6    ? "family.young"
-                        : r.age < 18 ? "family.school_age"
-                                     : "family.adult"),
+                        : r.age < 13 ? "family.school_age"
+                        : r.age < 18 ? "family.teen"
+                        : r.age < 70 ? "family.adult"
+                                     : "family.elder"),
                   13, hex(0xa5bfc4)) +
           8;
       for (const auto &[key, who] :
@@ -2603,6 +2609,13 @@ public:
                                                        {"family.mother", life.mother},
                                                        {"family.father", life.father}}})
         y = ui.wrap(x, y, width, t(key) + " · " + familyName(who), 13, hex(0xa5bfc4)) + 8;
+      if (r.age < 18) {
+        Id guardian = w.guardianOf(selected);
+        y = ui.wrap(x, y, width,
+                    t("family.guardian") + " · " +
+                        (guardian == none ? t("family.no_guardian") : familyName(guardian)),
+                    13, hex(0xc1cbb7)) + 8;
+      }
       if (life.pregnantUntil >= 0)
         y = ui.wrap(x, y, width,
                     t("family.due") + " · " + timeLabel(life.pregnantUntil) + " · " +
@@ -2651,6 +2664,65 @@ public:
           }
           if (!candidates)
             y = ui.wrap(x, y, width, t("family.no_candidate"), 12, hex(0x8da5aa)) + 10;
+        }
+      }
+      if (r.age >= 18) {
+        if (ui.button("familyPeople", {x, y, width, 34}, t("family.children"))) {
+          familyPeopleOpen = !familyPeopleOpen;
+          familyPeoplePage = 0;
+        }
+        y += 42;
+        if (familyPeopleOpen) {
+          std::vector<Id> relatives;
+          for (const auto &[id, record] : w.lives)
+            if (record.mother == selected || record.father == selected ||
+                record.guardianCandidate == selected || w.guardianOf(id) == selected)
+              relatives.push_back(id);
+          if (relatives.empty())
+            y = ui.wrap(x, y, width, t("family.no_children"), 12, hex(0x8da5aa)) + 10;
+          if (relatives.size() > 6)
+            y = historyPages("familyPeople", familyPeoplePage, relatives.size(), 6, x, y, width);
+          else
+            familyPeoplePage = 0;
+          std::size_t first = std::size_t(familyPeoplePage) * 6;
+          for (std::size_t i = first; i < std::min(first + 6, relatives.size()); ++i) {
+            Id child = relatives[i];
+            const auto record = w.lives.at(child);
+            y = ui.wrap(x, y, width, familyName(child) + " · " + std::to_string(w.residents[child].age),
+                        13, hex(0xa5bfc4)) + 8;
+            if (!familyControl || !r.alive || !r.present)
+              continue;
+            if (record.guardianCandidate == selected && record.guardianOfferUntil >= w.time) {
+              if (ui.button("familyGuardianAccept" + std::to_string(child), {x, y, width, 32},
+                            t("family.guardian_accept")))
+                act([&] { w.acceptGuardianship(selected, child); });
+              y += 40;
+            } else if (w.guardianOf(child) == selected) {
+              if (record.guardianCandidate != none && record.guardianOfferUntil >= w.time)
+                y = ui.wrap(x, y, width,
+                            t("family.guardian_pending") + " · " +
+                                familyName(record.guardianCandidate),
+                            12, hex(0x8da5aa)) + 8;
+              if (!w.near(selected, w.position(child), 2.5f))
+                continue;
+              int shown = 0;
+              for (Id other : w.knownContacts(selected)) {
+                const auto &adult = w.residents[other];
+                if (other == selected || adult.age < 18 || !adult.alive || !adult.present ||
+                    !w.near(selected, w.position(other), 2.5f) ||
+                    !w.near(other, w.position(child), 2.5f) ||
+                    w.trust(selected, other) < .5f || w.trust(other, selected) < .5f)
+                  continue;
+                if (++shown > 4)
+                  break;
+                if (ui.button("familyGuardianOffer" + std::to_string(child) + ":" +
+                                  std::to_string(other),
+                              {x, y, width, 32}, t("family.guardian_offer") + " · " + familyName(other)))
+                  act([&] { w.offerGuardianship(selected, child, other); });
+                y += 40;
+              }
+            }
+          }
         }
       }
       y = ui.wrap(x, y, width, t("family.explain"), 12, hex(0x8da5aa)) + 18;
@@ -9705,7 +9777,8 @@ int runApplication(int argc, char **argv) {
           const auto &child = w.residents.at(familyChild);
           const auto &life = w.lives.at(familyChild);
           if (w.residents.size() != 41 || w.births != familyBirths + 1 || child.age != 0 ||
-              life.mother != 0 || life.father != 1 || std::abs(life.born - familyDue) > .01 ||
+              life.mother != 0 || life.father != 1 || w.guardianOf(familyChild) != 0 ||
+              std::abs(life.born - familyDue) > .01 ||
               w.lives.at(0).pregnantUntil >= 0 || w.accounts[child.account].balance != 0 ||
               w.internalMoney() != familyMoney ||
               w.accounts[w.residents[0].account].balance != familyMotherCash ||
@@ -9716,9 +9789,10 @@ int runApplication(int argc, char **argv) {
             if (w.displayName(familyChild, language).empty())
               throw std::runtime_error("Newborn has no localized identity");
           const auto childName = child.name;
-          // Pause to inspect the newborn. Dependent care and housing are M03.3,
-          // so this replay never equips, houses or assigns adult work to the child.
-          w.residents[familyChild].automatic = false;
+          // The two adults are already together with the child at the birth site.
+          w.offerGuardianship(0, familyChild, 1);
+          if (w.guardianOf(familyChild) == 0)
+            w.acceptGuardianship(1, familyChild);
           w.validate();
           auto path = std::filesystem::temp_directory_path() /
                       ("mega-family-rendered-" +
@@ -9731,8 +9805,10 @@ int runApplication(int argc, char **argv) {
           loaded.advance(3600);
           loaded.validate();
           if (loaded.residents.size() != 41 || loaded.births != familyBirths + 1 ||
-              loaded.lives.at(familyChild).mother != 0 ||
-              loaded.lives.at(familyChild).father != 1 ||
+               loaded.lives.at(familyChild).mother != 0 ||
+               loaded.lives.at(familyChild).father != 1 ||
+               loaded.guardianOf(familyChild) != 1 ||
+               !loaded.residents[familyChild].route.empty() ||
               loaded.residents[familyChild].name != childName ||
               loaded.internalMoney() != familyMoney || loaded.lives.at(0).pregnantUntil >= 0)
             throw std::runtime_error("Family reload duplicated birth or lost the newborn identity");

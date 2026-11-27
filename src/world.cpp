@@ -470,11 +470,12 @@ void World::needs(Id id) {
   if (hours <= 0 || !r.alive || !r.present)
     return;
   r.needsAt = time;
-  r.hunger = std::clamp(r.hunger + float(hours) * .045f, 0.f, 1.4f);
-  r.thirst = std::clamp(r.thirst + float(hours) * .065f, 0.f, 1.4f);
-  r.energy = std::clamp(r.energy - float(hours) * .035f, 0.f, 1.f);
-  r.hygiene = std::max(0.f, r.hygiene - float(hours) * .035f);
-  r.bladder = std::min(1.f, r.bladder + float(hours) * .13f);
+  auto rates = needRates(r.age);
+  r.hunger = std::clamp(r.hunger + float(hours) * rates.hunger, 0.f, 1.4f);
+  r.thirst = std::clamp(r.thirst + float(hours) * rates.thirst, 0.f, 1.4f);
+  r.energy = std::clamp(r.energy - float(hours) * rates.energy, 0.f, 1.f);
+  r.hygiene = std::max(0.f, r.hygiene - float(hours) * rates.hygiene);
+  r.bladder = std::min(1.f, r.bladder + float(hours) * rates.bladder);
   int floor = std::clamp(int(std::floor(position(id).y / 3)), 0, config.floors - 1);
   auto local = floorFacilities.find(floor);
   int refuse = 0;
@@ -545,6 +546,14 @@ void World::decide(Id id, bool scheduleNext) {
       return;
     if (r.route.empty())
       travel(id, layout(0).entrance(), TaskKind::Emigrate, id);
+    return;
+  }
+  if (r.age < 6 && (r.activity == Activity::Idle || r.activity == Activity::Sleeping)) {
+    // Young children need attendance. Their need clocks keep running while they
+    // wait, and they never independently go looking for a counter or a bed.
+    r.activity = sleepTime(id) && r.hunger < .9f && r.thirst < .9f ? Activity::Sleeping
+                                                                  : Activity::Idle;
+    householdSupplyNeeds(id);
     return;
   }
   if (r.activity == Activity::Fighting) {
@@ -783,7 +792,8 @@ void World::decide(Id id, bool scheduleNext) {
         auto commute = walkingRoute(id, position(id), work.pos);
         // Staff can drink from stocked workplace supplies once they clock in.
         // Allow time for the next decision and don't defer urgent thirst.
-        detourForWater = r.thirst + (commute.back().time - time + 300) * .065 / 3600 >= 1;
+        detourForWater =
+            r.thirst + (commute.back().time - time + 300) * needRates(r.age).thirst / 3600 >= 1;
       } catch (const std::runtime_error &) {
         // Keep the public water plan if the workplace cannot be reached.
       }

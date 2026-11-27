@@ -70,6 +70,24 @@ DailyPlan World::dailyPlan(Id id) const {
   bool shiftNext = shift.start <= sleep.start;
   Window busy = shiftNext ? shift : sleep;
   plan.commitment = std::max(time, busy.start);
+  if (r.age < 6) {
+    const bool hasGuardian = guardianOf(id) != none;
+    for (int index = 0; index <= int(DailyNeed::Sleep); ++index) {
+      auto need = static_cast<DailyNeed>(index);
+      DailyStep s;
+      s.need = need;
+      if (need != DailyNeed::Work && need != DailyNeed::Recreation) {
+        s.state = DailyState::Waiting;
+        s.reason = hasGuardian ? "family.waiting_care" : "family.no_guardian";
+      }
+      if (need == DailyNeed::Sleep && r.activity == Activity::Sleeping) {
+        s.state = DailyState::Active;
+        s.reason = "daily.active";
+      }
+      plan.steps.push_back(s);
+    }
+    return plan;
+  }
   Vec3 here = position(id), commitmentPlace = here;
   if (shiftNext && r.jobSite != none)
     commitmentPlace = facilities[r.jobSite].pos;
@@ -193,12 +211,15 @@ DailyPlan World::dailyPlan(Id id) const {
   };
   // Need clocks use the same rates as needs(); previews do not advance those clocks.
   double elapsed = std::max(0., time - r.needsAt) / 3600;
-  double hunger = r.hunger + elapsed * .045, thirst = r.thirst + elapsed * .065;
-  add(DailyNeed::Food, deadline(hunger, .57, .045, .3), FacilityKind::Food, own(ItemKind::Food));
-  add(DailyNeed::Water, deadline(thirst, .65, .065, .25), FacilityKind::Water);
+  auto rates = needRates(r.age);
+  double hunger = r.hunger + elapsed * rates.hunger, thirst = r.thirst + elapsed * rates.thirst;
+  add(DailyNeed::Food, deadline(hunger, .57, rates.hunger, .3), FacilityKind::Food,
+      own(ItemKind::Food));
+  add(DailyNeed::Water, deadline(thirst, .65, rates.thirst, .25), FacilityKind::Water);
   add(DailyNeed::Medicine, time, FacilityKind::Infirmary, own(ItemKind::Medicine), r.health >= 85);
-  add(DailyNeed::Toilet, deadline(r.bladder + elapsed * .13, .75, .13, .35), FacilityKind::Toilet);
-  add(DailyNeed::Hygiene, deadline(1 - r.hygiene + elapsed * .035, .65, .035, .35),
+  add(DailyNeed::Toilet, deadline(r.bladder + elapsed * rates.bladder, .75, rates.bladder, .35),
+      FacilityKind::Toilet);
+  add(DailyNeed::Hygiene, deadline(1 - r.hygiene + elapsed * rates.hygiene, .65, rates.hygiene, .35),
       FacilityKind::Shower);
   double dirty = r.outfit == none ? 1 : 1 - items[r.outfit].cleanliness + elapsed * .025;
   bool spareDirty = false;
@@ -233,6 +254,8 @@ DailyPlan World::dailyPlan(Id id) const {
   auto preference = std::max_element(r.interests.begin(), r.interests.end()) - r.interests.begin();
   auto recreation =
       preference == 4 && (id + int(time / day)) % 2 == 0 ? FacilityKind::Gym : leisure[preference];
+  if (r.age < 13)
+    recreation = r.interests[6] > .65f ? FacilityKind::Library : FacilityKind::Playground;
   add(DailyNeed::Recreation, time, recreation, none,
       r.happiness >= .7f || (stored && time < stored->nextRecreation), true);
   bool provisioning = false;

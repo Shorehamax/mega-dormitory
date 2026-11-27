@@ -108,7 +108,9 @@ void World::addHouseholdDependent(Id actor, Id child) {
   auto &a = residents.at(actor);
   auto &b = residents.at(child);
   Id group = householdOf(actor);
+  Id guardian = guardianOf(child);
   if (group == none || a.age < 18 || child == actor || b.age >= 18 || !b.automatic ||
+      (guardian != none && guardian != actor) ||
       householdOf(child) != none ||
       households[group].members.size() + households[group].invitations.size() >= 6 ||
       !contact(*this, actor, child) || trust(actor, child) < .5f || trust(child, actor) < .5f ||
@@ -441,9 +443,7 @@ void World::advanceHouseholdSupply(Id actor) {
                       .08f);
     log("coord.handed_over", actor, recipient.id);
     // Basic feeding/medicine assistance is an actual handover then owned consumption.
-    auto guardian = households[s.household].dependents.find(recipient.id);
-    if (guardian != households[s.household].dependents.end() && guardian->second == actor &&
-        recipient.age < 6) {
+    if (recipient.age < 6 && guardianOf(recipient.id) == actor) {
       if (s.kind == ItemKind::Food || s.kind == ItemKind::Medicine)
         consumeItem(recipient.id, i.id);
       else

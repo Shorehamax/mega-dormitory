@@ -247,6 +247,8 @@ int main() {
     require(w.lives.at(4).mother == 2 && w.lives.at(4).father == 3 &&
                 w.lives.at(4).born == (480 - 7.25 * 525600) * 60 && w.residents[4].age == 7,
             "Kinship, exact birth time or historical relative was discarded");
+    require(w.guardianOf(4) == 2, "Imported child lost the living parent");
+    require(w.residents[4].routine.sleepHours == 10, "Imported child lost the school-age routine");
     require(w.config.fertility == 2.5f && w.partnerships == 4 && w.births == 2,
             "Browser lifecycle rules or historical totals did not become native");
     w.validate();
@@ -268,7 +270,8 @@ int main() {
     w.advance(60);
     restored.advance(60);
     require(w.residents.size() == 9 && restored.residents.size() == 9 && w.births == 3 &&
-                restored.births == 3 && w.lives.at(8).mother == 2 && w.lives.at(8).father == 3 &&
+                 restored.births == 3 && w.lives.at(8).mother == 2 && w.lives.at(8).father == 3 &&
+                 w.guardianOf(8) == 2 && restored.guardianOf(8) == 2 &&
                 w.lives.at(8).born == 481 * 60 && w.lives.at(2).pregnantUntil < 0,
             "Imported pregnancy stayed archived, duplicated or lost parentage");
     require(w.internalMoney() == money && restored.internalMoney() == money &&

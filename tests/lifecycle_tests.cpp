@@ -481,9 +481,7 @@ int main() {
     w.lives[2].born = w.time - 6 * year + 10;
     w.lifecycleTick();
     require(w.residents[2].age == 5, "Birthday advanced too early");
-    w.time += 11;
-    w.nextLifecycleAt = w.lastLifecycleDay = -1;
-    w.lifecycleTick();
+    w.advance(11);
     require(w.residents[2].age == 6, "Birthday did not advance age for school eligibility");
     auto path = slot("mega-lifecycle-birthday.mdsave");
     w.save(path);
@@ -491,6 +489,71 @@ int main() {
     require(loaded.lives[2].born == w.lives[2].born && loaded.residents[2].age == 6,
             "Birthday clock lost across reload");
     conserved(loaded);
+  });
+  test("Guardianship needs consent and a real meeting; acceptance never transfers parentage or property", [] {
+    auto w = small();
+    pregnant(w);
+    auto child = w.deliverBirth(0);
+    require(child != none && w.guardianOf(child) == 0, "Birth did not establish a guardian");
+    auto home = w.residentHomes[child];
+    auto cash = w.internalMoney();
+    Vec3 childPosition = w.position(child);
+    rejects([&] { w.offerGuardianship(1, child, 0); });
+    rejects([&] { w.acceptGuardianship(1, child); });
+    w.offerGuardianship(0, child, 1);
+    require(w.guardianOf(child) == 0, "Offer transferred authority before consent");
+    auto path = slot("mega-guardian-offer.mdsave");
+    w.save(path);
+    auto loaded = World::load(path);
+    place(loaded, 1, {140, 0, 100});
+    rejects([&] { loaded.acceptGuardianship(1, child); });
+    place(loaded, 1, w.position(1));
+    loaded.acceptGuardianship(1, child);
+    const auto &life = loaded.lives.at(child);
+    require(loaded.guardianOf(child) == 1 && life.mother == 0 && life.father == 1 &&
+                loaded.internalMoney() == cash && loaded.residentHomes[child] == home &&
+                length(loaded.position(child) - childPosition) < .001f &&
+                life.guardianCandidate == none,
+            "Consent changed kinship, money, a bed, or position");
+    conserved(loaded);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+  });
+  test("A young child waits for a caregiver while needs continue, then gains school and adult choices", [] {
+    auto w = small();
+    auto &r = w.residents[2];
+    auto &life = w.lives[2];
+    r.age = 5;
+    r.automatic = true;
+    r.strength = 2;
+    r.hunger = .55f;
+    r.thirst = .65f;
+    life.mother = life.guardian = 0;
+    life.born = w.time - 6 * year + 10;
+    auto where = w.position(2);
+    r.needsAt = w.time - 3600;
+    auto preview = w.dailyPlan(2);
+    require(preview.steps[int(DailyNeed::Water)].reason == "family.waiting_care",
+            "Young child predicted a paid water visit");
+    w.decide(2, false);
+    require(r.route.empty() && r.queuedAt == none && length(w.position(2) - where) < .001f &&
+                std::abs(r.thirst - .73f) < .001f && !w.educationDecision(2),
+            "Young child ran an adult errand or lost its need clock");
+    w.ensureLifecycleTick();
+    w.advance(11);
+    require(r.age == 6 && r.routine.sleepStart == 21 && r.routine.sleepHours == 10 &&
+                r.strength > 2 && w.guardianOf(2) == 0 &&
+                w.dailyPlan(2).steps[int(DailyNeed::Water)].reason != "family.waiting_care",
+            "The scheduled school-age transition did not change the routine");
+    r.age = 17;
+    life.born = w.time - 18 * year + 5;
+    w.nextLifecycleAt = -1;
+    w.ensureLifecycleTick();
+    w.advance(6);
+    require(r.age == 18 && r.routine.sleepHours == 8 && w.guardianOf(2) == none &&
+                life.guardian == none && life.mother == 0,
+            "Coming of age left an active guardian or erased parentage");
+    conserved(w);
   });
   test("Retirement at seventy stops employment without deleting unpaid wages", [] {
     auto w = small();
