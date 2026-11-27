@@ -1,0 +1,21 @@
+{
+  "recorded": "2026-11-27",
+  "task": "M04.1",
+  "code_predecessor": "eaf0754a4674a312faf4c8ba6768dfef72d29c3a",
+  "installed_executable_sha256": "98e2b3135b8ab82d176c914e6e68516af0d0640c131d2130fe1fd2f7bf269687",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R 'flexible_construction|cooperative_construction_contracts|world_invariants'",
+      "coverage": "34 flexible-construction cases pass. A funded wall edit retains its original opening and wall ID until the crew finishes, including through reload. The completed opening changes collision and sight. Closing an occupied room, crossing the shaft, overlapping a reserved bed or workplace, and overlapping a locker queue area fail. A thin unsupported strip in the footprint is detected. Bed and office completion wait for a person or belongings to clear without deleting property, reopening escrow or purchasing materials twice."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --playtest-angled-construction --width 1000 --height 720",
+      "coverage": "A real crew walks, collects materials and installs an angled partition, then completes a separately funded edit to the same wall. The old doorway remains walkable during the work and the new offset doorway becomes walkable on completion. Inspected the installed French Vulkan captures before and after the edit."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "coverage": "58/58 suites pass with Vulkan playthroughs enabled."
+    }
+  ],
+  "next": "M04.2 — add partial slab openings, intermediate floor edits and footprint expansion with saved plans, preview and support/egress checks."
+}

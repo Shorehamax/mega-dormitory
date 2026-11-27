@@ -170,6 +170,7 @@ struct InteriorWall {
   int floor = 0;
   Vec3 a{}, b{};
   bool door = true, active = false;
+  float doorWidth = 1.6f, doorOffset = 0;
 };
 enum class StructuralKind {
   Partition,
@@ -182,7 +183,7 @@ enum class StructuralKind {
 enum class StructuralState { Proposed, Funded, Working, Completed, Cancelled };
 struct StructuralWork {
   Id id = none, actor = none, payer = none, workshop = none, escrow = none, team = none,
-     wall = none, material = none, hauler = none, transport = none;
+     wall = none, material = none, hauler = none, transport = none, replacesWall = none;
   int floor = 0;
   StructuralKind kind = StructuralKind::Partition;
   StructuralState state = StructuralState::Proposed;
@@ -833,6 +834,7 @@ struct Project {
   Id materialItem = none, source = none, contractor = none;
   int materials = 0;
   double workAt = -1;
+  std::string blocked;
 };
 enum class HousingWorkKind { BuildBed, RemoveBed, AddFloor };
 struct HousingWork {
@@ -850,6 +852,7 @@ struct HousingWork {
   std::map<Id, Money> demands;
   std::set<Id> refused;
   std::set<Id> consented;
+  std::string blocked;
 };
 struct Governance {
   Money askingPrice = 0;
@@ -1290,7 +1293,9 @@ public:
   std::vector<InteriorWall> interiorWalls;
   std::vector<StructuralWork> structuralWorks;
   std::vector<ConstructionTeam> constructionTeams;
-  Id proposePartition(Id actor, int floor, Vec3 a, Vec3 b, bool door);
+  Id proposePartition(Id actor, int floor, Vec3 a, Vec3 b, bool door, float doorWidth = 1.6f,
+                      float doorOffset = 0, Id replaces = none);
+  Id proposeDoorwayEdit(Id actor, Id wall, bool door, float width, float offset);
   Id proposePartitionRemoval(Id actor, Id wall);
   Id proposeFloorChange(Id actor, int floor, bool restore);
   void fundStructuralWork(Id actor, Id work);
@@ -1319,7 +1324,15 @@ public:
   void validateCrewContracts() const;
   bool builderCommitted(Id worker) const;
   void validateStructures() const;
-  void checkPartition(Id wall);
+  void checkPartition(Id wall, Id replaces = none);
+  void checkInteriorEgress(int floor, Vec3 from) const;
+  void checkInteriorPlot(int floor, const Obstacle &plot, Id skipHome, Id skipFacility) const;
+  void checkPlotContents(const Obstacle &plot, Id material = none, bool people = false) const;
+  Obstacle bedPlot(Vec3 pos) const;
+  Obstacle facilityPlot(Vec3 pos) const;
+  std::vector<Obstacle> facilityFixtures(const Facility &facility) const;
+  void checkBedPlacement(int floor, Vec3 pos, Id work = none) const;
+  void checkFacilityPlacement(int floor, Vec3 pos, Id work = none);
   bool floorCleared(int floor, Id except = none) const;
   bool structuralFloorLocked(int floor) const;
   void reviseHomeRemoval(Id actor, Id work, Money tenantOffer, Money ownerOffer,

@@ -167,6 +167,124 @@ void World::invalidateGeometry(int floor) {
   navGrids.erase(floor);
   std::erase_if(obstacleCells, [&](const auto &cell) { return int(cell.first >> 26) == floor; });
 }
+Obstacle World::bedPlot(Vec3 pos) const {
+  return {pos + Vec3{-1.4f, 0, -2.f}, pos + Vec3{1.4f, 2.7f, 2.f}};
+}
+Obstacle World::facilityPlot(Vec3 pos) const {
+  return {pos + Vec3{-5.5f, 0, -2.5f}, pos + Vec3{5.5f, 2.7f, 11.5f}};
+}
+std::vector<Obstacle> World::facilityFixtures(const Facility &f) const {
+  std::vector<Obstacle> fixtures;
+  if (f.kind == FacilityKind::Ramp || f.kind == FacilityKind::FreightLift)
+    return fixtures;
+  auto add = [&](Vec3 pos, Vec3 size) {
+    fixtures.push_back({pos - size * .5f, pos + size * .5f});
+  };
+  add(f.pos + Vec3{0, .6f, 0}, {1.9f, 1.2f, 1.3f});
+  if (f.kind == FacilityKind::Locker)
+    for (int slot = 0; slot < f.stations; ++slot)
+      add(servicePosition(f.id, slot) + Vec3{0, .6f, -.6f}, {.9f, 1.2f, .5f});
+  if (f.kind == FacilityKind::Washbasin)
+    for (int station = 0; station < std::min(16, f.stations); ++station)
+      add(servicePosition(f.id, station) + Vec3{0, .46f, -.65f}, {.65f, .92f, .53f});
+  return fixtures;
+}
+void World::checkInteriorEgress(int floor, Vec3 from) const {
+  auto here = layout(floor);
+  if (floor == 0)
+    try {
+      floorPath(from, here.entrance(), false);
+      return;
+    } catch (const std::runtime_error &) {
+    }
+  for (int ladder = 0; ladder < here.ladderCount(); ++ladder)
+    try {
+      floorPath(from, here.landing(ladder, floor * 3.f), false);
+      return;
+    } catch (const std::runtime_error &) {
+    }
+  throw std::runtime_error("structure.error.egress");
+}
+void World::checkPlotContents(const Obstacle &plot, Id material, bool people) const {
+  if (people)
+    for (const auto &r : residents)
+      if (r.alive && r.present && overlaps(position(r.id), plot))
+        throw std::runtime_error("structure.error.occupied");
+  for (const auto &item : items)
+    if (item.id != material && !item.consumed && item.carrier == none && item.storedAt == none &&
+        overlaps(item.pos, plot, .1f, .25f))
+      throw std::runtime_error("structure.error.contents");
+  for (const auto &body : remains)
+    if (!body.cremated && !body.lost && body.carrier == none && body.storage == none &&
+        body.lift == none && body.ambulance == none && overlaps(body.pos, plot, .45f, .4f))
+      throw std::runtime_error("structure.error.contents");
+  for (const auto &vehicle : vehicles)
+    if (std::abs(vehicle.pos.y - plot.min.y) < 1.8f &&
+        obstacleSeparation(plot, orientedObstacle(vehicle.pos,
+                                                   {vehicleWidth(vehicle.id), 1.8f,
+                                                    vehicleLength(vehicle.id)},
+                                                   vehicle.yaw)) < .08f)
+      throw std::runtime_error("structure.error.contents");
+}
+void World::checkInteriorPlot(int floor, const Obstacle &plot, Id skipHome, Id skipFacility) const {
+  if (!supportedFootprint(layout(floor), plot, floor))
+    throw std::runtime_error("structure.error.unsupported");
+  if (floor == 0 && obstacleClearance(layout(0).entrance(), plot) < 3.f)
+    throw std::runtime_error("structure.error.egress");
+  for (int ladder = 0; ladder < layout().ladderCount(); ++ladder)
+    if (obstacleClearance(layout().landing(ladder, floor * 3.f), plot) < 3.f)
+      throw std::runtime_error("structure.error.egress");
+  auto ownFixtures = skipFacility == none ? std::vector<Obstacle>{}
+                                          : facilityFixtures(facilities[skipFacility]);
+  for (const auto &obstacle : floorObstacles(floor))
+    if (obstacleSeparation(plot, obstacle) < .08f &&
+        std::none_of(ownFixtures.begin(), ownFixtures.end(), [&](const Obstacle &fixture) {
+          return length(fixture.min - obstacle.min) < .001f &&
+                 length(fixture.max - obstacle.max) < .001f && obstacle.yaw == 0;
+        }))
+      throw std::runtime_error("structure.error.plot");
+  if (auto facilitiesHere = floorFacilities.find(floor); facilitiesHere != floorFacilities.end())
+    for (Id id : facilitiesHere->second) {
+      const auto &f = facilities[id];
+      if (id != skipFacility && !f.demolished && f.kind != FacilityKind::Ramp &&
+          f.kind != FacilityKind::FreightLift &&
+          obstacleSeparation(plot, facilityPlot(f.pos)) < 0)
+        throw std::runtime_error("structure.error.plot");
+    }
+  for (const auto &work : housingWorks)
+    if (work.floor == floor && work.home != skipHome && work.kind == HousingWorkKind::BuildBed &&
+        work.state != ProjectState::Completed && obstacleSeparation(plot, bedPlot(work.site)) < 0)
+      throw std::runtime_error("structure.error.busy");
+  for (const auto &work : structuralWorks)
+    if (work.floor == floor && work.kind == StructuralKind::Partition &&
+        (work.state == StructuralState::Funded || work.state == StructuralState::Working))
+      for (const auto &segment : wallSegments(interiorWalls[work.wall]))
+        if (obstacleSeparation(plot, segment) < .08f)
+          throw std::runtime_error("structure.error.busy");
+}
+void World::checkBedPlacement(int floor, Vec3 pos, Id work) const {
+  const HousingWork *job = work == none ? nullptr : &housingWorks.at(work);
+  checkInteriorPlot(floor, bedPlot(pos), job ? job->home : none, none);
+  checkPlotContents(bedPlot(pos), job ? job->material : none);
+  if (job)
+    checkPlotContents({pos + Vec3{-.59f, 0, -1.25f}, pos + Vec3{.59f, 1.1f, 1.25f}},
+                      job->material, true);
+  checkInteriorEgress(floor, pos + Vec3{1.25f, 0, 0});
+}
+void World::checkFacilityPlacement(int floor, Vec3 pos, Id work) {
+  const Project *job = work == none ? nullptr : &projects.at(work);
+  const Facility *site = job ? &facilities.at(job->facility) : nullptr;
+  if (site && site->demolished)
+    throw std::runtime_error("structure.error.changed");
+  // A closed construction site already has its own fixture geometry.
+  checkInteriorPlot(floor, facilityPlot(pos), none, site ? site->id : none);
+  checkPlotContents(facilityPlot(pos), job ? job->materialItem : none);
+  if (site)
+    for (const auto &fixture : facilityFixtures(*site))
+      checkPlotContents(fixture, job->materialItem, true);
+  checkInteriorEgress(floor, pos + Vec3{0, 0, -1.6f});
+  checkInteriorEgress(floor, pos + Vec3{0, 0, 3.2f});
+}
 Id World::commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, int stations,
                              Id company) {
   auto &r = residents.at(owner);
@@ -181,14 +299,7 @@ Id World::commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, i
   if (kind == FacilityKind::Parking && stations > 2)
     throw std::runtime_error("traffic.error.parking_plan");
   pos.y = floor * 3.f;
-  // Occupied housing is never silently erased to make room for a new business.
-  for (float x = -5; x <= 5; x += 1)
-    for (float z = -2; z <= 11; z += 1)
-      if (!clearPosition(pos + Vec3{x, 0, z}))
-        throw std::runtime_error("Choose a clear 10 × 13 m plot with safe queue access");
-  for (auto &f : facilities)
-    if (f.floor == floor && std::abs(f.pos.x - pos.x) < 11 && std::abs(f.pos.z - pos.z) < 14)
-      throw std::runtime_error("Another business or construction plot occupies this space");
+  checkFacilityPlacement(floor, pos);
   Id source = nearestAt(pos, FacilityKind::Workshop);
   if (source == none)
     throw std::runtime_error("A construction workshop is required");

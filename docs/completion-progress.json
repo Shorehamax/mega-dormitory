@@ -25,8 +25,8 @@
   ],
   "current": {
     "milestone": "M04",
-    "task": "M04.1",
-    "next_action": "Finish placement and editing of rooms, walls and doorways, beds, storage, facilities and work areas on supported footprints, preserving occupancy, real access and existing construction agreements."
+    "task": "M04.2",
+    "next_action": "Add funded, saved plans to cut and rebuild part of an intermediate slab. Preview the exact footprint and clearance, and check the affected site and access before completion."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -909,7 +909,7 @@
       "id": "M04",
       "phase": "P2",
       "title": "Arbitrary supported interior layouts and partial floor edits",
-      "status": "ready",
+      "status": "in_progress",
       "depends_on": [
         "M03"
       ],
@@ -929,8 +929,11 @@
         {
           "id": "M04.1",
           "title": "Finish placement/editing of rooms, walls, real doorways, beds, storage, facilities and work areas on actual usable footprints.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/interior-placement-verification.json: paid in-place doorway edits, save/reload, continuous support, secured plots, protected room egress, property and occupancy holds, and installed rendered playback.",
+            "docs/construction.md: doorway controls, footprint validation, building contracts and clearance."
+          ]
         },
         {
           "id": "M04.2",
@@ -2649,6 +2652,10 @@
     {
       "date": "2026-11-27",
       "change": "Completed M03.4 and the M03 acceptance gate: unavailable caregivers stop visits, deaths and emigration vacate guardianship, and successors must meet the child. Care, save/browser lifecycle and localized rendered succession passed. M04.1 now starts supported interior placement and editing."
+    },
+    {
+      "date": "2026-11-27",
+      "change": "Completed M04.1: funded doorway edits preserve the installed wall until completion, and real bed, storage, workplace and service plots check continuous support and competing claims. Resident and possession clearance can hold final installation. M04.2 continues with partial slab cuts and repairs."
     }
   ],
   "open_defects": [

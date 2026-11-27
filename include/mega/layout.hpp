@@ -170,6 +170,27 @@ inline float obstacleSeparation(const Obstacle &a, const Obstacle &b) {
   }
   return gap;
 }
+inline bool supportedFootprint(const Layout &layout, const Obstacle &plot, int floor) {
+  if (!layout.deck || plot.min.x <= -layout.halfWidth() || plot.max.x >= layout.halfWidth() ||
+      plot.min.z <= -layout.halfDepth() || plot.max.z >= layout.halfDepth())
+    return false;
+  float y = floor * 3.f;
+  auto covers = [&](float x0, float x1, float z0, float z1) {
+    return obstacleSeparation(plot, {{x0, y, z0}, {x1, y + 3, z1}}) < .01f;
+  };
+  if (floor > 0) {
+    if (covers(-layout.shaftWidth(), layout.shaftWidth(), -layout.shaftDepth(), layout.shaftDepth()))
+      return false;
+    if (layout.version > 1)
+      for (int i = 0; i < layout.ladderCount(); ++i) {
+        Vec3 hole = layout.ladder(i, y);
+        if (covers(hole.x - .7f, hole.x + .7f, hole.z - .7f, hole.z + .7f))
+          return false;
+      }
+  }
+  return std::none_of(layout.cuts.begin(), layout.cuts.end(),
+                      [&](const DeckCut &cut) { return covers(cut.x0, cut.x1, cut.z0, cut.z1); });
+}
 inline bool segmentHitsObstacle(Vec3 from, Vec3 to, const Obstacle &box, float margin = 0) {
   from = obstacleLocal(from, box);
   to = obstacleLocal(to, box);

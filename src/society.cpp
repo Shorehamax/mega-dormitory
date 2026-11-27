@@ -507,7 +507,7 @@ void World::validate() const {
         !std::isfinite(p.remaining) || !std::isfinite(p.totalWork) || p.totalWork <= 0 ||
         p.remaining < 0 || p.remaining > p.totalWork ||
         accounts[p.escrow].balance != p.budget - p.paid || !std::isfinite(p.site.x) ||
-        !std::isfinite(p.site.y) || !std::isfinite(p.site.z))
+         !std::isfinite(p.site.y) || !std::isfinite(p.site.z))
       throw std::runtime_error("Invalid expansion contract");
     if (p.materials < 0 || p.materials > 20000 ||
         (p.workshop != none && (p.workshop < 0 || std::size_t(p.workshop) >= facilities.size() ||
@@ -809,8 +809,8 @@ void World::validate() const {
         p.budget <= 0 || p.offer < 0 || int(p.kind) < 0 ||
         int(p.kind) > int(HousingWorkKind::AddFloor) || p.floor < 0 || p.floor >= config.floors ||
         !std::isfinite(p.remaining) || !std::isfinite(p.total) || !std::isfinite(p.workedAt) ||
-        p.remaining < 0 || p.total <= 0 || p.remaining > p.total || !std::isfinite(p.site.x) ||
-        !std::isfinite(p.site.y) || !std::isfinite(p.site.z))
+         p.remaining < 0 || p.total <= 0 || p.remaining > p.total || !std::isfinite(p.site.x) ||
+         !std::isfinite(p.site.y) || !std::isfinite(p.site.z) || p.blocked.size() > 128)
       throw std::runtime_error("Invalid housing construction contract");
     if (p.ownerOffer < -1 || p.ownerOffer > 1000000000 ||
         (p.offeredOwner != none && !accountValid(p.offeredOwner)) ||
@@ -925,7 +925,7 @@ void World::validate() const {
       throw std::runtime_error("Invalid incident");
   for (const auto &p : projects) {
     if (!residentValid(p.owner) || !facilityValid(p.facility) || !accountValid(p.escrow) ||
-        (p.worker != none && !residentValid(p.worker)))
+        (p.worker != none && !residentValid(p.worker)) || p.blocked.size() > 128)
       throw std::runtime_error("Invalid construction project");
     if (p.newConstruction &&
         (!facilityValid(p.source) || !accountValid(p.contractor) || p.materials < 1 ||

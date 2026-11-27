@@ -572,6 +572,15 @@ void World::workProject(Id id, double seconds) {
       p.remaining = 60;
       return;
     }
+    if (p.newConstruction) {
+      try {
+        checkFacilityPlacement(f.floor, f.pos, p.id);
+      } catch (const std::runtime_error &error) {
+        p.blocked = error.what();
+        return;
+      }
+    }
+    p.blocked.clear();
     f.open = !p.demolition;
     f.demolished = p.demolition;
     if (!p.demolition && !p.newConstruction) {

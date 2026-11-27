@@ -12,11 +12,13 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Config, floors, population, seed
                                                 floorWidth, floorDepth, lobbyWidth, lobbyDepth,
                                                 accidentRate, fertility)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FloorPlan, width, depth, deck)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(InteriorWall, id, owner, floor, a, b, door, active)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(InteriorWall, id, owner, floor, a, b, door, active,
+                                                doorWidth, doorOffset)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(StructuralWork, id, actor, payer, workshop, escrow,
                                                 team, wall, material, hauler, floor, kind, state,
                                                 site, budget, spent, remaining, total, workedAt,
-                                                supplied, attendance, blocked, transport)
+                                                supplied, attendance, blocked, transport,
+                                                replacesWall)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CrewContract, id, team, work, kind, active,
                                                 attendance, workshop)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ConstructionTeam, id, workshop, foreman, work,
@@ -182,13 +184,13 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Project, id, owner, facility, wo
                                                 budget, spent, compensation, remaining, affected,
                                                 consented, demolition, offer, newConstruction,
                                                 materialsDelivered, materialItem, source,
-                                                contractor, materials, workAt)
+                                                contractor, materials, workAt, blocked)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HousingWork, id, actor, payer, contractor, workshop,
                                                 worker, home, escrow, material, replacement, kind,
                                                 state, budget, offer, floor, width, depth, site,
                                                 remaining, total, workedAt, supplied, forced,
                                                 consented, cancelled, ownerOffer, demands, refused,
-                                                offeredOwner, offeredTenant)
+                                                offeredOwner, offeredTenant, blocked)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Governance, askingPrice, successor, retiring,
                                                 reviewedDay)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(VideoJob, id, worker, client, employer, escrow, timeline, score,

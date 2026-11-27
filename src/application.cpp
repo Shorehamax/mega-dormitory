@@ -225,6 +225,8 @@ public:
   std::string buildX = "54", buildZ = "0", buildStations = "1";
   bool structuralOpen = false, wallDoor = true;
   std::string wallAngle = "0", wallLength = "8", relocationCounter = "50000";
+  std::string doorWidth = "1.6", doorOffset = "0";
+  Id editingWall = none;
   std::string roadEndFloor = "2", roadLength = "24", driveX = "80", driveZ = "110",
               driveFloor = "2";
   Id selectedTeam = none;
@@ -798,6 +800,7 @@ public:
     informationScreen = behaviorOpen = historyScreen = false;
     familyPeopleOpen = false;
     familyPeoplePage = 0;
+    editingWall = none;
     historyViewer = historyContact = messageViewer = messageCacheActor = messageCacheContact =
         messageContact = none;
     historyContacts.clear();
@@ -4170,28 +4173,52 @@ public:
     y += 46;
     if (!structuralOpen)
       return y;
+    if (editingWall != none && (!w.interiorWalls[editingWall].active ||
+                                w.interiorWalls[editingWall].floor != currentFloor))
+      editingWall = none;
     y = ui.wrap(x, y, width, t("structure.help"), 13, hex(0x9fb4b7)) + 15;
-    ui.text(x, y, t("structure.start"), 13, hex(0xb8c8c9));
-    y += 24;
-    ui.input("structureX", {x, y, width / 2 - 6, 32}, buildX, true);
-    ui.input("structureZ", {x + width / 2 + 6, y, width / 2 - 6, 32}, buildZ, true);
-    y += 42;
-    ui.text(x, y, t("structure.length"), 13, hex(0xb8c8c9));
-    y += 24;
-    ui.input("wallLength", {x, y, 90, 32}, wallLength, true);
-    ui.text(x + 100, y - 21, t("structure.angle"), 12, hex(0xb8c8c9));
-    ui.input("wallAngle", {x + 100, y, width - 100, 32}, wallAngle, true);
-    y += 42;
+    if (editingWall == none) {
+      ui.text(x, y, t("structure.start"), 13, hex(0xb8c8c9));
+      y += 24;
+      ui.input("structureX", {x, y, width / 2 - 6, 32}, buildX, true);
+      ui.input("structureZ", {x + width / 2 + 6, y, width / 2 - 6, 32}, buildZ, true);
+      y += 42;
+      ui.text(x, y, t("structure.length"), 13, hex(0xb8c8c9));
+      y += 24;
+      ui.input("wallLength", {x, y, 90, 32}, wallLength, true);
+      ui.text(x + 100, y - 21, t("structure.angle"), 12, hex(0xb8c8c9));
+      ui.input("wallAngle", {x + 100, y, width - 100, 32}, wallAngle, true);
+      y += 42;
+    } else {
+      if (ui.button("cancelDoorEdit", {x, y, width, 30},
+                    t("structure.editing_door") + " #" + std::to_string(editingWall + 1), true))
+        editingWall = none;
+      y += 38;
+    }
     if (ui.button("wallDoor", {x, y, width, 32}, t(wallDoor ? "structure.door" : "structure.solid"),
                   wallDoor))
       wallDoor = !wallDoor;
     y += 42;
-    if (ui.button("wallPropose", {x, y, width, 34}, t("structure.partition")))
+    if (wallDoor) {
+      y = ui.wrap(x, y, width, t("structure.door_dimensions"), 13, hex(0x9fb4b7)) + 8;
+      ui.input("doorWidth", {x, y, width / 2 - 6, 32}, doorWidth, true);
+      ui.input("doorOffset", {x + width / 2 + 6, y, width / 2 - 6, 32}, doorOffset, true);
+      y += 42;
+    }
+    if (ui.button("wallPropose", {x, y, width, 34},
+                  t(editingWall == none ? "structure.partition" : "structure.edit_door")))
       act([&] {
-        Vec3 a{std::stof(buildX), currentFloor * 3.f, std::stof(buildZ)};
-        float angle = std::stof(wallAngle) * .01745329252f;
-        Vec3 b = a + Vec3{std::cos(angle), 0, std::sin(angle)} * std::stof(wallLength);
-        w.proposePartition(w.player, currentFloor, a, b, wallDoor);
+        float passage = wallDoor ? std::stof(doorWidth) : 1.6f;
+        float offset = wallDoor ? std::stof(doorOffset) : 0.f;
+        if (editingWall == none) {
+          Vec3 a{std::stof(buildX), currentFloor * 3.f, std::stof(buildZ)};
+          float angle = std::stof(wallAngle) * .01745329252f;
+          Vec3 b = a + Vec3{std::cos(angle), 0, std::sin(angle)} * std::stof(wallLength);
+          w.proposePartition(w.player, currentFloor, a, b, wallDoor, passage, offset);
+        } else {
+          w.proposeDoorwayEdit(w.player, editingWall, wallDoor, passage, offset);
+          editingWall = none;
+        }
       });
     y += 44;
     ui.text(x, y, t("traffic.build"), 16, hex(0xb9cfc4));
@@ -4230,6 +4257,18 @@ public:
     }
     for (const auto &wall : w.interiorWalls)
       if (wall.active && wall.floor == currentFloor) {
+        Id payer = w.player == w.dormOwner ? w.dormAccount : w.residents[w.player].account;
+        if (wall.owner == payer) {
+          if (ui.button("editDoor" + std::to_string(wall.id), {x, y, width, 32},
+                        t("structure.edit_door") + " #" + std::to_string(wall.id + 1))) {
+            editingWall = wall.id;
+            wallDoor = wall.door;
+            doorWidth = std::to_string(wall.doorWidth);
+            doorOffset = std::to_string(wall.doorOffset);
+            scrollOffset = 0;
+          }
+          y += 40;
+        }
         if (ui.button("removeWall" + std::to_string(wall.id), {x, y, width, 32},
                       t("structure.remove_wall") + " #" + std::to_string(wall.id + 1)))
           act([&] { w.proposePartitionRemoval(w.player, wall.id); });
@@ -4370,7 +4409,8 @@ public:
           (job.floor != currentFloor && job.actor != w.player &&
            (job.team == none || !w.constructionTeams[job.team].members.contains(w.player))))
         continue;
-      const char *kind = job.kind == StructuralKind::Transport         ? "traffic.build"
+      const char *kind = job.replacesWall != none                      ? "structure.edit_door"
+                         : job.kind == StructuralKind::Transport       ? "traffic.build"
                          : job.kind == StructuralKind::RemoveTransport ? "traffic.remove"
                          : job.kind == StructuralKind::Partition       ? "structure.partition"
                          : job.kind == StructuralKind::RemovePartition ? "structure.remove_wall"
@@ -4608,6 +4648,8 @@ public:
                       t(job.supplied ? "build.materials_ready" : "build.materials_wait"),
                   13, hex(0x9cbdab));
           y += 28;
+          if (!job.blocked.empty())
+            y = ui.wrap(x, y, width, t(job.blocked), 13, hex(0xd9a081)) + 10;
           if (job.worker == none && w.residents[w.player].role == Role::Builder &&
               ui.button("housingWork" + std::to_string(job.id), {x, y, width, 32},
                         t("action.accept")))
@@ -4831,6 +4873,8 @@ public:
                                                        : "manage.pending"),
               14, hex(0xa5cbb9));
       y += 30;
+      if (!p.blocked.empty())
+        y = ui.wrap(x, y, width, t(p.blocked), 13, hex(0xd9a081)) + 10;
       if (p.newConstruction) {
         ui.text(x, y, t(p.materialsDelivered ? "build.materials_ready" : "build.materials_wait"),
                 13, hex(0xb1c9bd));
@@ -7794,7 +7838,7 @@ int runApplication(int argc, char **argv) {
     bool lifeCapture = false, rescueCapture = false;
     Vec3 lifePrior{};
     float lifeMaxStep = 0;
-    Id playCourier = none, playBusiness = none, constructionJob = none;
+    Id playCourier = none, playBusiness = none, constructionJob = none, constructionEdit = none;
     Money playInvestmentCash = 0, playInvestmentMoney = 0;
     Id capitalCompany = none, capitalOffice = none, capitalOffer = none, capitalOrder = none;
     int capitalStage = 0, capitalFinish = 0;
@@ -8049,6 +8093,7 @@ int runApplication(int argc, char **argv) {
         throw std::runtime_error("Playtests use an isolated generated world");
       if (maxFrames == 0)
         maxFrames = playVehicles                   ? 7200
+                    : playAngled                   ? 4800
                     : playCompany || playSecurity  ? 3000
                     : playConstruction || playCrew ? 2400
                                                    : 1200;
@@ -9248,8 +9293,9 @@ int runApplication(int argc, char **argv) {
         constructionJob = w.proposePartition(w.player, 0, {70, 0, 160},
                                              {78, 0, playAngled ? 168.f : 160.f}, true);
         auto &job = w.structuralWorks[constructionJob];
-        if (w.accounts[job.payer].balance < job.budget)
-          w.pay(0, job.payer, job.budget - w.accounts[job.payer].balance,
+        Money startingBudget = job.budget * (playAngled ? 2 : 1);
+        if (w.accounts[job.payer].balance < startingBudget)
+          w.pay(0, job.payer, startingBudget - w.accounts[job.payer].balance,
                 "playtest-starting-capital");
         for (Id worker : {2, 3}) {
           auto &r = w.residents[worker];
@@ -10575,6 +10621,7 @@ int runApplication(int argc, char **argv) {
       if (playConstruction) {
         auto &w = *app.world;
         const auto &job = w.structuralWorks[constructionJob];
+        Vec3 site = job.site;
         if (job.material != none && constructionStage == 0) {
           constructionStage = 1;
           std::cout << "CONSTRUCTION PLAYTEST: foreman physically collected materials "
@@ -10594,9 +10641,25 @@ int runApplication(int argc, char **argv) {
           if (!capture.empty())
             frameCapture = capture.parent_path() / (capture.stem().string() + "-completed.ppm");
         }
-        app.cameraFocus = constructionStage >= 2 ? job.site : w.position(2);
+        if (playAngled && constructionStage == 3 && frames >= constructionFinishedFrame + 30) {
+          Id wall = job.wall, team = job.team;
+          constructionEdit = w.proposeDoorwayEdit(w.player, wall, true, 2.f, 2.5f);
+          w.fundStructuralWork(w.player, constructionEdit);
+          w.assignStructuralTeam(w.player, constructionEdit, team);
+          if (!w.clearPosition({74, 0, 164}))
+            throw std::runtime_error("A pending doorway edit blocked the original opening");
+          std::cout << "CONSTRUCTION PLAYTEST: funded an offset doorway edit on the same wall\n";
+          constructionStage = 4;
+        } else if (constructionStage == 4 &&
+                   w.structuralWorks[constructionEdit].state == StructuralState::Completed) {
+          constructionFinishedFrame = frames;
+          constructionStage = 5;
+          if (!capture.empty())
+            frameCapture = capture.parent_path() / (capture.stem().string() + "-edited.ppm");
+        }
+        app.cameraFocus = constructionStage >= 2 ? site : w.position(2);
         app.currentFloor = std::clamp(int(app.cameraFocus.y / 3), 0, w.config.floors - 1);
-        if (constructionStage == 3 && frames >= constructionFinishedFrame + 30) {
+        if (constructionStage == (playAngled ? 5 : 3) && frames >= constructionFinishedFrame + 30) {
           if (!capture.empty())
             app.frame(dt, capture);
           break;
@@ -11012,8 +11075,12 @@ int runApplication(int argc, char **argv) {
       auto &w = *app.world;
       w.validate();
       const auto &job = w.structuralWorks[constructionJob];
-      if (constructionStage != 3 || !w.interiorWalls[job.wall].active ||
-          !w.clearPosition({74, 0, playAngled ? 164.f : 160.f}) ||
+      const auto &wall = w.interiorWalls[job.wall];
+      Vec3 opening = (wall.a + wall.b) * .5f + normalized(wall.b - wall.a) * wall.doorOffset;
+      if (constructionStage != (playAngled ? 5 : 3) || !wall.active ||
+          !w.clearPosition(opening) ||
+          (playAngled && (wall.doorOffset != 2.5f || w.clearPosition({74, 0, 164}) ||
+                          w.accounts[w.structuralWorks[constructionEdit].escrow].balance != 0)) ||
           w.clearPosition({71, 0, playAngled ? 161.f : 160.f}) ||
           w.accounts[job.escrow].balance != 0) {
         if (!capture.empty())
@@ -11021,7 +11088,8 @@ int runApplication(int argc, char **argv) {
         throw std::runtime_error("Construction playthrough did not complete physical work");
       }
       std::cout << "CONSTRUCTION PLAYTEST PASS: real walking, material collection/delivery, paid "
-                   "crew work, rendered partition and walkable doorway\n";
+                   "crew work, rendered partition and walkable doorway"
+                << (playAngled ? ", followed by a paid in-place doorway edit\n" : "\n");
     }
     std::cout << "Render loop seconds: " << glfwGetTime() - renderStart << "\n";
     std::cout << "CPU scene build seconds: " << app.sceneBuildSeconds << "\n";

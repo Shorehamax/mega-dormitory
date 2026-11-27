@@ -28,13 +28,7 @@ Id World::commissionBed(Id actor, int floor, Vec3 pos) {
   pos.y = floor * 3.f;
   if (!std::isfinite(pos.x) || !std::isfinite(pos.z))
     throw std::runtime_error("Invalid bed position");
-  for (float x = -1.4f; x <= 1.4f; x += .35f)
-    for (float z = -2; z <= 2; z += .4f)
-      if (!clearPosition(pos + Vec3{x, 0, z}))
-        throw std::runtime_error("A bed needs a clear plot and walking access");
-  for (const auto &other : housingWorks)
-    if (other.state != ProjectState::Completed && length(other.site - pos) < 4)
-      throw std::runtime_error("Another construction contract occupies this plot");
+  checkBedPlacement(floor, pos);
   if (accounts[p.payer].balance < p.budget)
     throw std::runtime_error("Cannot fund bed construction");
   HousingUnit h;
@@ -363,7 +357,7 @@ void World::housingWorkTick() {
         p.workedAt = time;
         continue;
       }
-      double dt = std::min(60.0, std::max(0.0, time - p.workedAt));
+      double dt = std::min({60.0, p.remaining, std::max(0.0, time - p.workedAt)});
       p.workedAt = time;
       Money wage = Money(dt / 3600 * 1200);
       if (accounts[p.escrow].balance < wage)
@@ -383,13 +377,20 @@ void World::housingWorkTick() {
             continue;
           }
           housing[p.home].active = false;
-        } else if (p.kind == HousingWorkKind::BuildBed)
+        } else if (p.kind == HousingWorkKind::BuildBed) {
+          try {
+            checkBedPlacement(p.floor, p.site, p.id);
+          } catch (const std::runtime_error &error) {
+            p.blocked = error.what();
+            continue;
+          }
           housing[p.home].active = true;
-        else {
+        } else {
           floorPlans.push_back({p.width, p.depth});
           ++config.floors;
           invalidateGeometry(p.floor);
         }
+        p.blocked.clear();
         p.state = ProjectState::Completed;
         r.activity = Activity::Idle;
         if (p.material != none) {

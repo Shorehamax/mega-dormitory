@@ -476,6 +476,140 @@ int main() {
     Id door = w.proposePartition(w.dormOwner, 0, {90, 0, 110}, {100, 0, 110}, true);
     require(w.structuralWorks[door].state == StructuralState::Proposed,
             "Safe door proposal rejected");
+    w.fundStructuralWork(w.dormOwner, door);
+    w.assignStructuralTeam(w.dormOwner, door, t);
+    supply(w, door);
+    finish(w, door);
+    Id wall = w.structuralWorks[door].wall;
+    rejects([&] { w.proposeDoorwayEdit(w.dormOwner, wall, false, 1.6f, 0); });
+    require(w.interiorWalls[wall].door && w.clearPosition({95, 0, 110}),
+            "Rejected edit closed the occupied room");
+  });
+  test("A funded doorway edit keeps the original wall through reload and changes one real opening",
+       [] {
+         auto w = small();
+         rich(w);
+         Id start = partition(w), team = crew(w, w.structuralWorks[start].workshop);
+         w.fundStructuralWork(w.dormOwner, start);
+         w.assignStructuralTeam(w.dormOwner, start, team);
+         supply(w, start);
+         finish(w, start);
+         Id wall = w.structuralWorks[start].wall;
+         rejects([&] { w.proposeDoorwayEdit(w.dormOwner, wall, true, 2, 3.8f); });
+         Id edit = w.proposeDoorwayEdit(w.dormOwner, wall, true, 2, 2);
+         rejects([&] { w.proposePartitionRemoval(w.dormOwner, wall); });
+         w.fundStructuralWork(w.dormOwner, edit);
+         require(w.clearPosition({74, 0, 100}) && !w.clearPosition({76, 0, 100}),
+                 "Funding changed the finished wall before physical work");
+         auto path = std::filesystem::temp_directory_path() / "mega-doorway-edit.mdsave";
+         w.save(path);
+         auto loaded = World::load(path);
+         require(loaded.structuralWorks[edit].replacesWall == wall &&
+                     loaded.clearPosition({74, 0, 100}),
+                 "Pending edit or the live passage was lost on reload");
+         loaded.assignStructuralTeam(loaded.dormOwner, edit, team);
+         supply(loaded, edit);
+         finish(loaded, edit);
+         const auto &closed = loaded.interiorWalls[wall];
+         require(closed.active && closed.doorWidth == 2 && closed.doorOffset == 2 &&
+                     !loaded.clearPosition({74, 0, 100}) && loaded.clearPosition({76, 0, 100}) &&
+                     loaded.lineOfSight({76, 1.5f, 98}, {76, 1.5f, 102}) &&
+                     !loaded.lineOfSight({74, 1.5f, 98}, {74, 1.5f, 102}) &&
+                     loaded.accounts[loaded.structuralWorks[edit].escrow].balance == 0,
+                 "The installed edit did not preserve wall identity, move clearance or settle escrow");
+         loaded.validate();
+         std::filesystem::remove(path);
+         std::filesystem::remove(path.string() + ".meta.json");
+       });
+  test("New plots need continuous support and exclude pending beds, lockers and funded walls", [] {
+    Layout space;
+    space.cuts.push_back({72.01f, 72.04f, 101.1f, 101.14f});
+    require(!supportedFootprint(space, {{70, 0, 99}, {74, 2.7f, 104}}, 0) &&
+                supportedFootprint(space, {{70, 0, 99}, {71.9f, 2.7f, 104}}, 0),
+            "A thin cut was missed or disallowed adjacent sound flooring");
+    auto w = small();
+    rich(w);
+    Id planner = w.dormOwner;
+    Money before = total(w);
+    rejects([&] { w.commissionFacility(planner, FacilityKind::Office, 1, {0, 3, 14}, 2); });
+    rejects([&] { w.proposePartition(planner, 1, {-10, 3, 0}, {10, 3, 0}, true); });
+    w.commissionBed(planner, 0, {80, 0, 112});
+    rejects([&] { w.commissionFacility(planner, FacilityKind::Locker, 0, {82, 0, 110}, 4); });
+    Id storage = w.commissionFacility(planner, FacilityKind::Locker, 0, {80, 0, 132}, 4);
+    rejects([&] { w.commissionBed(planner, 0, {84, 0, 139}); });
+    rejects([&] { w.proposePartition(planner, 0, {73, 0, 138}, {88, 0, 138}, false); });
+    Id wall = w.proposePartition(planner, 0, {70, 0, 160}, {85, 0, 160}, false);
+    w.fundStructuralWork(planner, wall);
+    rejects([&] { w.commissionFacility(planner, FacilityKind::Office, 0, {78, 0, 154}, 2); });
+    require(!w.facilities[w.projects[storage].facility].open && total(w) == before,
+            "A reserved locker plot became accessible early or money was created");
+    w.validate();
+  });
+  test("A facility waits for belongings to clear its service plot without recurring wages", [] {
+    auto w = small();
+    rich(w);
+    Id job = w.commissionFacility(w.dormOwner, FacilityKind::Office, 0, {80, 0, 140}, 2);
+    auto &p = w.projects[job];
+    auto &facility = w.facilities[p.facility];
+    builder(w, 2, p.source);
+    w.assignBuilder(job, 2);
+    place(w, 2, w.facilities[p.source].pos + Vec3{0, 0, 1.6f});
+    w.collectMaterials(2, job);
+    place(w, 2, facility.pos + Vec3{0, 0, 1.6f});
+    w.deliverMaterials(2, job);
+    Item goods;
+    goods.id = Id(w.items.size());
+    goods.kind = ItemKind::Tools;
+    goods.owner = w.residents[4].account;
+    goods.pos = facility.pos + Vec3{3, 0, 4};
+    w.items.push_back(goods);
+    p.remaining = 60;
+    w.time += 60;
+    w.workProject(job, 60);
+    require(p.state == ProjectState::Working && p.blocked == "structure.error.contents" &&
+                !facility.open && !w.items[goods.id].consumed,
+            "Work opened over belongings or silently cleared them");
+    Money after = w.accounts[p.escrow].balance;
+    w.time += 60;
+    w.workProject(job, 60);
+    require(w.accounts[p.escrow].balance == after, "Waiting spent more escrow");
+    w.items[goods.id].pos = facility.pos + Vec3{8, 0, 4};
+    w.time += 60;
+    w.workProject(job, 60);
+    require(p.state == ProjectState::Completed && p.blocked.empty() && facility.open &&
+                w.items[goods.id].owner == goods.owner && !w.items[goods.id].consumed,
+            "Cleared facility failed to open or took private property");
+    w.validate();
+  });
+  test("A custom bed waits for a resident to step out of its installation footprint", [] {
+    auto w = small();
+    rich(w);
+    Id id = w.commissionBed(w.dormOwner, 0, {80, 0, 140});
+    auto &job = w.housingWorks[id];
+    builder(w, 2, job.workshop);
+    w.assignHousingWork(2, id);
+    place(w, 2, w.facilities[job.workshop].pos + Vec3{0, 0, 1.6f});
+    w.housingWorkTick();
+    require(job.material != none, "Builder did not buy the contract materials");
+    place(w, 2, w.housingWorkDestination(id));
+    // While the materials are carried, the worker's destination is the site staging point.
+    w.residents[2].activity = Activity::Working;
+    w.housingWorkTick();
+    require(job.supplied, "Builder did not unload materials at the bed plot");
+    place(w, 7, job.site);
+    job.remaining = 60;
+    w.time += 60;
+    w.housingWorkTick();
+    require(!w.housing[job.home].active && job.blocked == "structure.error.occupied" &&
+                w.near(7, job.site, .1f),
+            "Finishing changed a bed or moved a resident before clearance");
+    place(w, 7, job.site + Vec3{5, 0, 0});
+    w.time += 60;
+    w.housingWorkTick();
+    require(w.housing[job.home].active && job.state == ProjectState::Completed &&
+                job.blocked.empty(),
+            "The clear, supported bed did not become usable");
+    w.validate();
   });
   test(
       "Forced relocation requires actual confrontation and preserves compensation and consequences",

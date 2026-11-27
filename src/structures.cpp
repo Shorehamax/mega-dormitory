@@ -32,6 +32,12 @@ void manager(const World &w, Id actor) {
 bool intersects(const Obstacle &a, const Obstacle &b, float margin = 0) {
   return obstacleSeparation(a, b) < margin;
 }
+bool validDoor(const InteriorWall &wall) {
+  return std::isfinite(wall.doorWidth) && std::isfinite(wall.doorOffset) &&
+         (!wall.door || (wall.doorWidth >= 1.1f && wall.doorWidth <= 4.f &&
+                         std::abs(wall.doorOffset) + wall.doorWidth / 2 + .3f <=
+                             length(wall.b - wall.a) / 2));
+}
 bool crossesWall(const World &w, const Resident &r, const InteriorWall &wall) {
   auto parts = w.wallSegments(wall);
   for (std::size_t i = 1; i < r.route.size(); ++i) {
@@ -83,17 +89,38 @@ std::vector<Obstacle> World::wallSegments(const InteriorWall &w) const {
     out.push_back(orientedObstacle(center, {to - from, height, .18f}, yaw));
   };
   if (w.door) {
-    add(-span / 2, -.8f, 0, 2.7f);
-    add(.8f, span / 2, 0, 2.7f);
-    add(-.8f, .8f, 2.15f, .55f);
+    float left = w.doorOffset - w.doorWidth / 2, right = w.doorOffset + w.doorWidth / 2;
+    add(-span / 2, left, 0, 2.7f);
+    add(right, span / 2, 0, 2.7f);
+    add(left, right, 2.15f, .55f);
   } else
     add(-span / 2, span / 2, 0, 2.7f);
   return out;
 }
-void World::checkPartition(Id id) {
+void World::checkPartition(Id id, Id replaces) {
   auto &wall = interiorWalls.at(id);
+  if (!validDoor(wall))
+    throw std::runtime_error("structure.error.door_dimensions");
+  if (replaces != none) {
+    const auto &old = interiorWalls.at(replaces);
+    if (!old.active || old.owner != wall.owner || old.floor != wall.floor ||
+        length(old.a - wall.a) > .001f || length(old.b - wall.b) > .001f)
+      throw std::runtime_error("structure.error.changed");
+  }
+  Vec3 along = wall.b - wall.a;
+  auto footprint = orientedObstacle((wall.a + wall.b) * .5f + Vec3{0, 1.35f, 0},
+                                    {length(along), 2.7f, .18f}, std::atan2(along.z, along.x));
+  if (!supportedFootprint(layout(wall.floor), footprint, wall.floor))
+    throw std::runtime_error("structure.error.unsupported");
+  if (wall.floor == 0 && obstacleClearance(layout(0).entrance(), footprint) < 3.f)
+    throw std::runtime_error("structure.error.egress");
+  for (int ladder = 0; ladder < layout().ladderCount(); ++ladder)
+    if (obstacleClearance(layout().landing(ladder, wall.floor * 3.f), footprint) < 3)
+      throw std::runtime_error("structure.error.egress");
   bool prior = wall.active;
   wall.active = false;
+  if (replaces != none)
+    interiorWalls[replaces].active = false;
   invalidateGeometry(wall.floor);
   try {
     for (const auto &segment : wallSegments(wall)) {
@@ -105,43 +132,26 @@ void World::checkPartition(Id id) {
               for (const auto &part : wallSegments(other))
                 if (length(part.min - existing.min) < .001f &&
                     length(part.max - existing.max) < .001f &&
-                    std::abs(part.yaw - existing.yaw) < .001f)
-                  joint = true;
+                    std::abs(part.yaw - existing.yaw) < .001f &&
+                    (std::abs(std::sin(segment.yaw - part.yaw)) > .001f ||
+                     obstacleSeparation(segment, part) >= -.01f))
+                  joint = true; // Corner or seam, rather than overlapping parallel walls.
           if (!joint)
             throw std::runtime_error("structure.error.plot");
         }
       for (Id fid : floorFacilities[wall.floor]) {
         const auto &f = facilities[fid];
-        Obstacle access{f.pos + Vec3{-5.5f, 0, -2.5f}, f.pos + Vec3{5.5f, 2.7f, 11.5f}};
-        if (!f.demolished && intersects(segment, access))
+        if (!f.demolished && intersects(segment, facilityPlot(f.pos)))
           throw std::runtime_error("structure.error.plot");
       }
-      // The lintel is overhead; its doorway is intentionally walkable.
-      if (segment.min.y > wall.floor * 3.f + 2)
-        continue;
-      int steps = std::max(1, int(length(segment.max - segment.min) * 3));
-      for (int i = 0; i <= steps; ++i) {
-        Vec3 at = obstacleWorld({obstacleHalf(segment).x * (2.f * i / steps - 1), 0, 0}, segment);
-        at.y = wall.floor * 3.f;
-        if (!layout(wall.floor).supported(at))
-          throw std::runtime_error("structure.error.plot");
-        for (int ladder = 0; ladder < layout().ladderCount(); ++ladder)
-          if (length(at - layout().landing(ladder, at.y)) < 3)
-            throw std::runtime_error("structure.error.egress");
-      }
+      for (const auto &work : housingWorks)
+        if (work.floor == wall.floor && work.kind == HousingWorkKind::BuildBed &&
+            work.state != ProjectState::Completed && intersects(segment, bedPlot(work.site)))
+          throw std::runtime_error("structure.error.busy");
     }
     wall.active = true;
     invalidateGeometry(wall.floor);
-    auto escape = [&](Vec3 from) {
-      from = accessible(from);
-      for (int ladder : {0, 2})
-        try {
-          floorPath(from, layout(wall.floor).landing(ladder, wall.floor * 3.f), false);
-          return;
-        } catch (const std::runtime_error &) {
-        }
-      throw std::runtime_error("structure.error.egress");
-    };
+    auto escape = [&](Vec3 from) { checkInteriorEgress(wall.floor, from); };
     for (Id home : floorHomes[wall.floor])
       if (housing[home].active)
         escape(homePosition(home) + Vec3{1.25f, 0, 0});
@@ -153,14 +163,19 @@ void World::checkPartition(Id id) {
           r.ladder < 0 && r.lift == none && r.ambulance == none && r.carriedBy == none)
         escape(position(r.id));
     wall.active = prior;
+    if (replaces != none)
+      interiorWalls[replaces].active = true;
     invalidateGeometry(wall.floor);
   } catch (...) {
     wall.active = prior;
+    if (replaces != none)
+      interiorWalls[replaces].active = true;
     invalidateGeometry(wall.floor);
     throw;
   }
 }
-Id World::proposePartition(Id actor, int floor, Vec3 a, Vec3 b, bool door) {
+Id World::proposePartition(Id actor, int floor, Vec3 a, Vec3 b, bool door, float doorWidth,
+                           float doorOffset, Id replaces) {
   auto p = plan(*this, actor, floor, StructuralKind::Partition);
   a.y = b.y = floor * 3.f;
   if (!std::isfinite(a.x) || !std::isfinite(a.z) || !std::isfinite(b.x) || !std::isfinite(b.z) ||
@@ -168,9 +183,21 @@ Id World::proposePartition(Id actor, int floor, Vec3 a, Vec3 b, bool door) {
       structuralFloorLocked(floor))
     throw std::runtime_error("structure.error.plot");
   InteriorWall wall{Id(interiorWalls.size()), p.payer, floor, a, b, door, false};
+  wall.doorWidth = doorWidth;
+  wall.doorOffset = doorOffset;
+  if (replaces != none) {
+    const auto &old = interiorWalls.at(replaces);
+    if (!old.active || old.owner != p.payer)
+      throw std::runtime_error("structure.error.permission");
+    for (const auto &work : structuralWorks)
+      if (live(work) && (work.wall == replaces || work.replacesWall == replaces))
+        throw std::runtime_error("structure.error.busy");
+    if (old.door == door && (!door || (old.doorWidth == doorWidth && old.doorOffset == doorOffset)))
+      throw std::runtime_error("structure.error.unchanged");
+  }
   interiorWalls.push_back(wall);
   try {
-    checkPartition(wall.id);
+    checkPartition(wall.id, replaces);
     Vec3 direction = normalized(b - a);
     Vec3 normal{-direction.z * 1.5f, 0, direction.x * 1.5f};
     p.site = accessible((a + b) * .5f + normal);
@@ -180,19 +207,26 @@ Id World::proposePartition(Id actor, int floor, Vec3 a, Vec3 b, bool door) {
   }
   p.workshop = nearestAt(p.site, FacilityKind::Workshop);
   p.wall = wall.id;
+  p.replacesWall = replaces;
   p.budget = 200000 + Money(std::ceil(length(b - a) * 25000));
   p.total = p.remaining = 1800 + length(b - a) * 300;
   structuralWorks.push_back(p);
   log("structure.proposed", actor, p.id);
   return p.id;
 }
+Id World::proposeDoorwayEdit(Id actor, Id id, bool door, float width, float offset) {
+  const auto &wall = interiorWalls.at(id);
+  return proposePartition(actor, wall.floor, wall.a, wall.b, door, width, offset, id);
+}
 Id World::proposePartitionRemoval(Id actor, Id id) {
   const auto &wall = interiorWalls.at(id);
   auto p = plan(*this, actor, wall.floor, StructuralKind::RemovePartition);
+  if (wall.owner != p.payer && actor != dormOwner)
+    throw std::runtime_error("structure.error.permission");
   if (!wall.active || structuralFloorLocked(wall.floor))
     throw std::runtime_error("structure.error.plot");
   for (const auto &q : structuralWorks)
-    if (q.wall == id && live(q))
+    if ((q.wall == id || q.replacesWall == id) && live(q))
       throw std::runtime_error("structure.error.busy");
   p.wall = id;
   p.site = accessible((wall.a + wall.b) * .5f + Vec3{1.5f, 0, 1.5f});
@@ -345,7 +379,7 @@ void World::fundStructuralWork(Id actor, Id id) {
     throw std::runtime_error("structure.error.permission");
   manager(*this, actor);
   if (p.kind == StructuralKind::Partition)
-    checkPartition(p.wall);
+    checkPartition(p.wall, p.replacesWall);
   if (p.kind == StructuralKind::Transport)
     checkRoadSite(p.transport);
   if (p.transport != none && facilities[roads[p.transport].facility].owner != p.payer)
@@ -731,17 +765,22 @@ void World::structuralTick() {
       continue;
     try {
       if (p.kind == StructuralKind::Partition) {
-        checkPartition(p.wall);
-        for (const auto &r : residents)
-          if (r.alive && r.present)
-            for (const auto &o : wallSegments(interiorWalls[p.wall]))
-              if (overlaps(position(r.id), o))
-                throw std::runtime_error("structure.error.occupied");
+        checkPartition(p.wall, p.replacesWall);
+        const auto &planned = interiorWalls[p.wall];
+        for (const auto &segment : wallSegments(planned))
+          checkPlotContents(segment, p.material, true);
         for (const auto &r : residents)
           if (r.alive && r.present && climbing(r.id) &&
-              crossesWall(*this, r, interiorWalls[p.wall]))
+              crossesWall(*this, r, planned))
             throw std::runtime_error("structure.error.occupied");
-        interiorWalls[p.wall].active = true;
+        if (p.replacesWall == none)
+          interiorWalls[p.wall].active = true;
+        else {
+          auto &original = interiorWalls[p.replacesWall];
+          original.door = planned.door;
+          original.doorWidth = planned.doorWidth;
+          original.doorOffset = planned.doorOffset;
+        }
       } else if (p.kind == StructuralKind::RemovePartition)
         interiorWalls[p.wall].active = false;
       else if (p.kind == StructuralKind::Transport || p.kind == StructuralKind::RemoveTransport) {
@@ -758,7 +797,6 @@ void World::structuralTick() {
               std::erase(f.stops, p.floor);
       }
     } catch (const std::runtime_error &e) {
-      p.remaining = 1;
       p.blocked = e.what();
       continue;
     }
@@ -778,7 +816,8 @@ void World::structuralTick() {
     // Existing routes must not pass through a newly completed partition.
     for (auto &r : residents)
       if (r.alive && r.present && !r.route.empty() && p.kind == StructuralKind::Partition &&
-          crossesWall(*this, r, interiorWalls[p.wall]) && !climbing(r.id) && r.ladder < 0 &&
+           crossesWall(*this, r, interiorWalls[p.replacesWall == none ? p.wall : p.replacesWall]) &&
+           !climbing(r.id) && r.ladder < 0 &&
           r.lift == none && r.ambulance == none && r.carriedBy == none &&
           r.activity != Activity::Jailed && r.activity != Activity::Restrained &&
           r.activity != Activity::Escorted) {
@@ -803,7 +842,7 @@ void World::validateStructures() const {
     if (w.id != Id(i) || !ref(w.owner, accounts.size()) || w.floor < 0 ||
         w.floor >= config.floors || !std::isfinite(w.a.x) || !std::isfinite(w.a.z) ||
         !std::isfinite(w.b.x) || !std::isfinite(w.b.z) || w.a.y != w.floor * 3.f ||
-        w.b.y != w.a.y || length(w.b - w.a) < 2.5f || length(w.b - w.a) > 64 ||
+        w.b.y != w.a.y || length(w.b - w.a) < 2.5f || length(w.b - w.a) > 64 || !validDoor(w) ||
         (w.active && !floorPlans[w.floor].deck) || std::abs(w.a.x) >= layout(w.floor).halfWidth() ||
         std::abs(w.b.x) >= layout(w.floor).halfWidth() ||
         std::abs(w.a.z) >= layout(w.floor).halfDepth() ||
@@ -844,7 +883,11 @@ void World::validateStructures() const {
          (p.team == none || constructionTeams[p.team].work != p.id)) ||
         ((p.state == StructuralState::Proposed || p.state == StructuralState::Funded) &&
          p.team != none) ||
-        (p.wall != none && !ref(p.wall, interiorWalls.size())) ||
+         (p.wall != none && !ref(p.wall, interiorWalls.size())) ||
+         (p.replacesWall != none &&
+          (p.kind != StructuralKind::Partition || !ref(p.replacesWall, interiorWalls.size()) ||
+           p.wall == none || p.replacesWall == p.wall ||
+           interiorWalls[p.replacesWall].floor != p.floor)) ||
         (p.transport != none && !ref(p.transport, roads.size())) ||
         ((p.kind == StructuralKind::Transport || p.kind == StructuralKind::RemoveTransport) &&
          p.transport == none) ||

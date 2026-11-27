@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M04.1** — Finish placement and editing of rooms, walls and doorways, beds, storage, facilities and work areas on supported footprints, preserving occupancy, real access and existing construction agreements.
+**M04.2** — Add funded, saved plans to cut and rebuild part of an intermediate slab. Preview the exact footprint and clearance, and check the affected site and access before completion.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **4 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -260,11 +260,13 @@ Gate 3 evidence: B06/B07 execute in the native scheduler and provide actual care
 
 ### M04 — Arbitrary supported interior layouts and partial floor edits
 
-**Status:** ready · **Depends on:** M03 · **Phase:** P2
+**Status:** in_progress · **Depends on:** M03 · **Phase:** P2
 
 **Tasks**
 
-- [ ] **M04.1** Finish placement/editing of rooms, walls, real doorways, beds, storage, facilities and work areas on actual usable footprints.
+- [x] **M04.1** Finish placement/editing of rooms, walls, real doorways, beds, storage, facilities and work areas on actual usable footprints.
+  - Evidence: docs/evidence/interior-placement-verification.json: paid in-place doorway edits, save/reload, continuous support, secured plots, protected room egress, property and occupancy holds, and installed rendered playback.
+  - Evidence: docs/construction.md: doorway controls, footprint validation, building contracts and clearance.
 - [ ] **M04.2** Add partial slab openings, intermediate floor edits and footprint expansion with previews, support/egress checks and persistent plans.
 - [ ] **M04.3** Make rendering, support, navigation, visibility, queues and lift/road links use the same edited geometry.
 - [ ] **M04.4** Expose a usable planning interface that identifies affected owners, tenants, contents, access routes and required clearance.
@@ -1008,3 +1010,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-27** — Continued from the other session's published M03.1 checkpoint (83d29f2). Completed M03.2: persistent guardian appointments and consent, real age-specific care needs and routines, birth-clock transitions, and localized family controls with save/migration evidence. M03 remains active; next M03.3 connects care to physical resources and services.
 - **2026-11-27** — Completed M03.3: physical dependent care, staffed lessons and treatment, reachable bed leases, and permission to spend above the guardian's protected reserve. Verified real checkout, reload, interruption and deprivation. Next M03.4 handles unavailable caregivers and succession.
 - **2026-11-27** — Completed M03.4 and the M03 acceptance gate: unavailable caregivers stop visits, deaths and emigration vacate guardianship, and successors must meet the child. Care, save/browser lifecycle and localized rendered succession passed. M04.1 now starts supported interior placement and editing.
+- **2026-11-27** — Completed M04.1: funded doorway edits preserve the installed wall until completion, and real bed, storage, workplace and service plots check continuous support and competing claims. Resident and possession clearance can hold final installation. M04.2 continues with partial slab cuts and repairs.
