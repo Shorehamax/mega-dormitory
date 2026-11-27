@@ -1,0 +1,21 @@
+{
+  "recorded": "2026-11-27",
+  "task": "M04.2",
+  "code_predecessor": "b75283fb351313911191c92704b4540160830621",
+  "installed_executable_sha256": "0b36af5ad6e4154c3a398007e72b6f290f8d6cb7bf80ce2e375920de394dda98",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R 'flexible_construction|persistent_body_physics|vertical_fire_smoke_and_cargo|vehicle_traffic'",
+      "coverage": "A funded opening saves and reloads as a plan with the slab intact. A resident in the plot blocks completion. Once clear, the cut changes only the selected footprint in navigation, physical support, smoke and slab geometry. A crossing route stops without moving the resident across the gap. The completed opening survives another reload and its separately funded rebuild restores support. Existing intermediate-floor, clearance, egress, compensation, traffic and gravity fixtures are retained."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --playtest-slab-work --lang fr --width 1000 --height 720 --capture <path>",
+      "coverage": "The installed scene shows the work rectangle, an open slab after supplies and paid work, and continuous flooring after a second funded contract. Inspected all three frames. Native assertions verify live support in both states; installed resources pass verification."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "coverage": "59/59 suites pass with Vulkan enabled, including the new partial-slab playthrough, angled doorway edits, whole floor work, footprint expansion, fire, traffic and browser migration."
+    }
+  ],
+  "next": "M04.3 — reconcile geometry changes with visibility, active routes, queues and lift/road links."
+}

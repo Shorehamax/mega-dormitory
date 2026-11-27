@@ -44,6 +44,7 @@ Layout World::layout(int floor) const {
     l.width = float(floorPlans[floor].width);
     l.depth = float(floorPlans[floor].depth);
     l.deck = floorPlans[floor].deck;
+    l.cuts = floorPlans[floor].openings;
   }
   for (const auto &r : roads)
     if (r.active && floor >= r.from && floor <= r.to &&
@@ -147,6 +148,8 @@ void World::checkRoadSite(Id id) const {
   for (int f = r.from; f <= r.to; ++f) {
     if (!floorPlans[f].deck || structuralFloorLocked(f))
       throw std::runtime_error("structure.error.floor");
+    if (slabWorkOverlaps(f, {{b.x0 - 1, f * 3.f, b.z0 - 3}, {b.x1 + 1, f * 3.f + 3, b.z1 + 3}}))
+      throw std::runtime_error("structure.error.busy");
     for (float z = b.z0; z <= b.z1; z += .5f)
       for (float x = b.x0; x <= b.x1; x += .5f)
         if (!clearPosition({x, f * 3.f, z}))
@@ -210,6 +213,9 @@ Id World::proposeRoad(Id actor, RoadKind kind, int from, int to, Vec3 pos, float
   for (int f = from; f <= to; ++f) {
     if (!floorPlans[f].deck || structuralFloorLocked(f))
       throw std::runtime_error("structure.error.floor");
+    if (slabWorkOverlaps(f, {{cut.x0 - 1, f * 3.f, cut.z0 - 3},
+                            {cut.x1 + 1, f * 3.f + 3, cut.z1 + 3}}))
+      throw std::runtime_error("structure.error.busy");
     for (float z = cut.z0 - 3; z <= cut.z1 + 3; z += .5f)
       for (float x = cut.x0 - .5f; x <= cut.x1 + .5f; x += .5f)
         if (!clearPosition({x, f * 3.f, z}))

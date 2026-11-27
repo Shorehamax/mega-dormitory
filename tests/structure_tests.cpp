@@ -611,6 +611,73 @@ int main() {
             "The clear, supported bed did not become usable");
     w.validate();
   });
+  test("A partial floor contract survives reload, waits for clearance and can be filled", [] {
+    auto w = small();
+    rich(w);
+    DeckCut opening{71, 79, 139, 147};
+    Vec3 middle{75, 3, 143};
+    rejects([&] { w.proposeSlabWork(w.dormOwner, 0, opening, false); });
+    rejects([&] { w.proposeSlabWork(w.dormOwner, 1, {-8, 8, -4, 4}, false); });
+    rejects([&] { w.proposeSlabWork(w.dormOwner, 1, {70, 70.1f, 139, 147}, false); });
+    Id cut = w.proposeSlabWork(w.dormOwner, 1, opening, false);
+    rejects([&] { w.proposeSlabWork(w.dormOwner, 1, opening, false); });
+    w.fundStructuralWork(w.dormOwner, cut);
+    rejects([&] { w.commissionBed(w.dormOwner, 1, middle); });
+    require(w.clearPosition(middle) && w.supportHeight(middle, 3.01f) == 3,
+            "A funded opening removed support before the work was complete");
+    auto path = std::filesystem::temp_directory_path() / "mega-slab-opening.mdsave";
+    w.save(path);
+    w = World::load(path);
+    auto &job = w.structuralWorks[cut];
+    require(job.opening == opening && w.clearPosition(middle), "Pending footprint did not reload");
+    Id team = crew(w, job.workshop);
+    w.assignStructuralTeam(w.dormOwner, cut, team);
+    supply(w, cut);
+    attend(w, cut);
+    place(w, 7, middle);
+    job.remaining = 60;
+    w.structuralTick();
+    w.advance(60);
+    w.structuralTick();
+    require(job.blocked == "structure.error.occupied" && w.clearPosition(middle) &&
+                w.near(7, middle, .05f),
+            "Partial demolition removed support from under an occupant");
+    place(w, 7, {65, 3, 143});
+    w.travel(7, {86, 3, 143}, TaskKind::None, none);
+    w.advance(10);
+    auto before = w.position(7);
+    w.structuralTick();
+    require(job.state == StructuralState::Completed && w.residents[7].route.empty() &&
+                w.near(7, before, .05f),
+            "Cut failed to complete or a crossing route moved the resident");
+    require(!w.clearPosition(middle) && w.supportHeight(middle, 3.01f) == 0 &&
+                w.fireOpening(1, middle) && w.clearPosition({81, 3, 143}),
+            "Opening did not change only the selected support or was invisible to smoke");
+    const auto slabs = w.layout(1).slabs(1);
+    require(std::none_of(slabs.begin(), slabs.end(), [&](const Slab &piece) {
+              return std::abs(piece.center.x - middle.x) < piece.size.x / 2 &&
+                     std::abs(piece.center.z - middle.z) < piece.size.z / 2;
+            }),
+            "Mesh still covered an unsupported opening");
+    rejects([&] { w.commissionFacility(w.dormOwner, FacilityKind::Locker, 1, middle, 1); });
+    w.save(path);
+    auto loaded = World::load(path);
+    require(!loaded.clearPosition(middle) && loaded.floorPlans[1].openings.front() == opening,
+            "Finished opening disappeared on reload");
+    Id fill = loaded.proposeSlabWork(loaded.dormOwner, 1, opening, true);
+    loaded.fundStructuralWork(loaded.dormOwner, fill);
+    loaded.assignStructuralTeam(loaded.dormOwner, fill, team);
+    supply(loaded, fill);
+    finish(loaded, fill);
+    require(loaded.floorPlans[1].openings.empty() && loaded.clearPosition(middle) &&
+                loaded.supportHeight(middle, 3.01f) == 3 && !loaded.fireOpening(1, middle) &&
+                total(loaded) == total(w),
+            "The rebuild did not restore the slab or preserve money");
+    loaded.validate();
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+    std::filesystem::remove(path.string() + ".bak");
+  });
   test(
       "Forced relocation requires actual confrontation and preserves compensation and consequences",
       [] {

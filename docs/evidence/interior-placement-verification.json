@@ -15,6 +15,10 @@
     {
       "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
       "coverage": "58/58 suites pass with Vulkan playthroughs enabled."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R 'flexible_construction|cooperative_construction_contracts|household_storage_and_property|vertical_fire_smoke_and_cargo'",
+      "coverage": "4/4 memory-instrumented suites pass."
     }
   ],
   "next": "M04.2 — add partial slab openings, intermediate floor edits and footprint expansion with saved plans, preview and support/egress checks."

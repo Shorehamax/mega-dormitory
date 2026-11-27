@@ -124,6 +124,8 @@ void World::checkPartition(Id id, Id replaces) {
   invalidateGeometry(wall.floor);
   try {
     for (const auto &segment : wallSegments(wall)) {
+      if (slabWorkOverlaps(wall.floor, segment))
+        throw std::runtime_error("structure.error.busy");
       for (const auto &existing : floorObstacles(wall.floor))
         if (intersects(segment, existing, .08f)) {
           bool joint = false;
@@ -310,6 +312,23 @@ Id World::proposeFloorChange(Id actor, int floor, bool restore) {
   log("structure.proposed", actor, p.id);
   return p.id;
 }
+Id World::proposeSlabWork(Id actor, int floor, DeckCut opening, bool fill) {
+  auto p = plan(*this, actor, floor, fill ? StructuralKind::FillSlab : StructuralKind::CutSlab);
+  if (!std::isfinite(opening.x0) || !std::isfinite(opening.x1) || !std::isfinite(opening.z0) ||
+      !std::isfinite(opening.z1))
+    throw std::runtime_error("structure.error.slab_dimensions");
+  p.opening = opening;
+  float middle = (opening.x0 + opening.x1) / 2;
+  p.site = {middle, floor * 3.f, opening.z1 + 2.5f};
+  checkSlabWork(p, false);
+  p.workshop = nearestAt(p.site, FacilityKind::Workshop);
+  double area = (opening.x1 - opening.x0) * (opening.z1 - opening.z0);
+  p.budget = 140000 + Money(std::ceil(area * (fill ? 3500 : 1400)));
+  p.total = p.remaining = 1800 + area * (fill ? 63 : 27);
+  structuralWorks.push_back(p);
+  log("structure.proposed", actor, p.id);
+  return p.id;
+}
 void World::planFloorClearance(Id actor, Id id) {
   const auto &p = structuralWorks.at(id);
   manager(*this, actor);
@@ -380,6 +399,8 @@ void World::fundStructuralWork(Id actor, Id id) {
   manager(*this, actor);
   if (p.kind == StructuralKind::Partition)
     checkPartition(p.wall, p.replacesWall);
+  if (p.kind == StructuralKind::CutSlab || p.kind == StructuralKind::FillSlab)
+    checkSlabWork(p, false);
   if (p.kind == StructuralKind::Transport)
     checkRoadSite(p.transport);
   if (p.transport != none && facilities[roads[p.transport].facility].owner != p.payer)
@@ -783,7 +804,14 @@ void World::structuralTick() {
         }
       } else if (p.kind == StructuralKind::RemovePartition)
         interiorWalls[p.wall].active = false;
-      else if (p.kind == StructuralKind::Transport || p.kind == StructuralKind::RemoveTransport) {
+      else if (p.kind == StructuralKind::CutSlab || p.kind == StructuralKind::FillSlab) {
+        checkSlabWork(p, true);
+        auto &openings = floorPlans[p.floor].openings;
+        if (p.kind == StructuralKind::CutSlab)
+          openings.push_back(p.opening);
+        else
+          std::erase(openings, p.opening);
+      } else if (p.kind == StructuralKind::Transport || p.kind == StructuralKind::RemoveTransport) {
         if (facilities[roads[p.transport].facility].owner != p.payer)
           throw std::runtime_error("structure.error.permission");
         activateRoad(p.transport, p.kind == StructuralKind::Transport);
@@ -791,10 +819,12 @@ void World::structuralTick() {
         if (!floorCleared(p.floor, p.id))
           throw std::runtime_error("structure.error.clearance");
         floorPlans[p.floor].deck = p.kind == StructuralKind::RestoreFloor;
-        if (!floorPlans[p.floor].deck)
+        if (!floorPlans[p.floor].deck) {
+          floorPlans[p.floor].openings.clear();
           for (auto &f : facilities)
             if (f.kind == FacilityKind::Elevator)
               std::erase(f.stops, p.floor);
+        }
       }
     } catch (const std::runtime_error &e) {
       p.blocked = e.what();
@@ -813,10 +843,12 @@ void World::structuralTick() {
       if (residents[worker].activity == Activity::Working)
         residents[worker].activity = Activity::Idle;
     invalidateGeometry(p.floor);
-    // Existing routes must not pass through a newly completed partition.
+    // Apply completed geometry before deciding which routes can still be used.
     for (auto &r : residents)
-      if (r.alive && r.present && !r.route.empty() && p.kind == StructuralKind::Partition &&
-           crossesWall(*this, r, interiorWalls[p.replacesWall == none ? p.wall : p.replacesWall]) &&
+      if (r.alive && r.present && !r.route.empty() &&
+           ((p.kind == StructuralKind::Partition &&
+             crossesWall(*this, r, interiorWalls[p.replacesWall == none ? p.wall : p.replacesWall])) ||
+            (p.kind == StructuralKind::CutSlab && routeCrossesSlab(r, p.floor, p.opening))) &&
            !climbing(r.id) && r.ladder < 0 &&
           r.lift == none && r.ambulance == none && r.carriedBy == none &&
           r.activity != Activity::Jailed && r.activity != Activity::Restrained &&
@@ -828,7 +860,8 @@ void World::structuralTick() {
         r.target = none;
         if (r.activity == Activity::Walking || r.activity == Activity::Working)
           r.activity = Activity::Idle;
-        schedule(time + 1, EventKind::Decide, r.id);
+        if (r.automatic)
+          schedule(time + 1, EventKind::Decide, r.id, none, 1);
       }
     repriceHousing();
     log("structure.completed", p.actor, p.id);
@@ -869,7 +902,7 @@ void World::validateStructures() const {
     if (p.id != Id(i) || !ref(p.actor, residents.size()) || !ref(p.payer, accounts.size()) ||
         !ref(p.workshop, facilities.size()) ||
         facilities[p.workshop].kind != FacilityKind::Workshop || int(p.kind) < 0 ||
-        int(p.kind) > int(StructuralKind::RemoveTransport) || int(p.state) < 0 ||
+         int(p.kind) > int(StructuralKind::FillSlab) || int(p.state) < 0 ||
         int(p.state) > int(StructuralState::Cancelled) || p.floor < 0 || p.floor >= config.floors ||
         !std::isfinite(p.total) || p.total <= 0 || !std::isfinite(p.remaining) || p.workedAt < -1 ||
         p.workedAt > time || p.remaining < 0 || p.remaining > p.total ||
@@ -904,6 +937,7 @@ void World::validateStructures() const {
   }
   if (!floorPlans.empty() && !floorPlans[0].deck)
     throw std::runtime_error("Missing entrance slab");
+  validateSlabOpenings();
   for (const auto &h : housing)
     if (h.active && h.floor >= 0 && std::size_t(h.floor) < floorPlans.size() &&
         !floorPlans[h.floor].deck)

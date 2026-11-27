@@ -5,6 +5,7 @@ namespace mega {
 // Metres. One source of truth for meshes, navigation and physical collision.
 struct DeckCut {
   float x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+  bool operator==(const DeckCut &) const = default;
 };
 struct Slab {
   Vec3 center{}, size{};

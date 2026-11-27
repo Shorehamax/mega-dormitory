@@ -164,6 +164,7 @@ struct Config {
 struct FloorPlan {
   int width = 512, depth = 512;
   bool deck = true;
+  std::vector<DeckCut> openings{};
 };
 struct InteriorWall {
   Id id = none, owner = none;
@@ -178,7 +179,9 @@ enum class StructuralKind {
   RemoveFloor,
   RestoreFloor,
   Transport,
-  RemoveTransport
+  RemoveTransport,
+  CutSlab,
+  FillSlab
 };
 enum class StructuralState { Proposed, Funded, Working, Completed, Cancelled };
 struct StructuralWork {
@@ -193,6 +196,7 @@ struct StructuralWork {
   bool supplied = false;
   std::map<Id, double> attendance;
   std::string blocked;
+  DeckCut opening;
 };
 struct ConstructionTeam {
   Id id = none, workshop = none, foreman = none, work = none, contract = none;
@@ -1335,6 +1339,11 @@ public:
   void checkFacilityPlacement(int floor, Vec3 pos, Id work = none);
   bool floorCleared(int floor, Id except = none) const;
   bool structuralFloorLocked(int floor) const;
+  Id proposeSlabWork(Id actor, int floor, DeckCut opening, bool fill);
+  void checkSlabWork(const StructuralWork &work, bool completing);
+  void validateSlabOpenings() const;
+  bool slabWorkOverlaps(int floor, const Obstacle &plot) const;
+  bool routeCrossesSlab(const Resident &resident, int floor, DeckCut opening) const;
   void reviseHomeRemoval(Id actor, Id work, Money tenantOffer, Money ownerOffer,
                          Id replacement = none);
   void replyHomeRemoval(Id resident, Id work, bool accept);

@@ -25,8 +25,8 @@
   ],
   "current": {
     "milestone": "M04",
-    "task": "M04.2",
-    "next_action": "Add funded, saved plans to cut and rebuild part of an intermediate slab. Preview the exact footprint and clearance, and check the affected site and access before completion."
+    "task": "M04.3",
+    "next_action": "Reconcile completed geometry with live visibility, route and queue replanning, support and lift/road links; verify that actors route around unsupported or blocked areas without teleporting."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -921,6 +921,7 @@
       ],
       "sources": [
         "src/structures.cpp",
+        "src/slab_work.cpp",
         "src/housing_work.cpp",
         "include/mega/layout.hpp",
         "src/movement.cpp"
@@ -938,8 +939,11 @@
         {
           "id": "M04.2",
           "title": "Add partial slab openings, intermediate floor edits and footprint expansion with previews, support/egress checks and persistent plans.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/partial-slab-verification.json: funded cut and exact rebuild, occupied-site holds, geometric support and egress, save/reload, paid crew playback and existing intermediate-floor regressions.",
+            "docs/construction.md: partial floor and footprint expansion controls, previews, quotes and saved work."
+          ]
         },
         {
           "id": "M04.3",
@@ -2656,6 +2660,10 @@
     {
       "date": "2026-11-27",
       "change": "Completed M04.1: funded doorway edits preserve the installed wall until completion, and real bed, storage, workplace and service plots check continuous support and competing claims. Resident and possession clearance can hold final installation. M04.2 continues with partial slab cuts and repairs."
+    },
+    {
+      "date": "2026-11-27",
+      "change": "Completed M04.2: rectangular slab work uses persistent funded plans, real crew work, clearance and exact cut/fill geometry. Footprint expansion shows a perimeter preview and quote for independent dimensions. M04.3 continues with live route, queue, visibility and transport reconciliation."
     }
   ],
   "open_defects": [

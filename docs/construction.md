@@ -10,7 +10,7 @@ Choose **Edit doorway** on an installed wall to add, close, widen or shift its o
 
 Placement protects bed footprints, work and queue space, the lobby exit, ladder access and routes from homes, businesses and people to an exit. Wall junctions are allowed but overlapping parallel walls and sealing an occupied or furnished room are rejected. Workers recheck the plan when installation is ready. Belongings, bodies, parked vehicles or people in the installation area delay completion. Changed routes are invalidated rather than allowing residents to walk through a finished wall. Close meshes, distant instances, navigation, capsule contacts and line of sight use the same segments.
 
-Beds and facilities (including lockers, offices and workshops) use their existing funded construction/removal contracts and accept clear X/Z plots. A site needs continuous floor support across its footprint. New plots cannot overlap funded walls, pending beds or another facility's working and queue area. Beds and facilities recheck their sites before activation and show the reason for any hold. Clearing the site lets the same job finish without another material purchase or charge for work already finished. Partial floor cutouts are M04.2. An existing leased facility still requires its own consent and demolition process; its contents are not moved by commissioning another site.
+Beds and facilities (including lockers, offices and workshops) use their existing funded construction/removal contracts and accept clear X/Z plots. A site needs continuous floor support across its footprint. New plots cannot overlap funded walls, pending beds or another facility's working and queue area. Beds and facilities recheck their sites before activation and show the reason for any hold. Clearing the site lets the same job finish without another material purchase or charge for work already finished. An existing leased facility still requires its own consent and demolition process; its contents are not moved by commissioning another site.
 
 ## Crews and foremen
 
@@ -28,11 +28,15 @@ New footprint extensions require a paid material shipment from their contracted 
 
 ## Intermediate floors
 
+Use **Partial floor work** on a level above the entrance to propose a rectangular opening. Enter its lower X/Z coordinates and its width and depth, each between 2 and 32 metres. The job shows the selected coordinates, dimensions and quote, and outlines the actual footprint in the scene before funding. The crew stages on solid flooring beside the work and uses the usual paid workshop materials. Each partial opening can be selected for a separate rebuild contract.
+
+Openings must leave a supporting margin, keep clear of ladders, lifts, links, walls, beds and working or queue areas, and preserve walking access. A standing resident or loose property in the rectangle holds final completion. The geometry changes only after work and clearance; the rest of the floor stays in use. A completed cut no longer supports people or blocks vertical smoke; a rebuild restores support in exactly the saved rectangle. Footprint expansion accepts independent target width and depth and gives a perimeter preview and quote before funding.
+
 Propose removal on any level above the entrance. **Prepare separate clearance offers** creates outstanding bed-relocation and facility-demolition proposals without granting consent, spending their budgets or deleting property. Existing leases and active fires block the batch before proposals are created. Existing claims are reused rather than duplicated.
 
 Resolve those contracts first: even vacant owned beds must be removed, businesses must complete demolition, and partitions, loose belongings and remains must be cleared. Residents, routes ending on the level and lift journeys must also clear it. Funding is refused until the level is clear; final clearance is checked again before the slab disappears. Funding locks out new beds, facilities and expansion on that level.
 
-The crew works from a supported lower landing. Removal preserves the level number, other floors, continuous ladders and structural columns. It removes the slab in both renderer paths and from physical support. Bodies can fall through the resulting void and receive the existing fall damage. Residents cannot dismount ladders onto a removed level. Lift stops on that level are removed. Rebuilding the slab uses another funded, supplied and attended contract; lift stops are not silently restored. The entrance slab is protected. Load-bearing-column editing, collapse analysis and partial slab cutting remain separate future work.
+For whole-floor removal and rebuilding, the crew works from a supported lower landing. Removal preserves the level number, other floors, continuous ladders and structural columns. It removes the slab in both renderer paths and from physical support. Bodies can fall through the resulting void and receive the existing fall damage. Residents cannot dismount ladders onto a removed level. Lift stops on that level are removed. Rebuilding the slab uses another funded, supplied and attended contract; lift stops are not silently restored. The entrance slab is protected. Load-bearing-column editing and collapse analysis remain separate work.
 
 ## Compensation and eviction
 
@@ -46,12 +50,14 @@ Each clearance contract is independent. Cancelling a later slab-removal proposal
 
 ## Persistence and verification
 
-Walls, openings, pending edits, plot holds, slab presence, crews, contracts, delivered materials, attendance, counteroffers and refusals are saved. Older doorway records default to a centered 1.6-metre opening. Older native floor plans default to intact slabs; older housing contracts keep their previous buyout defaults. The controls and errors are localized in English, French and Chinese.
+Walls, doorway dimensions, pending edits, plot holds, slab presence and partial openings, crews, contracts, delivered materials, attendance, counteroffers and refusals are saved. Older doorway records default to a centered 1.6-metre opening. Older native floor plans keep their slab presence and default to no partial work; older housing contracts keep their previous buyout defaults. The controls and errors are localized in English, French and Chinese.
 
 `flexible_construction` tests real stock/money/work, collision and sight, room egress, demolition/rebuilding and gravity, clearance, negotiation, force, save/reload, death, cancellation/salvage, voluntary membership and interrupted staffing. `--playtest-construction` runs an isolated rendered world: two hired builders walk from their homes to collect and deliver materials, then complete a partition with a walkable doorway. `--playtest-angled-construction` continues with a second paid contract that shifts and widens that doorway. Both use isolated worlds.
 
 The rendered scenario also exposed a ladder-entry deadlock. Landing entrants now retreat through normal capsule motion to let traffic already on the ladder pass; collision is not disabled. This addresses that specific conflict, not all crowd congestion at every scale.
 
 `cooperative_construction_contracts` checks shared escrow/wages, physical attendance, supplied jobs, original-lead inspection, job exclusivity, dismissal, voluntary dispatch, save/load, all four contract types and recoverable expansion cargo. `--playtest-crew` runs actual workshop staffing, material hauling, paid assistance and facility completion in an isolated rendered world, with continuous movement checks.
+
+`--playtest-slab-work` runs a cut and exact rebuild on an occupied building using crew work and escrow. It checks live walking support before and after rebuilding and records the outlined plan and the finished floor when asked to capture frames.
 
 Automatic builders arriving at a new-build workshop after clock-off wait until their next shift before buying or collecting materials. A shipment already carried to site can be set down after hours, but construction and wages do not begin until an attended working shift. Site arrivals after shift end retain the same paid contract and supplied crate.

@@ -30,6 +30,11 @@ Id World::commissionExpansion(Id actor, int floor, int width, int depth) {
   Id payer = actor == dormOwner ? dormAccount : residents[actor].account;
   if (accounts[payer].balance < quote)
     throw std::runtime_error("Insufficient funds for this expansion contract");
+  auto l = layout(floor);
+  Vec3 site = accessible({l.halfWidth() - 4, floor * 3.f, l.halfDepth() - 8});
+  if (slabWorkOverlaps(floor, {site - Vec3{2, 0, 2}, site + Vec3{2, 2.7f, 2}}))
+    throw std::runtime_error("structure.error.busy");
+  checkInteriorEgress(floor, site);
   Expansion p;
   p.id = Id(expansions.size());
   p.owner = payer;
@@ -43,8 +48,7 @@ Id World::commissionExpansion(Id actor, int floor, int width, int depth) {
   p.budget = quote;
   p.escrow = account("Floor expansion escrow");
   p.totalWork = p.remaining = double(quote) / 3500 * 1.8;
-  auto l = layout(floor);
-  p.site = {l.halfWidth() - 4, floor * 3.f, l.halfDepth() - 8};
+  p.site = site;
   pay(payer, p.escrow, quote, "expansion-funding");
   expansions.push_back(p);
   return p.id;
@@ -229,6 +233,8 @@ void World::checkPlotContents(const Obstacle &plot, Id material, bool people) co
 void World::checkInteriorPlot(int floor, const Obstacle &plot, Id skipHome, Id skipFacility) const {
   if (!supportedFootprint(layout(floor), plot, floor))
     throw std::runtime_error("structure.error.unsupported");
+  if (slabWorkOverlaps(floor, plot))
+    throw std::runtime_error("structure.error.busy");
   if (floor == 0 && obstacleClearance(layout(0).entrance(), plot) < 3.f)
     throw std::runtime_error("structure.error.egress");
   for (int ladder = 0; ladder < layout().ladderCount(); ++ladder)

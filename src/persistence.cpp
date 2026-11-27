@@ -11,14 +11,15 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Config, floors, population, seed
                                                 supplies, wardensPerThousand, layoutVersion,
                                                 floorWidth, floorDepth, lobbyWidth, lobbyDepth,
                                                 accidentRate, fertility)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FloorPlan, width, depth, deck)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DeckCut, x0, x1, z0, z1)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FloorPlan, width, depth, deck, openings)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(InteriorWall, id, owner, floor, a, b, door, active,
                                                 doorWidth, doorOffset)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(StructuralWork, id, actor, payer, workshop, escrow,
                                                 team, wall, material, hauler, floor, kind, state,
                                                 site, budget, spent, remaining, total, workedAt,
                                                 supplied, attendance, blocked, transport,
-                                                replacesWall)
+                                                replacesWall, opening)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CrewContract, id, team, work, kind, active,
                                                 attendance, workshop)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ConstructionTeam, id, workshop, foreman, work,
