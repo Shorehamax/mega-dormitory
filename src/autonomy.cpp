@@ -82,7 +82,7 @@ std::pair<Id, Money> shopQuote(const World &w, Id id, ItemKind kind, Money budge
       for (Id worker : f.employees) {
         const auto &c = w.residents[worker];
         if (worker != id && c.alive && c.present && !c.leaving && c.role == Role::Courier &&
-            c.jobSite == fid && c.automatic && w.onShift(worker) && !c.surrendered &&
+            c.jobSite == fid && c.automatic && w.onShift(worker) && !c.surrendered && c.health >= 65 &&
             !w.inCustody(worker))
           ++couriers;
       }
@@ -603,7 +603,8 @@ void World::careerDecision(Id id) {
     return;
   const auto &r = residents[id];
   auto &p = residentPlans[id];
-  if (time < p.nextCareer || time - p.lastCareer < 86400 || committedToJob(*this, id))
+  if (time < p.nextCareer || (r.jobSite != none && time - p.lastCareer < 86400) ||
+      committedToJob(*this, id))
     return;
   p.nextCareer = time + 21600 + id % 1800;
   auto claim = r.routine.wageClaims.find(r.employer);
@@ -818,6 +819,8 @@ bool World::autonomyDecision(Id id) {
     clearVisit(p);
   if (householdSupplyDecision(id))
     return true;
+  if (householdSupplyActive(p.supply))
+    return false; // Off-duty waiting leaves time for other routines, not a competing purchase.
   if (p.tradeItem != none) {
     finishAutonomyTrade(id);
     if (!r.route.empty())
@@ -883,6 +886,14 @@ bool World::autonomyDecision(Id id) {
   businessDecision(id);
   return !r.route.empty();
 }
+bool World::canHandOverDelivery(Id courier, Id buyer) const {
+  const auto &r = residents[buyer];
+  return r.alive && r.present && r.lift == none && r.vehicle == none && r.ambulance == none &&
+         r.carriedBy == none && r.ladder < 0 && !looseBodies.contains(buyer) &&
+         near(courier, position(buyer)) &&
+         lineOfSight(position(courier) + Vec3{0, 1.3f, 0},
+                     position(buyer) + Vec3{0, 1.3f, 0});
+}
 bool World::routeDelivery(Id oid, bool handover) {
   auto &o = orders.at(oid);
   if (o.state != OrderState::ToCustomer || o.courier == none)
@@ -896,31 +907,32 @@ bool World::routeDelivery(Id oid, bool handover) {
       courier.medicalDuty != none || courier.vehicle != none || looseBodies.contains(courier.id))
     return false;
   Vec3 goal = position(o.buyer);
-  bool reachable = buyer.lift == none && buyer.ambulance == none && buyer.carriedBy == none &&
+  bool reachable = buyer.lift == none && buyer.vehicle == none && buyer.ladder < 0 &&
+                   buyer.ambulance == none && buyer.carriedBy == none &&
                    !looseBodies.contains(o.buyer) &&
                    std::abs(goal.y - std::round(goal.y / 3) * 3) < .15f;
   if (reachable) {
-    if (handover && near(courier.id, goal)) {
+    if (handover && canHandOverDelivery(courier.id, buyer.id)) {
       deliver(oid, courier.id);
       return true;
     }
     try {
-      travel(courier.id, goal, TaskKind::DeliveryDrop, oid);
-      return true;
+      // A blocked corner can project both actors onto different sides of a wall.
+      // Wait for a new rendezvous instead of polling via zero-length arrivals.
+      if (!near(courier.id, goal, .25f) && !near(courier.id, accessible(goal), .25f)) {
+        travel(courier.id, goal, TaskKind::DeliveryDrop, oid);
+        return true;
+      }
     } catch (const std::runtime_error &) { /* Wait for an accessible rendezvous. */
     }
   }
-  courier.pos = position(courier.id);
-  courier.route.clear();
-  ++courier.routeVersion;
-  courier.task = TaskKind::None;
-  courier.target = none;
+  stopWalking(courier.id);
   courier.activity = Activity::Idle;
   return false;
 }
 void World::dispatchOrder(Id oid) {
   auto &o = orders.at(oid);
-  if (o.state != OrderState::Waiting)
+  if (o.state != OrderState::Waiting || !operational(o.shop))
     return;
   std::vector<std::pair<float, Id>> available;
   for (Id id : facilities[o.shop].employees) {
@@ -929,8 +941,9 @@ void World::dispatchOrder(Id oid) {
         r.role == Role::Courier && r.jobSite == o.shop && onShift(id) && r.carrying == none &&
         r.bodyCarrying == none && r.route.empty() && r.queuedAt == none && !r.surrendered &&
         r.medicalDuty == none && r.ambulance == none && r.carriedBy == none && r.lift == none &&
-        r.vehicle == none && !looseBodies.contains(id) && r.hunger < .85f && r.thirst < .85f &&
-        r.energy > .25f && (r.activity == Activity::Idle || r.activity == Activity::Working))
+        r.vehicle == none && !looseBodies.contains(id) && r.health >= 65 && r.hunger < .85f &&
+        r.thirst < .85f && r.energy > .25f &&
+        (r.activity == Activity::Idle || r.activity == Activity::Working))
       available.push_back({length(position(id) - facilities[o.shop].pos), id});
   }
   std::sort(available.begin(), available.end());
@@ -943,49 +956,59 @@ void World::dispatchOrder(Id oid) {
     }
   }
 }
+void World::releaseDeliveryPickup(Id oid) {
+  auto &o = orders.at(oid);
+  if (o.state != OrderState::ToPickup || o.courier == none)
+    return;
+  auto &old = residents[o.courier];
+  if (old.task == TaskKind::DeliveryPickup && old.target == oid)
+    stopWalking(old.id);
+  if (auto lift = liftJourneys.find(old.id); lift != liftJourneys.end() &&
+      lift->second.task == TaskKind::DeliveryPickup && lift->second.target == oid) {
+    if (old.lift == none) {
+      cancelLift(old.id);
+      stopWalking(old.id);
+    } else
+      liftJourneys.erase(lift);
+  }
+  // The parcel and the money are still reserved for the same order. A rider may
+  // finish a suspended transport leg; its old arrival cannot collect this parcel.
+  o.courier = none;
+  o.state = OrderState::Waiting;
+  if (residents[o.buyer].automatic)
+    recordPlanChange(o.buyer, PlanChange::CourierChanged, o.shop);
+}
 void World::orderTick() {
   for (auto &o : orders) {
     if ((o.state == OrderState::Waiting || o.state == OrderState::ToPickup) &&
-        (!residents[o.buyer].alive || !residents[o.buyer].present ||
+         (!residents[o.buyer].alive || !residents[o.buyer].present || residents[o.buyer].leaving ||
          facilities[o.shop].demolished || time - o.placed > 86400)) {
       cancelOrder(o.id, o.buyer);
       continue;
     }
-    if (o.state == OrderState::ToPickup && o.courier != none &&
-        (!residents[o.courier].alive || !residents[o.courier].present ||
-         residents[o.courier].role != Role::Courier)) {
-      auto &old = residents[o.courier];
-      if (old.task == TaskKind::DeliveryPickup && old.target == o.id) {
-        old.pos = position(old.id);
-        old.route.clear();
-        ++old.routeVersion;
-        old.task = TaskKind::None;
-        old.target = none;
-        if (old.alive)
-          old.activity = Activity::Idle;
-      }
-      o.courier = none;
-      o.state = OrderState::Waiting;
+    if (o.state == OrderState::ToPickup && o.courier != none) {
+      const auto &c = residents[o.courier];
+      if (!c.alive || !c.present || c.leaving || c.role != Role::Courier || c.surrendered ||
+          inCustody(c.id) || c.ambulance != none || c.carriedBy != none ||
+          (c.automatic && (!onShift(c.id) || c.health < 65 || c.thirst > 1 ||
+                           c.hunger > 1.05f || c.energy < .2f ||
+                           c.activity == Activity::Fighting || looseBodies.contains(c.id))))
+        releaseDeliveryPickup(o.id);
     }
     if (o.state == OrderState::ToCustomer) {
       bool missing = o.courier == none || !residents[o.courier].alive ||
                      !residents[o.courier].present || items[o.item].carrier != o.courier ||
                      residents[o.courier].carrying != o.item || !residents[o.buyer].alive ||
-                     !residents[o.buyer].present || time - o.placed > 172800;
+                      !residents[o.buyer].present || residents[o.buyer].leaving ||
+                      time - o.placed > 172800;
       if (missing) {
         if (o.courier != none && residents[o.courier].carrying == o.item) {
           auto &courier = residents[o.courier];
           items[o.item].pos = position(courier.id);
           items[o.item].carrier = none;
           courier.carrying = none;
-          if (courier.task == TaskKind::DeliveryDrop) {
-            courier.pos = position(courier.id);
-            courier.route.clear();
-            ++courier.routeVersion;
-            courier.task = TaskKind::None;
-            if (courier.alive)
-              courier.activity = Activity::Idle;
-          }
+           if (courier.task == TaskKind::DeliveryDrop)
+             stopWalking(courier.id);
         }
         o.state = OrderState::Lost;
       }
@@ -996,9 +1019,11 @@ void World::orderTick() {
       pay(o.escrow, operatingAccount(o.shop), goods, "lost-parcel-product-settlement");
       pay(o.escrow, residents[o.buyer].present ? residents[o.buyer].account : 0,
           accounts[o.escrow].balance, "lost-parcel-delivery-refund");
-      if (auto plan = residentPlans.find(o.buyer);
-          plan != residentPlans.end() && plan->second.order == o.id)
-        plan->second.action = AutonomyAction::ParcelLost;
+       if (auto plan = residentPlans.find(o.buyer);
+           plan != residentPlans.end() && plan->second.order == o.id) {
+         plan->second.action = AutonomyAction::ParcelLost;
+         plan->second.nextShopping = std::min(plan->second.nextShopping, time + 600);
+       }
       log("autonomy.parcel_lost", o.courier, o.buyer);
     }
   }
@@ -1022,6 +1047,12 @@ void World::validateAutonomy() const {
     auto ref = [&](Id x, std::size_t count) {
       return x == none || (x >= 0 && std::size_t(x) < count);
     };
+    if (int(p.lastChange) < 0 || int(p.lastChange) > int(PlanChange::CourierChanged) ||
+        !ref(p.changedFacility, facilities.size()) || !ref(p.skippedService, facilities.size()) ||
+        !std::isfinite(p.changedAt) || p.changedAt < 0 || p.changedAt > time ||
+        !std::isfinite(p.serviceRetryAt) || p.serviceRetryAt < 0 ||
+        p.serviceRetryAt > time + 900)
+      throw std::runtime_error("Invalid resident replanning record");
     const auto &visit = p.economicVisit;
     if (int(visit.kind) < 0 || int(visit.kind) > int(EconomicVisitKind::Lease) ||
         !ref(visit.facility, facilities.size()) || !ref(visit.counterparty, accounts.size()) ||

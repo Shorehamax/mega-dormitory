@@ -1,5 +1,6 @@
 #include "mega/world.hpp"
 #include <algorithm>
+#include <utility>
 
 namespace mega {
 namespace {
@@ -359,9 +360,15 @@ bool World::storageDecision(Id actor, bool urgent) {
         p.storageDeadline = time + 7200;
         try {
           if (reachable(*this, actor, lease)) {
+            bool wasOpen = storageLeases[lease].open;
             setStorageOpen(actor, lease, true);
-            withdrawStorage(actor, item);
-            setStorageOpen(actor, lease, false);
+            try {
+              withdrawStorage(actor, item);
+            } catch (...) {
+              storageLeases[lease].open = wasOpen;
+              throw;
+            }
+            storageLeases[lease].open = wasOpen;
             p.storageItem = none;
             return true; // Use the collected inventory on the existing next decision tick.
           }
@@ -453,35 +460,60 @@ bool World::storageDepartureDecision(Id actor) {
 }
 void World::finishStorageVisit(Id actor, TaskKind task, Id target) {
   auto &p = residentPlans[actor];
+  const auto &r = residents[actor];
   try {
     if (task == TaskKind::StorageRent) {
-      rentStorage(actor, target, p.storageGroup);
+      Id group = p.storageGroup;
+      p.storageGroup = none;
+      if (r.automatic && (group == none || group != householdOf(actor) ||
+                          accounts[r.account].balance - facilities[target].price <
+                              householdReserve(actor))) {
+        recordPlanChange(actor, group == householdOf(actor) ? PlanChange::Savings
+                                                           : PlanChange::HouseholdChanged,
+                         target);
+        return;
+      }
+      rentStorage(actor, target, group);
       return;
     }
-    Id item = p.storageItem;
+    Id item = std::exchange(p.storageItem, none);
     if (item == none || time > p.storageDeadline || !reachable(*this, actor, target))
       throw std::runtime_error("storage.error.item");
-    setStorageOpen(actor, target, true);
-    if (task == TaskKind::StorageRetrieve) {
-      if (items[item].storedAt != target)
-        throw std::runtime_error("storage.error.item");
-      withdrawStorage(actor, item);
-      if (residents[actor].leaving) {
-        auto contents = storageLeases[target].items;
-        for (Id id : contents)
-          if (items[id].owner == residents[actor].account)
-            withdrawStorage(actor, id);
-      }
-    } else {
-      if (residents[actor].automatic && items[item].kind == ItemKind::Food &&
-          carried(*this, actor, ItemKind::Food) < 2)
-        throw std::runtime_error("storage.error.deposit");
-      depositStorage(actor, target, item, true);
+    auto &lease = storageLeases[target];
+    if ((task == TaskKind::StorageRetrieve &&
+         (items[item].storedAt != target || !storageItemAllowed(actor, item) ||
+          householdSupplyReserved(item))) ||
+        (task == TaskKind::StorageDeposit &&
+         (lease.household == none || householdOf(actor) != lease.household))) {
+      recordPlanChange(actor, PlanChange::HouseholdChanged, lease.facility);
+      return;
     }
-    setStorageOpen(actor, target, false);
+    bool wasOpen = lease.open;
+    setStorageOpen(actor, target, true);
+    try {
+      if (task == TaskKind::StorageRetrieve) {
+        withdrawStorage(actor, item);
+        if (r.leaving) {
+          auto contents = lease.items;
+          for (Id id : contents)
+            if (items[id].owner == r.account && !householdSupplyReserved(id))
+              withdrawStorage(actor, id);
+        }
+      } else {
+        if (r.automatic && items[item].kind == ItemKind::Food &&
+            carried(*this, actor, ItemKind::Food) < 2)
+          throw std::runtime_error("storage.error.deposit");
+        depositStorage(actor, target, item, true);
+      }
+    } catch (...) {
+      lease.open = wasOpen;
+      throw;
+    }
+    lease.open = wasOpen;
   } catch (const std::runtime_error &) {
+    recordPlanChange(actor, PlanChange::Unreachable,
+                     task == TaskKind::StorageRent ? target : storageLeases[target].facility);
   }
-  p.storageItem = none;
 }
 void World::validateStorage() const {
   std::set<std::pair<Id, int>> occupied;

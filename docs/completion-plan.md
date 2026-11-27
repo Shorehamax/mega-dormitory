@@ -8,9 +8,9 @@ Updated: **2026-11-26** · Plan revision: **1**
 
 ## Current work
 
-**M02.4** — Finish replanning when stock, staffing, queues, deliveries, jobs, health or household membership change; then verify the three M02 acceptance criteria.
+**M03.1** — Continue the browser family, pregnancy, birth and lifecycle behavior in native worlds, starting with the B06 and B07 parity scenarios.
 
-This register contains **33 milestones / 132 tasks** for remaining work. **2 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
+This register contains **33 milestones / 132 tasks** for remaining work. **3 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
 The JSON [progress tracker](completion-progress.json) is authoritative. To update this document, edit that tracker and run `python3 tools/render_completion_plan.py` from the project root; use `--check` to check for drift. Root [AGENTS.md](../AGENTS.md) tells implementation sessions to resume this pointer.
 
@@ -173,7 +173,7 @@ Gate 3 evidence: Offline delivery survives a save interruption. After device acc
 
 ### M02 — Complete household provisioning and independent planning
 
-**Status:** in_progress · **Depends on:** M01 · **Phase:** P1
+**Status:** complete · **Depends on:** M01 · **Phase:** P1
 
 **Tasks**
 
@@ -186,7 +186,9 @@ Gate 3 evidence: Offline delivery survives a save interruption. After device acc
 - [x] **M02.3** Finish independent buying, selling, career changes, saving and small-business investment using actual affordability and travel.
   - Evidence: docs/evidence/independent-economy-verification.json: physical job/business visits, real competing offers, budgeted trades, business savings, pending-save continuity and rendered verification.
   - Evidence: docs/autonomy.md: player controls and private budget, travel, quote, settlement and saving rules.
-- [ ] **M02.4** Handle unavailable stock/staff, queues, interrupted delivery, job loss, illness and changing household membership with coherent replanning.
+- [x] **M02.4** Handle unavailable stock/staff, queues, interrupted delivery, job loss, illness and changing household membership with coherent replanning.
+  - Evidence: docs/evidence/m02-completion-verification.json: all three acceptance scenarios, focused replanning regressions, installed localized playback and saved world continuity.
+  - Evidence: docs/daily-plans.md and docs/household-support.md: waiting, interruption, private claims and retry behavior.
 
 **Gate — all must pass**
 
@@ -198,11 +200,24 @@ Gate 3 evidence: Offline delivery survives a save interruption. After device acc
 
 **Starting references:** [src/autonomy.cpp](../src/autonomy.cpp), [src/households.cpp](../src/households.cpp), [src/storage.cpp](../src/storage.cpp), [src/routines.cpp](../src/routines.cpp), [src/daily_plans.cpp](../src/daily_plans.cpp), [src/application.cpp](../src/application.cpp), [src/household_supplies.cpp](../src/household_supplies.cpp), [src/personal_items.cpp](../src/personal_items.cpp), [src/economy.cpp](../src/economy.cpp), [src/transport.cpp](../src/transport.cpp), [src/customization.cpp](../src/customization.cpp)
 
+**Recorded milestone evidence:**
+
+- docs/evidence/m02-completion-verification.json: connected M02.4 regressions and acceptance checks.
+- docs/evidence/daily-planning-verification.json: M02.1 routine and needs coverage.
+- docs/evidence/household-support-verification.json: M02.2 care, private money and item reservations.
+- docs/evidence/independent-economy-verification.json: M02.3 physical trade and job/business visits.
+
+Gate 1 evidence: An unattended scheduled household buys real food, receives it from a courier, deposits that exact item in shared storage, and a housemate with no funds walks to collect and consume it. See docs/evidence/m02-completion-verification.json, acceptance[0].
+
+Gate 2 evidence: Competing volunteers cannot reserve the same item, funding stays private, and courier reassignment preserves stock and escrow. An urgent need releases the volunteer without taking private property or charging the recipient. See docs/evidence/m02-completion-verification.json, acceptance[1].
+
+Gate 3 evidence: A no-stock trip redirects to another station with a visible reason and retry; paying once and saving/reloading retains that reason. Native cases repeat benign supply changes without generated failures or charges. See docs/evidence/m02-completion-verification.json, acceptance[2].
+
 <a id="m03"></a>
 
 ### M03 — Families, dependents and generational daily life
 
-**Status:** pending · **Depends on:** M02 · **Phase:** P1
+**Status:** ready · **Depends on:** M02 · **Phase:** P1
 
 **Tasks**
 
@@ -969,3 +984,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-11** — Completed M02.1: daily provisioning forecasts and real food/water/care/sanitation/clothing/cleaning/recreation actions around day/night shifts, travel/queues and sleep; protected leisure funds at entry/admission/checkout; clean-spare departure fix, saved cooldowns and old-save defaults. 37 focused cases, all 54 installed/native/rendered suites, three focused memory suites, EN/FR/ZH hardware/software journeys and default-size/full-day continuation pass. M02 remains active; resume M02.2 coordinated household purchases, shared supplies and care.
 - **2026-11-12** — Completed M02.2: coordinated food/medicine/clothing requests, one volunteer/real item reservation, private affordability and computer/fare budgets, actual shops/couriers/pantry/handovers, consent-based dependent care and automatic owned consumption, owner withdrawal/theft/departure/cancellation, saved claims and legacy defaults. 35 focused cases, all 56 final installed suites, memory checks, EN/FR/ZH hardware/software journeys and large/day save regressions pass. Scripted replay input is isolated from live desktop controls. M02 stays active; resume M02.3 independent trade/career/business planning.
 - **2026-11-26** — Completed M02.3: protected fees and resale commitments, retained usable spares, physical job and business/lease visits with revalidated terms, saved savings goals, localized visit controls, and a stocked-workplace water fix found by the saved-crowd replay. M02 remains active; resume M02.4 on coherent replanning and the milestone gate.
+- **2026-11-26** — Completed M02.4 and passed all three M02 acceptance scenarios: unattended bought-meal pantry journey, safe private claims and interrupted support/delivery, and saved localized reasons with quiet service retries. M02 is complete; resume M03.1 native continuation of accepted browser family and lifecycle behavior.

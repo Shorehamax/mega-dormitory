@@ -473,9 +473,41 @@ int main() {
     arm(w);
     w.residents[0].hunger = 1.1f;
     w.householdSupplyNeeds(0);
-    require(w.householdSupplies[id].state == SupplyState::Cancelled &&
+    require(w.householdSupplies[id].state == SupplyState::Requested &&
+                w.householdSupplies[id].buyer == none &&
+                w.householdSupplies[id].reason == "coord.volunteer_needs" &&
                 w.householdItemClaims.empty(),
-            "Urgent actor remained locked in a gift");
+             "Urgent actor remained locked in a gift");
+    conserved(w);
+  });
+  test("A departing volunteer releases escrow and a healthy housemate can take over", [] {
+    auto w = small();
+    group(w);
+    Id f = shop(w);
+    w.facilities[f].pos = {100, 0, 106};
+    w.invalidateGeometry(0);
+    courier(w, f);
+    privatePhone(w, 0);
+    strip(w, 0, ItemKind::Medicine);
+    Id request = need(w, ItemKind::Medicine);
+    w.volunteerHouseholdSupply(0, request);
+    w.advanceHouseholdSupply(0);
+    auto &s = w.householdSupplies[request];
+    Id order = s.order;
+    require(order != none, "First volunteer did not commit real funds");
+    Money escrow = w.accounts[w.orders[order].escrow].balance;
+    Money cash = w.accounts[w.residents[0].account].balance;
+    Id spare = add(w, 3, ItemKind::Medicine);
+    w.leaveHousehold(0);
+    require(s.state == SupplyState::Requested && s.buyer == none &&
+                s.reason == "coord.membership" && w.householdItemClaims.empty() &&
+                w.orders[order].state == OrderState::Cancelled &&
+                w.accounts[w.residents[0].account].balance == cash + escrow,
+            "Volunteer departure lost the request, escrow or item claim");
+    w.volunteerHouseholdSupply(3, request, 0);
+    w.advanceHouseholdSupply(3);
+    require(s.state == SupplyState::Complete && s.item == spare && w.items[spare].carrier == 1,
+            "Replacement housemate did not perform the handover");
     conserved(w);
   });
   test("Current requests, private ownership, guardians and claims survive reload", [] {
@@ -879,6 +911,85 @@ int main() {
                 w.items[request.item].consumed && w.items[request.item].owner == child.account &&
                 w.householdItemClaims.empty() && w.accounts[child.account].balance == childCash,
             "Automatic care bypassed real supplies, courier or private funds");
+    conserved(w);
+  });
+  test("An unattended household buys, shelves, collects and consumes the same meal", [] {
+    auto w = small();
+    Id groupId = group(w);
+    for (auto &f : w.facilities)
+      if (f.kind == FacilityKind::Food || f.kind == FacilityKind::Cafe)
+        f.open = false;
+    Id shopId = shop(w);
+    Id locker = w.nearest(0, FacilityKind::Locker);
+    w.facilities[shopId].pos = {103, 0, 107};
+    w.facilities[locker].pos = {94, 0, 103};
+    w.invalidateGeometry(0);
+    courier(w, shopId);
+    place(w, 0, w.facilities[locker].pos + Vec3{0, 0, 2});
+    Id lease = w.rentStorage(0, locker, groupId);
+    place(w, 0, {100, 0, 100});
+    place(w, 1, {110, 0, 100});
+    strip(w, 0, ItemKind::Food);
+    strip(w, 1, ItemKind::Food);
+    privatePhone(w, 0);
+    w.leaveHousehold(3);
+    // A listed reserve ration counts as held food but is not available to donate.
+    Id reserve = add(w, 0, ItemKind::Food);
+    w.listItem(0, reserve, 750);
+    add(w, 0, ItemKind::Tableware);
+    add(w, 0, ItemKind::Fan);
+    add(w, 0, ItemKind::RiceCooker);
+    auto &buyer = w.residents[0];
+    auto &guest = w.residents[1];
+    buyer.hunger = .2f;
+    guest.hunger = .22f;
+    for (Id id : {0, 1}) {
+      arm(w, id);
+      auto &r = w.residents[id];
+      r.routine.sleepStart = 23;
+      r.routine.sleepHours = 8;
+      auto &p = w.residentPlans[id];
+      p.nextShopping = id == 0 ? w.time : w.time + 3 * 86400;
+      p.nextStorage = id == 0 ? w.time + 1200 : w.time + 86400;
+      p.nextRecreation = w.time + 86400;
+      p.nextHousehold = w.time + 86400;
+      p.nextDaily = w.time + 86400;
+      r.hygiene = r.energy = 1;
+      r.bladder = 0;
+    }
+    fund(w, 1, 0); // The guest relies on the shared pantry, not a paid detour.
+    w.schedule(w.time + 1, EventKind::Decide, 0);
+    w.schedule(w.time + 2, EventKind::Decide, 1);
+    bool deposited = false, collected = false;
+    Id meal = none;
+    for (int n = 0; n < 1100; ++n) {
+      w.advance(30);
+      for (const auto &o : w.orders)
+        if (meal == none && o.buyer == 0 && o.product == ItemKind::Food &&
+            o.state == OrderState::Delivered)
+          meal = o.item;
+      if (meal == none)
+        continue;
+      deposited |= w.items[meal].storedAt == lease;
+      collected |= deposited && w.items[meal].owner == guest.account;
+      if (collected && w.items[meal].consumed)
+        break;
+    }
+    if (meal == none || !collected || !w.items[meal].consumed ||
+        w.accounts[guest.account].balance != 0 || !w.householdItemClaims.empty())
+      std::cerr << "PANTRY TRACE order=" << meal << " stored=" << deposited
+                << " collected=" << collected << " consumed="
+                << (meal != none && w.items[meal].consumed)
+                << " claims=" << w.householdItemClaims.size() << " wallet="
+                << w.accounts[guest.account].balance << " contracts=" << w.orders.size()
+                << " guest hunger=" << guest.hunger
+                << " task=" << int(guest.task) << " buyer hunger=" << buyer.hunger
+                << " task=" << int(buyer.task) << " item carrier="
+                << (meal == none ? none : w.items[meal].carrier)
+                << " pantry items=" << w.storageLeases[lease].items.size() << '\n';
+    require(meal != none && deposited && collected && w.items[meal].consumed &&
+                w.accounts[guest.account].balance == 0 && w.householdItemClaims.empty(),
+            "Bought meal did not complete the physical pantry journey");
     conserved(w);
   });
   test("A shared item's owner can inspect and retract its reservation without another person's "

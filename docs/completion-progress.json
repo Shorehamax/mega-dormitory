@@ -24,9 +24,9 @@
     "Creative mode (superseded by Survival, Manager and Cheat)"
   ],
   "current": {
-    "milestone": "M02",
-    "task": "M02.4",
-    "next_action": "Finish replanning when stock, staffing, queues, deliveries, jobs, health or household membership change; then verify the three M02 acceptance criteria."
+    "milestone": "M03",
+    "task": "M03.1",
+    "next_action": "Continue the browser family, pregnancy, birth and lifecycle behavior in native worlds, starting with the B06 and B07 parity scenarios."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -737,7 +737,7 @@
       "id": "M02",
       "phase": "P1",
       "title": "Complete household provisioning and independent planning",
-      "status": "in_progress",
+      "status": "complete",
       "depends_on": [
         "M01"
       ],
@@ -795,8 +795,11 @@
         {
           "id": "M02.4",
           "title": "Handle unavailable stock/staff, queues, interrupted delivery, job loss, illness and changing household membership with coherent replanning.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/m02-completion-verification.json: all three acceptance scenarios, focused replanning regressions, installed localized playback and saved world continuity.",
+            "docs/daily-plans.md and docs/household-support.md: waiting, interruption, private claims and retry behavior."
+          ]
         }
       ],
       "acceptance": [
@@ -804,16 +807,25 @@
         "Reserved money/goods cannot be spent or shared twice, and urgent needs can interrupt a longer plan safely.",
         "The player can inspect why a plan is waiting or was changed; recurring benign availability changes do not create failure spam."
       ],
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/m02-completion-verification.json: connected M02.4 regressions and acceptance checks.",
+        "docs/evidence/daily-planning-verification.json: M02.1 routine and needs coverage.",
+        "docs/evidence/household-support-verification.json: M02.2 care, private money and item reservations.",
+        "docs/evidence/independent-economy-verification.json: M02.3 physical trade and job/business visits."
+      ],
       "blocker": null,
-      "acceptance_evidence": [],
-      "completed_on": null
+      "acceptance_evidence": [
+        "An unattended scheduled household buys real food, receives it from a courier, deposits that exact item in shared storage, and a housemate with no funds walks to collect and consume it. See docs/evidence/m02-completion-verification.json, acceptance[0].",
+        "Competing volunteers cannot reserve the same item, funding stays private, and courier reassignment preserves stock and escrow. An urgent need releases the volunteer without taking private property or charging the recipient. See docs/evidence/m02-completion-verification.json, acceptance[1].",
+        "A no-stock trip redirects to another station with a visible reason and retry; paying once and saving/reloading retains that reason. Native cases repeat benign supply changes without generated failures or charges. See docs/evidence/m02-completion-verification.json, acceptance[2]."
+      ],
+      "completed_on": "2026-11-26"
     },
     {
       "id": "M03",
       "phase": "P1",
       "title": "Families, dependents and generational daily life",
-      "status": "pending",
+      "status": "ready",
       "depends_on": [
         "M02"
       ],
@@ -2593,6 +2605,10 @@
     {
       "date": "2026-11-26",
       "change": "Completed M02.3: protected fees and resale commitments, retained usable spares, physical job and business/lease visits with revalidated terms, saved savings goals, localized visit controls, and a stocked-workplace water fix found by the saved-crowd replay. M02 remains active; resume M02.4 on coherent replanning and the milestone gate."
+    },
+    {
+      "date": "2026-11-26",
+      "change": "Completed M02.4 and passed all three M02 acceptance scenarios: unattended bought-meal pantry journey, safe private claims and interrupted support/delivery, and saved localized reasons with quiet service retries. M02 is complete; resume M03.1 native continuation of accepted browser family and lifecycle behavior."
     }
   ],
   "open_defects": [

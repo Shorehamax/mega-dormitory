@@ -2576,6 +2576,19 @@ public:
       if (plan != w.residentPlans.end()) {
         const auto &p = plan->second;
         const auto &visit = p.economicVisit;
+        if (p.lastChange != PlanChange::None) {
+          std::string summary = t("replan.last_change") + " · " + t(planChangeKey(p.lastChange));
+          if (p.changedFacility != none)
+            summary += " · " + t(facilityKey(w.facilities[p.changedFacility].kind)) + " #" +
+                       std::to_string(p.changedFacility + 1);
+          y = ui.wrap(x, y, width, summary, 13, hex(0xc1cbb7)) + 10;
+          if (p.serviceRetryAt > w.time)
+            y = ui.wrap(x, y, width,
+                        t("replan.retry") + " · " +
+                            std::to_string(int(std::ceil((p.serviceRetryAt - w.time) / 60))) + " " +
+                            t("daily.minutes"),
+                        12, hex(0xa5bfc4)) + 10;
+        }
         if (r.task == TaskKind::EconomicVisit && visit.facility != none) {
           const auto &f = w.facilities[visit.facility];
           std::string details = t(facilityKey(f.kind)) + " #" + std::to_string(f.id + 1) + " · " +
@@ -7519,7 +7532,7 @@ int runApplication(int argc, char **argv) {
     Vec3 coordPrior{}, coordCourierPrior{};
     float coordMaxStep = 0;
     Money coordMoney = 0, coordCash = 0, coordPatientCash = 0;
-    Id dailyWater = none, dailyMeal = none, dailySpare = none;
+    Id dailyWater = none, dailyClosedWater = none, dailyMeal = none, dailySpare = none;
     int dailyFinished = -1;
     Vec3 dailyPrior{};
     float dailyMaxStep = 0;
@@ -7952,6 +7965,7 @@ int runApplication(int argc, char **argv) {
         std::cout << "COORD PLAYTEST: actual household request; autonomous helper, working vendor "
                      "and physical courier\n";
       } else if (panel == "daily-plan") {
+        app.acceptLiveInput = false;
         auto &w = *app.world;
         while (!w.events.empty())
           w.events.pop();
@@ -7979,17 +7993,28 @@ int runApplication(int argc, char **argv) {
           f.staffNeeded = 0;
           f.opensAt = 0;
           f.openHours = 24;
-          if (f.kind == FacilityKind::Water && f.floor == 0 && dailyWater == none) {
-            dailyWater = f.id;
-            f.pos = {100, 0, 106};
-            f.stock = 100;
-            f.price = 30;
-            f.owner = w.dormAccount;
-            f.publicAccess = f.open = true;
+           if (f.kind == FacilityKind::Water && f.floor <= 2) {
+             if (f.floor == 0 && dailyWater == none) {
+               dailyWater = f.id;
+               f.pos = {100, 0, 106};
+               f.stock = 100;
+               f.price = 30;
+               f.owner = w.dormAccount;
+               f.publicAccess = f.open = true;
+             } else if (dailyClosedWater == none) {
+               dailyClosedWater = f.id;
+               f.pos = {100, f.floor * 3.f, 122};
+               f.stock = 100;
+               f.price = 30;
+               f.publicAccess = f.open = true;
+             } else {
+               f.open = false;
+             }
           }
         }
-        if (dailyWater == none)
-          throw std::runtime_error("Daily scenario needs drinking water");
+        if (dailyWater == none || dailyClosedWater == none)
+           throw std::runtime_error("Daily scenario needs two nearby water stations");
+        w.invalidateGeometry(w.facilities[dailyClosedWater].floor);
         w.invalidateGeometry(0);
         w.crowd.clear();
         auto &r = w.residents[0];
@@ -8026,8 +8051,13 @@ int runApplication(int argc, char **argv) {
         dailyCash = w.accounts[r.account].balance;
         dailyOwnerCash = w.accounts[w.operatingAccount(dailyWater)].balance;
         dailyPrior = r.pos;
-        demoScroll = 700;
+        if (demoScroll == 0)
+          demoScroll = 700;
+        w.travel(0, w.facilities[dailyClosedWater].pos, TaskKind::Service, dailyClosedWater);
+        w.facilities[dailyClosedWater].stock = 0;
         w.decide(0);
+        if (r.target != dailyWater || w.residentPlans[0].lastChange != PlanChange::NoStock)
+          throw std::runtime_error("Daily plan did not redirect from empty water stock");
         app.selected = 0;
         app.currentFloor = 0;
         app.setFirstPerson(false);
@@ -9535,12 +9565,14 @@ int runApplication(int argc, char **argv) {
           w.save(path);
           auto loaded = World::load(path);
           std::filesystem::remove(path);
-          if (!loaded.items[dailyMeal].consumed || loaded.residents[0].outfit != dailySpare)
+           if (!loaded.items[dailyMeal].consumed || loaded.residents[0].outfit != dailySpare ||
+               loaded.residentPlans.at(0).lastChange != PlanChange::NoStock ||
+               loaded.residentPlans.at(0).changedFacility != dailyClosedWater)
             throw std::runtime_error("Daily actions did not survive reload");
           dailyFinished = frames;
           app.paused = true;
-          std::cout << "DAILY PLAN PLAYTEST: physical service finished, money conserved and save "
-                       "reloaded\n";
+           std::cout << "DAILY PLAN PLAYTEST: no-stock redirect, physical service, conserved money "
+                        "and saved reason\n";
         }
         if (dailyFinished >= 0 && frames >= dailyFinished + 10) {
           if (!capture.empty())

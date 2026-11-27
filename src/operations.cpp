@@ -15,7 +15,7 @@ Id World::serviceChoice(Id id, FacilityKind kind) const {
           (f.kind == kind ||
            (kind == FacilityKind::Food &&
             (f.kind == FacilityKind::Cafe || (f.kind == FacilityKind::Shop && r.hunger > .9f)))) &&
-          f.open && f.stock > 0 && accessAllowed(id, f.id) &&
+           f.open && f.stock > 0 && !serviceRetryPending(id, f.id) && accessAllowed(id, f.id) &&
           accounts[r.account].balance >= f.price && f.queue.size() < 64 && operational(f.id)) {
         // Compare the walking/climbing time and expected queue, not just straight-line distance.
         double seconds = (std::hypot(p.x - f.pos.x, p.z - f.pos.z) / walkingSpeed(id) +

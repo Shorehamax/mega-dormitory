@@ -11,7 +11,8 @@ struct Window {
 };
 Window nextShift(const World &w, Id id) {
   const auto &r = w.residents.at(id);
-  if (r.role == Role::Unemployed || r.jobSite == none || r.routine.shiftHours <= 0)
+  if (r.role == Role::Unemployed || r.jobSite == none || r.routine.shiftHours <= 0 ||
+      !w.facilities[r.jobSite].open || w.facilities[r.jobSite].demolished)
     return {w.time + 8 * day, 0};
   double today = std::floor(w.time / day) * day;
   for (int offset = -1; offset <= 7; ++offset) {
@@ -147,13 +148,10 @@ DailyPlan World::dailyPlan(Id id) const {
           double travel = journey(*this, id, here, f.pos);
           if (travel > 7200 || f.demolished)
             continue;
-          std::string why = !accessAllowed(id, fid) ? "daily.private" : availability(fid);
-          if (why == "facility.ready" && f.stock <= 0)
-            why = "daily.no_stock";
-          if (why == "facility.ready" && f.queue.size() >= 64)
-            why = "daily.full_queue";
-          if (why == "facility.ready" && cash < f.price)
-            why = "daily.no_money";
+          auto problem = serviceProblem(id, fid, true);
+          std::string why = problem == PlanChange::None ? "facility.ready" : planChangeKey(problem);
+          if (why == "facility.ready" && serviceRetryPending(id, fid))
+            why = "replan.retry";
           if (why == "facility.ready" && optional && plan.spendable < f.price)
             why = "daily.savings";
           double seconds =

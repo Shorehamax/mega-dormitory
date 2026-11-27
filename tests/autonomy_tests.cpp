@@ -710,6 +710,58 @@ int main() {
     rejects([&] { w.assignDelivery(second, 2); });
     conserved(w);
   });
+  test("An interrupted uncollected parcel changes courier without payment or stock duplication", [] {
+    auto w = small();
+    Id f = shop(w);
+    courier(w, f);
+    courier(w, f, 4);
+    arm(w);
+    Id order = w.order(0, f, ItemKind::Food);
+    Id prior = w.orders[order].courier;
+    require(prior != none, "Expected a pickup assignment");
+    w.residents[prior].health = 49;
+    Money escrow = w.accounts[w.orders[order].escrow].balance;
+    int stock = w.facilities[f].stock;
+    auto news = w.newsSequence;
+    w.orderTick();
+    require(w.orders[order].state == OrderState::Waiting && w.orders[order].courier == none &&
+                w.residents[prior].task == TaskKind::None &&
+                w.residentPlans.at(0).lastChange == PlanChange::CourierChanged &&
+                w.newsSequence == news,
+            "Ill courier pinned a parcel or generated a failed-action entry");
+    w.dispatchOrder(order);
+    require(w.orders[order].courier != none && w.orders[order].courier != prior &&
+                w.accounts[w.orders[order].escrow].balance == escrow &&
+                w.facilities[f].stock == stock,
+            "Reassignment changed the original stock or escrow");
+    conserved(w);
+  });
+  test("Losing a job abandons the old commute and permits a new interview", [] {
+    auto w = small();
+    Id office = w.nearestAt({0, 0, 0}, FacilityKind::Office);
+    Id company = w.companyForAccount(w.operatingAccount(office));
+    require(company != none, "Expected a company workplace");
+    Id target = shop(w);
+    for (auto &f : w.facilities)
+      f.hiring = f.id == office || f.id == target;
+    w.chooseJob(0, Role::Programmer, office);
+    arm(w);
+    w.residentPlans[0].lastCareer = w.time;
+    w.residentPlans[0].nextCareer = w.time + 86400;
+    place(w, 0, w.facilities[target].pos + Vec3{5, 0, 5});
+    w.travel(0, w.facilities[office].pos, TaskKind::Work, office);
+    Vec3 before = w.position(0);
+    w.dismissEmployee(w.companies[company].owner, office, 0);
+    require(w.residents[0].task == TaskKind::None && w.residents[0].jobSite == none &&
+                length(w.position(0) - before) < .001f &&
+                w.residentPlans[0].lastChange == PlanChange::JobLost,
+            "Job loss did not clear the old trip in place");
+    w.facilities[office].hiring = false;
+    w.careerDecision(0);
+    require(w.residents[0].task == TaskKind::EconomicVisit && w.residents[0].target == target,
+            "Job loss left a recently hired worker locked out of vacancies");
+    conserved(w);
+  });
   test("Changing occupation releases an uncollected parcel without losing the buyer's money", [] {
     auto w = small();
     Id f = shop(w);

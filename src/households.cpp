@@ -99,8 +99,24 @@ void World::leaveHousehold(Id actor) {
     if (r.alive && r.present)
       r.activity = Activity::Idle;
   }
-  if (residentPlans.contains(actor))
-    residentPlans[actor].helpTarget = none;
+  if (auto plan = residentPlans.find(actor); plan != residentPlans.end()) {
+    plan->second.helpTarget = none;
+    if (plan->second.storageGroup == group) {
+      if (r.task == TaskKind::StorageRent) {
+        stopWalking(actor);
+      } else if (auto lift = liftJourneys.find(actor);
+                 lift != liftJourneys.end() && lift->second.task == TaskKind::StorageRent) {
+        if (r.lift == none) {
+          cancelLift(actor);
+          stopWalking(actor);
+        } else
+          liftJourneys.erase(lift);
+      }
+      plan->second.storageGroup = none;
+    }
+  }
+  if (r.alive && r.present)
+    recordPlanChange(actor, PlanChange::HouseholdChanged);
   householdSupplyTick();
   log("household.left", actor, group);
 }

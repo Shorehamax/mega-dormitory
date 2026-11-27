@@ -141,15 +141,7 @@ void World::changeOfficeEmployer(Id fid, Id employer, bool dismiss) {
       }
       r.jobSite = none;
       r.role = Role::Unemployed;
-      if (r.task == TaskKind::Work) {
-        r.pos = position(id);
-        r.route.clear();
-        ++r.routeVersion;
-        r.task = TaskKind::None;
-        r.activity = Activity::Idle;
-      }
-      if (r.automatic)
-        schedule(time + 1, EventKind::Decide, id);
+      noticeJobLoss(id, fid);
     }
   }
   if (dismiss)
@@ -322,16 +314,30 @@ void World::dismissEmployee(Id actor, Id fid, Id worker) {
   }
   r.employer = r.jobSite = none;
   r.role = Role::Unemployed;
-  if (r.task == TaskKind::Work) {
-    r.pos = position(worker);
-    r.route.clear();
-    ++r.routeVersion;
-    r.task = TaskKind::None;
-    r.activity = Activity::Idle;
-  }
-  if (r.automatic)
-    schedule(time + 1, EventKind::Decide, worker);
+  noticeJobLoss(worker, fid);
   log("company.dismissed", worker, cid);
+}
+void World::noticeJobLoss(Id worker, Id fid) {
+  auto &r = residents[worker];
+  if (auto riding = liftJourneys.find(worker);
+      riding != liftJourneys.end() && riding->second.task == TaskKind::Work &&
+      riding->second.target == fid) {
+    if (r.lift == none) {
+      cancelLift(worker);
+      stopWalking(worker);
+    } else {
+      // Finish in the real cabin and leave at its landing. Don't resume the commute.
+      liftJourneys.erase(riding);
+    }
+  } else if (r.task == TaskKind::Work && r.target == fid) {
+    stopWalking(worker);
+  }
+  if (r.automatic && r.alive && r.present) {
+    recordPlanChange(worker, PlanChange::JobLost, fid);
+    auto &plan = residentPlans[worker];
+    plan.nextCareer = plan.nextDaily = time;
+    schedule(time + 1, EventKind::Decide, worker, none, 1); // One-shot; keep the regular chain.
+  }
 }
 void World::companyTick() {
   equityTick();

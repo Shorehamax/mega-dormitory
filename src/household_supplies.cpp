@@ -154,8 +154,8 @@ void World::volunteerHouseholdSupply(Id actor, Id request, Money budget) {
   if (s.state != SupplyState::Requested || householdOf(actor) != s.household ||
       householdOf(s.recipient) != s.household || actor == s.recipient || r.age < 18 ||
       !free(*this, actor) || !householdSupplyVisible(actor, request) ||
-      !needed(*this, s.recipient, s.kind) || !willing(*this, actor, s.recipient) || budget < 0 ||
-      budget > 20000 ||
+       !needed(*this, s.recipient, s.kind) || !willing(*this, actor, s.recipient) || budget < 0 ||
+       budget > 20000 || time > s.expires ||
       (residentPlans.contains(actor) &&
        (residentPlans.at(actor).supply != none || residentPlans.at(actor).tradeItem != none ||
         residentPlans.at(actor).helpTarget != none)))
@@ -199,6 +199,7 @@ void World::volunteerHouseholdSupply(Id actor, Id request, Money budget) {
   s.buyer = actor;
   s.item = item;
   s.budget = budget;
+  s.nextAttempt = time;
   s.state = item == none ? SupplyState::Assigned : SupplyState::Ready;
   s.reason = item == none ? "coord.shopping" : "coord.reserved";
   residentPlans[actor].supply = s.id;
@@ -212,20 +213,30 @@ void World::cancelHouseholdSupply(Id actor, Id request) {
   bool owner = s.item != none && items[s.item].owner == residents.at(actor).account;
   if (!householdSupplyActive(request) || (actor != s.recipient && actor != s.buyer && !owner))
     throw std::runtime_error("coord.cancel_error");
+  releaseHouseholdSupply(request, false, "coord.cancelled");
+  log("coord.cancelled", actor, s.recipient);
+}
+void World::releaseHouseholdSupply(Id request, bool retry, const char *why) {
+  if (!householdSupplyActive(request))
+    return;
+  auto &s = householdSupplies[request];
   if (s.item != none)
     householdItemClaims.erase(s.item);
   if (s.buyer != none) {
     auto &p = residentPlans[s.buyer];
     if (p.supply == s.id) {
       auto &r = residents[s.buyer];
-      if (r.task == TaskKind::HouseholdMeet && r.target == s.recipient) {
-        r.pos = position(r.id);
-        r.route.clear();
-        ++r.routeVersion;
-        r.task = TaskKind::None;
-        r.target = none;
-        if (r.alive && r.present && r.activity == Activity::Walking)
-          r.activity = Activity::Idle;
+      if ((r.task == TaskKind::HouseholdMeet && r.target == s.recipient) ||
+          (r.task == TaskKind::HouseholdSupplyErrand && r.target == s.id))
+        stopWalking(r.id);
+      if (auto lift = liftJourneys.find(r.id); lift != liftJourneys.end() &&
+          ((lift->second.task == TaskKind::HouseholdSupplyErrand && lift->second.target == s.id) ||
+           (lift->second.task == TaskKind::HouseholdMeet && lift->second.target == s.recipient))) {
+        if (r.lift == none) {
+          cancelLift(r.id);
+          stopWalking(r.id);
+        } else
+          liftJourneys.erase(lift);
       }
       p.supply = none;
     }
@@ -235,9 +246,25 @@ void World::cancelHouseholdSupply(Id actor, Id request) {
   }
   if (s.order != none && orders[s.order].state == OrderState::Cancelled)
     s.spent = std::max<Money>(0, s.spent - orders[s.order].price - orders[s.order].deliveryFee);
-  s.state = SupplyState::Cancelled;
-  s.reason = "coord.cancelled";
-  log("coord.cancelled", actor, s.recipient);
+  bool remains = retry && time + 600 < s.expires && householdOf(s.recipient) == s.household &&
+                 needed(*this, s.recipient, s.kind);
+  auto &members = households[s.household].members;
+  bool helper = remains && std::any_of(members.begin(), members.end(), [&](Id id) {
+    const auto &r = residents[id];
+    return id != s.recipient && r.alive && r.present && !r.leaving && r.age >= 18;
+  });
+  if (helper) {
+    // Only an uncollected order is refunded. Shipped goods and sunk costs
+    // remain private to the original buyer and on the real order/ledger.
+    s.buyer = s.item = s.order = none;
+    s.budget = s.spent = 0;
+    s.attempts = 0;
+    s.state = SupplyState::Requested;
+    reason(s, why, time + 600);
+  } else {
+    s.state = SupplyState::Cancelled;
+    reason(s, why, time + 900);
+  }
 }
 void World::householdSupplyNeeds(Id actor) {
   const auto &r = residents.at(actor);
@@ -245,17 +272,33 @@ void World::householdSupplyNeeds(Id actor) {
   if (group == none || !r.automatic || !awake(*this, actor))
     return;
   auto post = [&](Id id) {
-    for (auto kind : {ItemKind::Food, ItemKind::Medicine, ItemKind::Clothes})
-      if (needed(*this, id, kind))
+    for (auto kind : {ItemKind::Food, ItemKind::Medicine, ItemKind::Clothes}) {
+      bool cooling = false;
+      auto requests = householdSupplyIndex.find(group);
+      if (requests != householdSupplyIndex.end())
+        for (auto it = requests->second.rbegin(); it != requests->second.rend(); ++it) {
+          const auto &s = householdSupplies[*it];
+        if (s.created < time - 43200 - 900)
+            break;
+          if (s.recipient == id && s.kind == kind && s.state == SupplyState::Cancelled &&
+              s.nextAttempt > time) {
+            cooling = true;
+            break;
+          }
+        }
+      if (!cooling && needed(*this, id, kind))
         try {
           requestHouseholdSupply(id, kind);
         } catch (const std::runtime_error &) {
         }
+    }
   };
   auto plan = residentPlans.find(actor);
   if (plan != residentPlans.end() && householdSupplyActive(plan->second.supply) &&
-      (r.hunger > .9f || r.thirst > .9f || r.health < 50))
-    cancelHouseholdSupply(actor, plan->second.supply);
+      (r.hunger > .9f || r.thirst > .9f || r.health < 65)) {
+    recordPlanChange(actor, r.health < 65 ? PlanChange::Illness : PlanChange::Needs);
+    releaseHouseholdSupply(plan->second.supply, true, "coord.volunteer_needs");
+  }
   post(actor);
   if (r.age >= 18 && r.personality.generosity > .6f && households[group].members.size() < 6)
     for (Id child : knownContacts(actor))
@@ -284,7 +327,7 @@ void World::advanceHouseholdSupply(Id actor) {
   if (householdOf(actor) != s.household || householdOf(s.recipient) != s.household ||
       !needed(*this, s.recipient, s.kind) || time > s.expires ||
       !willing(*this, actor, s.recipient)) {
-    cancelHouseholdSupply(actor, s.id);
+    releaseHouseholdSupply(s.id, false, "coord.cancelled");
     return;
   }
   auto &p = found->second;
@@ -299,7 +342,7 @@ void World::advanceHouseholdSupply(Id actor) {
       return;
     }
     if (o.state != OrderState::Delivered) {
-      cancelHouseholdSupply(actor, s.id);
+      releaseHouseholdSupply(s.id, true, "coord.delivery_retry");
       return;
     }
     if (s.item == none) {
@@ -327,14 +370,15 @@ void World::advanceHouseholdSupply(Id actor) {
         try {
           setStorageOpen(actor, lease, true);
           withdrawStorage(actor, i.id);
-          setStorageOpen(actor, lease, wasOpen);
         } catch (const std::runtime_error &) {
+          storageLeases[lease].open = wasOpen;
           reason(s, "coord.pantry", time + 300);
           return;
         }
+        storageLeases[lease].open = wasOpen;
       } else {
         try {
-          travel(actor, storagePosition(lease), TaskKind::None, none);
+          travel(actor, storagePosition(lease), TaskKind::HouseholdSupplyErrand, s.id);
           s.reason = "coord.pantry";
         } catch (const std::runtime_error &) {
           reason(s, "coord.pantry", time + 300);
@@ -422,8 +466,8 @@ void World::advanceHouseholdSupply(Id actor) {
     }
     try {
       if (!near(actor, facilities[terminal].pos, 1.8f)) {
-        travel(actor, accessible(facilities[terminal].pos + Vec3{0, 0, 1.6f}), TaskKind::None,
-               none);
+        travel(actor, accessible(facilities[terminal].pos + Vec3{0, 0, 1.6f}),
+               TaskKind::HouseholdSupplyErrand, s.id);
         s.reason = "coord.connection";
         return;
       }
@@ -450,8 +494,9 @@ void World::advanceHouseholdSupply(Id actor) {
       int couriers = 0, backlog = 0;
       for (Id person : f.employees) {
         const auto &c = residents[person];
-        if (c.role == Role::Courier && c.automatic && c.alive && c.present && !c.surrendered &&
-            onShift(person))
+        if (person != actor && c.role == Role::Courier && c.jobSite == fid && c.automatic &&
+            c.alive && c.present && !c.leaving && !c.surrendered && c.health >= 65 &&
+            !inCustody(person) && onShift(person))
           ++couriers;
       }
       for (const auto &o : orders)
@@ -487,12 +532,14 @@ bool World::householdSupplyDecision(Id actor) {
     return false;
   auto &p = residentPlans[actor];
   if (householdSupplyActive(p.supply)) {
-    if (r.hunger > .9f || r.thirst > .9f || r.health < 50) {
-      cancelHouseholdSupply(actor, p.supply);
+    if (r.hunger > .9f || r.thirst > .9f || r.health < 65) {
+      releaseHouseholdSupply(p.supply, true, "coord.volunteer_needs");
       return false;
     }
+    auto before = householdSupplies[p.supply].state;
     advanceHouseholdSupply(actor);
-    return householdSupplyActive(p.supply) || !r.route.empty();
+    return !householdSupplyActive(p.supply) || !r.route.empty() ||
+           householdSupplies[p.supply].state != before;
   }
   p.supply = none;
   if (r.hunger > .55f || r.thirst > .65f || r.health < 65 ||
@@ -504,6 +551,7 @@ bool World::householdSupplyDecision(Id actor) {
   for (Id request : requests->second) {
     const auto &s = householdSupplies[request];
     if (s.state != SupplyState::Requested || s.recipient == actor || time > s.expires ||
+        time < s.nextAttempt ||
         !householdSupplyVisible(actor, request) || !needed(*this, s.recipient, s.kind) ||
         !willing(*this, actor, s.recipient))
       continue;
@@ -522,20 +570,23 @@ void World::householdSupplyTick() {
                   [&](const auto &entry) { return residents[entry.first].age >= 18; });
   for (auto &s : householdSupplies)
     if (householdSupplyActive(s.id)) {
-      bool gone = householdOf(s.recipient) != s.household || !residents[s.recipient].alive ||
-                  !residents[s.recipient].present || residents[s.recipient].leaving;
-      if (s.buyer != none)
-        gone = gone || householdOf(s.buyer) != s.household || !residents[s.buyer].alive ||
-               !residents[s.buyer].present || residents[s.buyer].leaving;
-      if (s.buyer != none && s.item != none && items[s.item].storedAt != none &&
-          !storageItemAllowed(s.buyer, s.item))
-        gone = true;
+      auto gone = [&](Id id) {
+        const auto &r = residents[id];
+        return householdOf(id) != s.household || !r.alive || !r.present || r.leaving;
+      };
       bool lost = s.order != none && (orders[s.order].state == OrderState::Cancelled ||
-                                      orders[s.order].state == OrderState::Lost);
-      if (gone || lost || time > s.expires || !needed(*this, s.recipient, s.kind)) {
-        Id actor = s.buyer == none ? s.recipient : s.buyer;
-        cancelHouseholdSupply(actor, s.id);
-      }
+                                       orders[s.order].state == OrderState::Lost);
+      if (gone(s.recipient))
+        releaseHouseholdSupply(s.id, false, "coord.membership");
+      else if (time > s.expires || !needed(*this, s.recipient, s.kind))
+        releaseHouseholdSupply(s.id, false, "coord.cancelled");
+      else if (s.buyer != none && gone(s.buyer))
+        releaseHouseholdSupply(s.id, true, "coord.membership");
+      else if (lost)
+        releaseHouseholdSupply(s.id, true, "coord.delivery_retry");
+      else if (s.buyer != none && s.item != none && items[s.item].storedAt != none &&
+               !storageItemAllowed(s.buyer, s.item))
+        releaseHouseholdSupply(s.id, false, "coord.membership");
     }
 }
 void World::validateHouseholdSupplies() const {

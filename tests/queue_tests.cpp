@@ -346,6 +346,73 @@ int main() {
            w.validate();
          }
        });
-  std::cout << passed << " passed, " << failed << " failed\n";
+   test("Empty or unstaffed services redirect quietly and save the reason", [] {
+     for (auto why : {PlanChange::NoStock, PlanChange::Unstaffed, PlanChange::FullQueue}) {
+       auto w = small();
+       Id f = site(w);
+       auto &r = w.residents[40];
+       r.automatic = true;
+       r.thirst = .8f;
+       place(w, 40, w.facilities[f].pos + Vec3{4, 0, 15});
+       w.travel(40, w.facilities[f].pos, TaskKind::Service, f);
+       if (why == PlanChange::NoStock)
+         w.facilities[f].stock = 0;
+       else if (why == PlanChange::Unstaffed)
+         w.facilities[f].staffNeeded = 1;
+       else {
+         for (Id who = 0; who < 66; ++who)
+           if (who != 40) {
+             place(w, who, w.facilities[f].pos + Vec3{0, 0, 1.6f});
+             w.joinQueue(who, f);
+           }
+         settleInitialQueue(w, f);
+       }
+       auto cash = w.accounts[r.account].balance;
+       auto news = w.newsSequence;
+       w.decide(40, false);
+       const auto &p = w.residentPlans.at(40);
+       require(p.lastChange == why && p.changedFacility == f && w.serviceRetryPending(40, f) &&
+                   r.queuedAt == none && (r.task != TaskKind::Service || r.target != f) &&
+                   w.accounts[r.account].balance == cash && w.newsSequence == news,
+               "Changed service charged or did not explain the redirect");
+       if (why == PlanChange::NoStock) {
+         for (int n = 0; n < 4; ++n) {
+           w.facilities[f].stock = n % 2;
+           w.decide(40, false);
+         }
+         require(w.newsSequence == news && p.lastChange == why &&
+                     w.accounts[r.account].balance == cash && r.queuedAt == none,
+                 "Benign stock churn retried immediately or filled the journal");
+       }
+       auto file = std::filesystem::temp_directory_path() / "mega-service-replan.mdsave";
+       w.save(file);
+       auto loaded = World::load(file);
+       require(loaded.residentPlans.at(40).lastChange == why &&
+                   loaded.serviceRetryPending(40, f),
+               "Replanning reason and retry did not survive reload");
+       std::filesystem::remove(file);
+       std::filesystem::remove(file.string() + ".meta.json");
+     }
+   });
+   test("Illness can divert a walking employee to real care", [] {
+     auto w = small();
+     Id shop = site(w, FacilityKind::Shop);
+     Id clinic = site(w, FacilityKind::Infirmary);
+     w.facilities[shop].staffRole = Role::Vendor;
+     w.facilities[shop].staffNeeded = 1;
+     w.facilities[shop].hiring = true;
+     w.chooseJob(40, Role::Vendor, shop);
+     auto &r = w.residents[40];
+     r.automatic = true;
+     place(w, 40, w.facilities[clinic].pos + Vec3{5, 0, 6});
+     w.travel(40, w.facilities[shop].pos, TaskKind::Work, shop);
+     r.health = 50;
+     w.decide(40, false);
+     require(r.task == TaskKind::Service && r.target == clinic && r.jobSite == shop &&
+                 w.residentPlans.at(40).lastChange == PlanChange::Illness,
+             "An ill commuter did not replan for clinic care");
+     w.validate();
+   });
+   std::cout << passed << " passed, " << failed << " failed\n";
   return failed ? 1 : 0;
 }

@@ -528,27 +528,14 @@ void World::decide(Id id, bool scheduleNext) {
     resumeAfterService(id, departure);
     return;
   }
-  if (r.activity == Activity::Walking && r.task == TaskKind::Service && r.target != none &&
-      facilities[r.target].queue.size() >= 64) {
-    resumeAfterService(id, r.target);
-    return;
-  }
   if (fireSprays.contains(id) || r.task == TaskKind::FireResponse)
     return;
   if (r.task == TaskKind::Evacuate && !r.route.empty())
     return;
   if (dangerAt(position(id)) > .02f && evacuate(id))
     return;
-  if (r.activity == Activity::Walking && r.task == TaskKind::Service && r.target != none &&
-      !operational(r.target)) {
-    r.pos = position(id);
-    r.route.clear();
-    ++r.routeVersion;
-    r.task = TaskKind::None;
-    r.target = none;
-    r.activity = Activity::Idle;
-    crowd.erase(id);
-  }
+  bool illness = r.health < 65 && r.hunger < .95f && r.thirst < .95f;
+  Id clinic = illness ? serviceChoice(id, FacilityKind::Infirmary) : none;
   if (r.leaving) {
     if (storageDepartureDecision(id))
       return;
@@ -579,6 +566,14 @@ void World::decide(Id id, bool scheduleNext) {
     }
     return;
   }
+  if (r.activity == Activity::Walking && r.task == TaskKind::Service && r.target != none) {
+    auto problem = serviceProblem(id, r.target, true);
+    if (problem != PlanChange::None) {
+      redirectService(id, r.target, problem);
+      if (!r.route.empty())
+        return;
+    }
+  }
   if ((r.activity == Activity::Queuing || r.activity == Activity::Using) && r.queuedAt != none) {
     const auto &f = facilities[r.queuedAt];
     FacilityKind priority = r.thirst > 1 ? FacilityKind::Water : FacilityKind::Food;
@@ -588,8 +583,23 @@ void World::decide(Id id, bool scheduleNext) {
                             f.kind != FacilityKind::Shop);
     bool urgent = r.activity == Activity::Queuing && (r.thirst > 1 || r.hunger > 1.1f) &&
                   different && serviceChoice(id, priority) != none;
-    if (urgent || (!operational(f.id) && time - r.waitSince > 1200) || time - r.waitSince > 7200) {
-      leaveQueue(id);
+    auto problem = serviceProblem(id, f.id, false);
+    double waiting = time - r.waitSince;
+    bool needsClinic = clinic != none && f.kind != FacilityKind::Infirmary &&
+                       r.activity == Activity::Queuing;
+    if (urgent || needsClinic) {
+      redirectService(id, f.id, needsClinic ? PlanChange::Illness : PlanChange::Needs);
+      r.activity = Activity::Idle;
+    } else if ((r.activity == Activity::Queuing &&
+                (problem == PlanChange::Funds || problem == PlanChange::Access ||
+                 problem == PlanChange::Savings ||
+                 (problem != PlanChange::None && waiting > 1200 &&
+                  serviceChoice(id, f.kind) != none))) ||
+               (!operational(f.id) && waiting > 1200) ||
+               (r.activity == Activity::Queuing && waiting > 7200)) {
+      redirectService(id, f.id, problem == PlanChange::None ? PlanChange::QueueTimeout : problem);
+      if (!r.route.empty())
+        return;
       r.activity = Activity::Idle;
     }
   }
@@ -600,6 +610,30 @@ void World::decide(Id id, bool scheduleNext) {
   }
   if (r.activity == Activity::Queuing && random() < .0002f)
     opportunisticTheft(id);
+  if (r.activity == Activity::Walking) {
+    bool optionalService = r.task == TaskKind::Service && residentPlans.contains(id) &&
+                           residentPlans.at(id).plannedLeisure == r.target;
+    bool pantryErrand = r.task == TaskKind::StorageDeposit || r.task == TaskKind::StorageRent;
+    bool helpErrand = r.task == TaskKind::HouseholdMeet || r.task == TaskKind::HouseholdSupplyErrand;
+    if ((optionalService || pantryErrand || helpErrand) &&
+        (r.thirst > .9f || r.hunger > .95f || r.health < 65 || r.energy < .25f)) {
+      auto why = r.health < 65 ? PlanChange::Illness : PlanChange::Needs;
+      if (optionalService)
+        redirectService(id, r.target, why);
+      else {
+        stopWalking(id);
+        recordPlanChange(id, why);
+        auto &p = residentPlans[id];
+        p.storageItem = p.storageGroup = p.helpTarget = none;
+        if (householdSupplyActive(p.supply))
+          releaseHouseholdSupply(p.supply, true, "coord.volunteer_needs");
+      }
+    } else if (clinic != none && (r.task == TaskKind::Home ||
+                                  (r.task == TaskKind::Work && r.target == r.jobSite))) {
+      stopWalking(id);
+      recordPlanChange(id, PlanChange::Illness);
+    }
+  }
   if (r.activity == Activity::Walking &&
       (r.task == TaskKind::EconomicVisit || r.task == TaskKind::TradeMeet ||
        r.task == TaskKind::ShoppingTerminal)) {
@@ -608,8 +642,11 @@ void World::decide(Id id, bool scheduleNext) {
                    ((r.task == TaskKind::EconomicVisit && time > plan->second.economicVisit.expires) ||
                     (r.task == TaskKind::TradeMeet && time > plan->second.tradeDeadline));
     if (expired || r.thirst > .9f || r.hunger > .95f || r.health < 65 || r.bladder > .95f ||
-        r.energy < .25f || onShift(id) || sleepTime(id))
+        r.energy < .25f || onShift(id) || sleepTime(id)) {
+      if (r.health < 65)
+        recordPlanChange(id, PlanChange::Illness);
       interruptEconomicErrand(id);
+    }
   }
   if (r.activity != Activity::Idle && r.activity != Activity::Working &&
       r.activity != Activity::Sleeping)
@@ -668,12 +705,14 @@ void World::decide(Id id, bool scheduleNext) {
         usePersonalItem(id, item);
         return;
       }
-  if (r.health < 65 && r.hunger < .95f && r.thirst < .95f && r.ambulance == none &&
-      r.carriedBy == none) {
-    Id f = serviceChoice(id, FacilityKind::Infirmary);
-    if (f != none && operational(f) && accounts[r.account].balance >= facilities[f].price) {
-      travel(id, facilities[f].pos, TaskKind::Service, f);
+  if (clinic != none && r.health < 65) {
+    try {
+      travel(id, facilities[clinic].pos, TaskKind::Service, clinic);
       return;
+    } catch (const std::runtime_error &) {
+      redirectService(id, clinic, PlanChange::Unreachable);
+      if (!r.route.empty())
+        return;
     }
   }
   bool urgent = r.thirst > 1.0f || r.hunger > 1.05f || r.bladder > .98f;
@@ -858,7 +897,7 @@ void World::decide(Id id, bool scheduleNext) {
       }
     }
   }
-  if (workWindow && r.role == Role::Courier) {
+  if (workWindow && r.role == Role::Courier && (r.health >= 65 || r.carrying != none)) {
     if (r.carrying != none && items[r.carrying].order != none) {
       auto &parcel = orders[items[r.carrying].order];
       if (parcel.courier == id && parcel.state == OrderState::ToCustomer &&
@@ -1010,7 +1049,7 @@ void World::decide(Id id, bool scheduleNext) {
       return;
     }
   }
-  if (r.jobSite != none &&
+  if (r.jobSite != none && facilities[r.jobSite].open && !facilities[r.jobSite].demolished &&
       (workWindow || inHours(time, std::fmod(r.routine.shiftStart + 23, 24), 1))) {
     if (near(id, facilities[r.jobSite].pos, 3))
       clockIn(id);
@@ -1050,7 +1089,7 @@ void World::dispatch(const Event &e) {
   }
   if (e.kind == EventKind::Decide) {
     try {
-      decide(e.id);
+      decide(e.id, e.version == 0);
     } catch (const std::runtime_error &error) {
       if (std::getenv("MEGA_TRACE"))
         std::cerr << "Decision " << e.id << ": " << error.what() << "\n";
@@ -1130,6 +1169,10 @@ void World::dispatch(const Event &e) {
       ++f.stock;
       r.queuedAt = f.id;
       leaveQueue(r.id); // Release reserved clothing even if payment/death interrupts completion.
+      if (r.automatic && r.alive && r.present)
+        recordPlanChange(r.id, accounts[r.account].balance < price ? PlanChange::Funds
+                                                                  : PlanChange::Savings,
+                         f.id);
       serve(f.id);
       return;
     }
@@ -1267,6 +1310,7 @@ void World::arrive(Id id) {
   float arrivalRadius =
       r.task == TaskKind::Investigate || r.task == TaskKind::HouseholdMeet ? 2.5f
       : r.task == TaskKind::Service || r.task == TaskKind::Work ||
+              r.task == TaskKind::HouseholdSupplyErrand ||
               r.task == TaskKind::EconomicVisit || r.task == TaskKind::ShoppingTerminal
           ? .68f
           : .08f;
@@ -1283,7 +1327,7 @@ void World::arrive(Id id) {
       : r.task == TaskKind::StorageRent    ? atServiceEntrance(id, r.target)
       : r.task == TaskKind::Service        ? atServiceEntrance(id, r.target)
       : r.task == TaskKind::DeliveryPickup ? near(id, items[orders[r.target].item].pos)
-      : r.task == TaskKind::DeliveryDrop   ? near(id, position(orders[r.target].buyer))
+      : r.task == TaskKind::DeliveryDrop   ? canHandOverDelivery(id, orders[r.target].buyer)
                                            : false;
   if (!closeHandover && !r.route.empty() &&
       (r.route.back().time > time + .01 ||
@@ -1301,21 +1345,22 @@ void World::arrive(Id id) {
     resumeAfterService(id, target);
   } else if (task == TaskKind::Service) {
     auto &f = facilities[target];
-    if (f.open && r.automatic &&
-        (f.queue.size() >= 64 || accounts[r.account].balance < f.price ||
-         !accessAllowed(id, target) || !inHours(time, f.opensAt, f.openHours))) {
-      Id alternative = serviceChoice(id, f.kind);
-      if (alternative != none && alternative != target)
-        travel(id, facilities[alternative].pos, TaskKind::Service, alternative);
-      else
-        clearServiceArea(id, target);
-      // Queue capacity, available funds and opening/access rules may change during travel.
-      // Replan normally; do not reserve, charge or report an interrupted service.
-    } else if (f.open) {
-      if (near(id, f.pos, 3) || atServiceEntrance(id, target))
-        joinQueue(id, target);
-      else
-        travel(id, serviceApproach(target), TaskKind::Service, target);
+    auto problem = r.automatic ? serviceProblem(id, target, true) : PlanChange::None;
+    if (problem != PlanChange::None) {
+      redirectService(id, target, problem);
+      return;
+    }
+    if (f.open) {
+      try {
+        if (near(id, f.pos, 3) || atServiceEntrance(id, target))
+          joinQueue(id, target);
+        else
+          travel(id, serviceApproach(target), TaskKind::Service, target);
+      } catch (const std::runtime_error &) {
+        if (!r.automatic)
+          throw;
+        redirectService(id, target, PlanChange::Unreachable);
+      }
     }
   } else if (task == TaskKind::BelongingCollect) {
     collectBelonging(id, target);
@@ -1327,6 +1372,11 @@ void World::arrive(Id id) {
     finishStorageVisit(id, task, target);
   else if (task == TaskKind::HouseholdMeet)
     finishHouseholdVisit(id);
+  else if (task == TaskKind::HouseholdSupplyErrand) {
+    auto plan = residentPlans.find(id);
+    if (plan != residentPlans.end() && plan->second.supply == target)
+      advanceHouseholdSupply(id);
+  }
   else if (task == TaskKind::TradeMeet)
     finishAutonomyTrade(id);
   else if (task == TaskKind::ShoppingTerminal)
@@ -1393,10 +1443,6 @@ void World::arrive(Id id) {
       return;
     if (residents[o.buyer].alive && residents[o.buyer].present)
       routeDelivery(target);
-    else {
-      o.state = OrderState::Lost;
-      log("delivery.recipient_missing", o.buyer);
-    }
   } else if (task == TaskKind::Home) {
     r.activity = Activity::Sleeping;
     if (residentHomes[id] != none)
@@ -1562,8 +1608,10 @@ void World::serve(Id fId) {
   while (available && f.stock > 0 && int(f.serving.size()) < f.stations && !f.queue.empty()) {
     Id id = f.queue.front();
     auto &r = residents[id];
-    if (!r.alive || !r.present || !accessAllowed(id, fId) ||
-        accounts[r.account].balance < f.price || !dailyServiceAllowed(id, fId, f.price)) {
+    auto problem = serviceProblem(id, fId, false);
+    if (!r.alive || !r.present || problem != PlanChange::None) {
+      if (r.automatic && r.alive && r.present)
+        recordPlanChange(id, problem, fId);
       if (auto plan = residentPlans.find(id);
           plan != residentPlans.end() && plan->second.plannedLeisure == fId) {
         plan->second.plannedLeisure = none;

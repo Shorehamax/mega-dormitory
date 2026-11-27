@@ -39,6 +39,15 @@ waiting reasons. Estimates are refreshed rather than treated as reservations;
 arrival and checkout still enforce the authoritative service rules. Normal estimate
 failures do not add repeated error messages to the world journal.
 
+**Last change of plan** displays the reason a trip or queue ended, the relevant
+facility and any remaining retry time. If stock, staffing or access changes while
+a resident is walking, they look for a suitable alternative and briefly avoid
+retrying the same destination. A customer already using a station retains their
+reservation while a brief staffing interruption pauses progress. If they leave,
+the remaining stock and reserved items are released without paying for an unfinished
+service. An urgent need or illness can interrupt optional errands; dismissal stops
+the old commute without moving the worker or cancelling owed wages.
+
 Schooling and other scheduled duties run before discretionary recreation.
 Due household shopping, active deliveries and committed item/household errands take
 precedence over discretionary trips. Recreation follows the resident's strongest preference and fits around work/sleep,
@@ -51,8 +60,8 @@ operator and starts an eight-hour cooldown. Cancellation clears spending permiss
 Manual choices remain deliberate player expenses. Urgent drinking/food/care can use
 money earmarked for essentials even if future rent is underfunded.
 
-The decision cooldown, recreation cooldown and pending discretionary-service identity
-are saved. Older saves default to empty clocks and permission; loading or opening a
+The decision and service retry clocks, last reason, recreation cooldown and pending
+discretionary-service identity are saved. Older saves default to empty clocks and permissions; loading or opening a
 preview never replays a purchase, payment or consumption. The displayed plan is
 derived from current state, so obsolete service observations are not persisted as
 reservations.
@@ -67,11 +76,10 @@ new/older saves. Existing household, job, vehicle, security and world suites rem
 regression checks.
 
 `mega_dormitory --playtest-daily-plan --width 1000 --height 720 --lang en` runs an
-isolated rendered journey: owned food, a clean spare, smooth actual travel, drinking
-water service, real owner payment, conservation and save/reload. Repeat with `fr`
+isolated rendered journey: a water station runs out, the resident takes another route
+and pays for service once, and the saved reason survives reload alongside owned food
+and a clean spare. Repeat with `fr`
 or `zh`; software Vulkan is supported. No player saves are used by this replay.
 
-Coordinated household purchasing and care are covered by [household support](household-support.md).
-M02.3–M02.4 independent trading/career/business decisions and comprehensive
-interruption/replanning remain unfinished. The
-larger visual/animation/scaling milestones remain open.
+See [household support](household-support.md) and [independent trade and careers](autonomy.md)
+for the corresponding budgets, handovers and interruptions.

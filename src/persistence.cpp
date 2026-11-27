@@ -130,7 +130,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     nextListing, tradeDeadline, lastCareer, reserve, spentToday, tradePrice, day, tradeRetries,
     order, tradeItem, seller, lastBusiness, wanted, action, nextHousehold, helpDeadline, helpTarget,
     helpRetries, supply, storageItem, storageDeadline, nextStorage, storageGroup, nextEstate,
-    economicVisit, savingsTarget, savingsGoal)
+    economicVisit, savingsTarget, savingsGoal, lastChange, changedFacility, skippedService,
+    changedAt, serviceRetryAt)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Information, id, kind, channel, subject, origin,
                                                 via, suspect, observedAt, learnedAt, where, price,
                                                 stock, waiting, detail, available, locationKnown)

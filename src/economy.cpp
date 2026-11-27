@@ -129,8 +129,7 @@ void World::pickup(Id oid, Id courier) {
       !near(courier, items[o.item].pos) || r.carrying != none)
     throw std::runtime_error("Courier must reach the parcel");
   if (!operational(o.shop)) {
-    r.activity = Activity::Idle;
-    log("facility.unstaffed", courier, o.shop);
+    releaseDeliveryPickup(oid);
     return;
   }
   r.carrying = o.item;
@@ -145,7 +144,7 @@ void World::deliver(Id oid, Id courier) {
   auto &buyer = residents.at(o.buyer);
   if (o.state != OrderState::ToCustomer || o.courier != courier || r.carrying != o.item ||
       items[o.item].carrier != courier || !r.alive || !buyer.alive || !buyer.present ||
-      !near(courier, position(o.buyer)))
+      !canHandOverDelivery(courier, o.buyer))
     throw std::runtime_error("Physical handover to the recipient is required");
   pay(o.escrow, operatingAccount(o.shop), o.price, "product-sale");
   pay(o.escrow, r.account, o.deliveryFee, "delivery-pay");
@@ -172,8 +171,10 @@ void World::cancelOrder(Id oid, Id buyer) {
   items[o.item].consumed = true;
   o.state = OrderState::Cancelled;
   if (auto plan = residentPlans.find(o.buyer);
-      plan != residentPlans.end() && plan->second.order == o.id)
+      plan != residentPlans.end() && plan->second.order == o.id) {
     plan->second.action = AutonomyAction::Cancelled;
+    plan->second.nextShopping = std::min(plan->second.nextShopping, time + 600);
+  }
   if (o.courier != none) {
     auto &r = residents[o.courier];
     // Cancelling an uncollected parcel must not discard another physical job or cargo.

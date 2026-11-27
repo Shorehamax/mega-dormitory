@@ -618,7 +618,7 @@ void World::validate() const {
   if (!residentValid(dormOwner) || !accountValid(dormAccount))
     throw std::runtime_error("Invalid owner");
   for (const auto &r : residents) {
-    if (int(r.task) < 0 || int(r.task) > int(TaskKind::EconomicVisit) ||
+    if (int(r.task) < 0 || int(r.task) > int(TaskKind::HouseholdSupplyErrand) ||
         ((r.task == TaskKind::Service || r.task == TaskKind::Work || r.task == TaskKind::Escort ||
           r.task == TaskKind::ShoppingTerminal || r.task == TaskKind::LeaveService ||
           r.task == TaskKind::EconomicVisit) &&
@@ -642,6 +642,9 @@ void World::validate() const {
       throw std::runtime_error("Invalid resident task");
     if (r.task == TaskKind::BelongingCollect && !itemValid(r.target))
       throw std::runtime_error("Invalid belonging collection");
+    if (r.task == TaskKind::HouseholdSupplyErrand &&
+        (r.target < 0 || std::size_t(r.target) >= householdSupplies.size()))
+      throw std::runtime_error("Invalid household supply visit");
     if (r.task == TaskKind::CrewWork &&
         (r.target < 0 || std::size_t(r.target) >= crewContracts.size()))
       throw std::runtime_error("Invalid crew task");
@@ -747,7 +750,9 @@ void World::validate() const {
   for (auto &[id, j] : liftJourneys)
     if (!residentValid(id) || j.lift < 0 || std::size_t(j.lift) >= lifts.size() ||
         !std::isfinite(j.goal.x) || !std::isfinite(j.goal.y) || !std::isfinite(j.goal.z) ||
-        int(j.task) < 0 || int(j.task) > int(TaskKind::EconomicVisit) ||
+        int(j.task) < 0 || int(j.task) > int(TaskKind::HouseholdSupplyErrand) ||
+        (j.task == TaskKind::HouseholdSupplyErrand &&
+         (j.target < 0 || std::size_t(j.target) >= householdSupplies.size())) ||
         j.task == TaskKind::LiftWait)
       throw std::runtime_error("Invalid lift journey");
   for (auto &r : residents)

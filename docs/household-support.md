@@ -50,10 +50,13 @@ item/order identities. Repeated decisions cannot create another checkout.
 NPCs post their own current needs and may volunteer according to generosity,
 relationships, grievances, availability and affordability. Their essential
 preparation and professional shifts remain ahead of optional support. Normal
-stock/device/contact waits set retry times instead of journal failure spam.
-Urgent self-care can release a promise; expiry, death, departure, withdrawal of
-pantry access and cancelled/lost parcels release stale commitments. A cancelled
-meeting stops at the body's actual interpolated position.
+stock/device/contact waits set retry times instead of journal failure spam. If a
+volunteer must attend to an urgent need, leaves, or loses a shipment, the request can
+return to the board for another eligible member. An uncollected order refunds the
+original payer; a parcel already in transit stays with its original purchase.
+Cancelling a meeting or pantry errand stops the volunteer at their actual position.
+Withdrawal of pantry permission releases an affected claim, and leaving or no
+longer needing the supply closes the recipient's request.
 
 Trusted adults and nearby consenting automatic young residents can agree on a
 household caregiver through **Offer household care**. This is a voluntary household
@@ -71,8 +74,7 @@ load, indexes are rebuilt from those records without replaying actions. Older
 saves gain empty support state and retain their accounts, inventory and membership.
 Requests are unique per household/member/kind. The current retained-register limit
 is one million records; longer-term archive/scale work belongs to the later scaling
-milestone. M02.3 independent trade/careers/business expansion and M02.4 comprehensive
-replanning remain separate unfinished tasks.
+milestone.
 
 ## Verification
 
@@ -80,7 +82,9 @@ replanning remain separate unfinished tasks.
 claims, private money/storage, real escrow/couriers, refunds before/after pickup,
 pantry collection, computer/transport costs, gift ownership, dependent care,
 membership changes, age transitions, urgent self-care, interrupted meetings, theft,
-and current/older saves.
+and current/older saves. The unattended pantry test follows the same purchased
+meal through courier delivery, deposit into shared storage, collection and owned
+consumption by a housemate who pays nothing.
 
 `mega_dormitory --playtest-household-care --width 1000 --height 720 --lang en`
 runs an isolated connected journey: an NPC volunteers for medicine, a real on-site

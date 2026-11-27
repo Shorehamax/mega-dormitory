@@ -8,7 +8,8 @@ bool World::inHours(double seconds, double start, double duration) {
 }
 bool World::onShift(Id id) const {
   const auto &r = residents.at(id);
-  if (r.role == Role::Unemployed || r.jobSite == none)
+  if (r.role == Role::Unemployed || r.jobSite == none || !facilities[r.jobSite].open ||
+      facilities[r.jobSite].demolished)
     return false;
   // After midnight an overnight shift belongs to the day it started.
   int day = int(std::floor(time / 86400));

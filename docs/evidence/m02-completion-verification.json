@@ -1,0 +1,39 @@
+{
+  "recorded": "2026-11-26",
+  "task": "M02.4",
+  "milestone": "M02",
+  "code_predecessor": "7c26bad48f0d628d9f40a3d861a230dd9df97103",
+  "installed_executable_sha256": "7d037eccdcf0808b26ea6248c8d0c2cc6c2358bd7998bf7abf7112c1c832a970",
+  "acceptance": [
+    {
+      "criterion": "An unattended household can buy, receive, store, collect and consume supplies.",
+      "evidence": "In mega_coordination_tests, after kickoff no player commands are issued. One paid meal is tracked by item ID through courier receipt, physically walking to shared storage, a second resident collecting the same item and consuming it with an unchanged empty wallet. The medicine case also retains automatic dependent care."
+    },
+    {
+      "criterion": "Reserved money or goods cannot be used twice; urgent care can interrupt an errand safely.",
+      "evidence": "The autonomy and household suites verify one active claim, protected funds, refunds to the original payer, pickup reassignment against the same escrow and stock, a volunteer who yields to their own urgent need, and a new volunteer who completes the remaining request."
+    },
+    {
+      "criterion": "Waiting and replanning reasons are inspectable without journal spam.",
+      "evidence": "The queue suite changes stock, staffing and queue capacity during travel, verifies the saved reason and retry, and repeats benign stock changes without charges or journal entries. The daily-plan replay redirects to a second real service, pays once and reloads the same reason."
+    }
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "result": "56 native and Vulkan suites pass, including the rendered crowd and household journeys."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^(resident_autonomy|daily_resident_plans|household_provisioning_and_care|queue_flow_and_departures|household_storage_and_property)$'",
+      "result": "5/5 suites pass."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --playtest-daily-plan --lang <en|fr|zh> --width 1000 --height 720 --capture <path>",
+      "result": "Installed English and French pass on NVIDIA Vulkan and Chinese with --software (llvmpipe). The resident reroutes to another water station, walks continuously and pays once. The saved reason survives reload; all three screenshots show the correct reason, facility and time before retry. Relocated runtime verification and ordinary isolated startup also pass."
+    },
+    {
+      "command": "mega_dormitory --headless --mode cheat --autoplay --seconds 3600 --save <large-save>; mega_dormitory --headless --load <large-save> --seconds 60",
+      "result": "100,000 residents and 2,000 floors run one hour and reload for another minute; internal balance stays at 8,575,164,689 cents. A 600-start world runs a full day with 79 delivered orders and resumes for an hour. A prior M02.3 save also loads and resumes for an hour."
+    }
+  ]
+}

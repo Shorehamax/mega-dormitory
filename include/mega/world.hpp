@@ -137,7 +137,8 @@ enum class TaskKind {
   StorageRent,
   CrewWork,
   BelongingCollect,
-  EconomicVisit
+  EconomicVisit,
+  HouseholdSupplyErrand
 };
 enum class CrimeKind { QueueCutting, Assault, ExcessiveForce, Murder, Theft, Escape, Obstruction };
 enum class ProjectState { Proposed, AwaitingConsent, Funded, Working, Completed, Disputed };
@@ -273,6 +274,10 @@ enum class DailyNeed {
   Sleep
 };
 enum class DailyState { Covered, Planned, Ready, Waiting, Active };
+enum class PlanChange {
+  None, Closed, Unstaffed, Unsafe, Broken, NoStock, FullQueue, Access, Funds, Savings,
+  Unreachable, QueueTimeout, Needs, Illness, JobLost, HouseholdChanged, CourierChanged
+};
 struct DailyStep {
   DailyNeed need = DailyNeed::Food;
   DailyState state = DailyState::Covered;
@@ -312,6 +317,9 @@ struct ResidentPlan {
   EconomicVisit economicVisit;
   Id savingsTarget = none;
   Money savingsGoal = 0;
+  PlanChange lastChange = PlanChange::None;
+  Id changedFacility = none, skippedService = none;
+  double changedAt = 0, serviceRetryAt = 0;
 };
 struct Personality {
   float generosity = .5f, conscience = .65f, courage = .5f, sociability = .5f;
@@ -982,6 +990,7 @@ public:
   Id requestHouseholdSupply(Id recipient, ItemKind kind);
   void volunteerHouseholdSupply(Id actor, Id request, Money budget = 5000);
   void cancelHouseholdSupply(Id actor, Id request);
+  void releaseHouseholdSupply(Id request, bool retry, const char *why);
   void advanceHouseholdSupply(Id actor);
   void householdSupplyNeeds(Id actor);
   bool householdSupplyDecision(Id actor);
@@ -1018,12 +1027,20 @@ public:
   void finishShoppingTerminal(Id resident, Id facility);
   void finishEconomicVisit(Id resident, Id facility);
   void interruptEconomicErrand(Id resident);
+  void stopWalking(Id resident);
+  void recordPlanChange(Id resident, PlanChange, Id facility = none);
+  PlanChange serviceProblem(Id resident, Id facility, bool joining) const;
+  bool serviceRetryPending(Id resident, Id facility) const;
+  void redirectService(Id resident, Id facility, PlanChange);
+  void noticeJobLoss(Id resident, Id facility);
   void householdShopping(Id resident);
   void careerDecision(Id resident);
   void businessDecision(Id resident);
   void orderTick();
   void dispatchOrder(Id order);
+  void releaseDeliveryPickup(Id order);
   bool routeDelivery(Id order, bool handover = true);
+  bool canHandOverDelivery(Id courier, Id buyer) const;
   bool shareFood(Id donor, Id recipient);
   void validateAutonomy() const;
   std::vector<Freight> freight;
@@ -1498,6 +1515,7 @@ std::string roleKey(Role);
 std::string activityKey(Activity);
 std::string facilityKey(FacilityKind);
 std::string dailyKey(DailyNeed);
+const char *planChangeKey(PlanChange);
 std::string autonomyKey(AutonomyAction);
 std::string vehicleKey(VehicleKind);
 } // namespace mega

@@ -2,6 +2,85 @@
 #include <algorithm>
 #include <cmath>
 namespace mega {
+const char *planChangeKey(PlanChange change) {
+  static constexpr const char *keys[] = {
+      "", "facility.closed", "facility.unstaffed", "facility.fire", "facility.broken",
+      "daily.no_stock", "daily.full_queue", "daily.private", "daily.no_money", "daily.savings",
+      "replan.unreachable", "replan.queue_timeout", "replan.needs", "replan.illness",
+      "replan.job_lost", "replan.household", "replan.courier"};
+  static_assert(std::size(keys) == std::size_t(PlanChange::CourierChanged) + 1);
+  return keys[int(change)];
+}
+void World::stopWalking(Id id) {
+  auto &r = residents.at(id);
+  r.pos = position(id);
+  r.route.clear();
+  ++r.routeVersion;
+  r.task = TaskKind::None;
+  r.target = none;
+  if (r.activity == Activity::Walking)
+    r.activity = Activity::Idle;
+}
+void World::recordPlanChange(Id id, PlanChange why, Id facility) {
+  auto &plan = residentPlans[id];
+  plan.lastChange = why;
+  plan.changedFacility = facility;
+  plan.changedAt = time;
+}
+PlanChange World::serviceProblem(Id id, Id fid, bool joining) const {
+  const auto &f = facilities[fid];
+  if (!accessAllowed(id, fid))
+    return PlanChange::Access;
+  auto status = availability(fid);
+  if (status == "facility.closed")
+    return PlanChange::Closed;
+  if (status == "facility.unstaffed")
+    return PlanChange::Unstaffed;
+  if (status == "facility.fire")
+    return PlanChange::Unsafe;
+  if (status == "facility.broken")
+    return PlanChange::Broken;
+  if (f.stock <= 0)
+    return PlanChange::NoStock;
+  if (joining && f.queue.size() >= 64)
+    return PlanChange::FullQueue;
+  if (accounts[residents[id].account].balance < f.price)
+    return PlanChange::Funds;
+  if (!dailyServiceAllowed(id, fid, f.price))
+    return PlanChange::Savings;
+  return PlanChange::None;
+}
+bool World::serviceRetryPending(Id id, Id facility) const {
+  auto plan = residentPlans.find(id);
+  return plan != residentPlans.end() && plan->second.skippedService == facility &&
+         time < plan->second.serviceRetryAt;
+}
+void World::redirectService(Id id, Id facility, PlanChange why) {
+  auto &p = residentPlans[id];
+  bool leisure = p.plannedLeisure == facility;
+  recordPlanChange(id, why, facility);
+  p.skippedService = facility;
+  p.serviceRetryAt = time + 600 + (id % 5) * 60;
+  leaveQueue(id);
+  stopWalking(id);
+  if (leisure) {
+    p.plannedLeisure = none;
+    p.nextRecreation = std::max(p.nextRecreation, p.serviceRetryAt);
+  }
+  if (why == PlanChange::Illness || why == PlanChange::Needs)
+    return;
+  if (!leisure) {
+    Id alternative = serviceChoice(id, facilities[facility].kind);
+    if (alternative != none)
+      try {
+        travel(id, facilities[alternative].pos, TaskKind::Service, alternative);
+        return;
+      } catch (const std::runtime_error &) {
+        // A disconnected alternative is a normal planning failure.
+      }
+  }
+  clearServiceArea(id, facility);
+}
 std::vector<Vec3> World::queueSlots(Id fid, std::size_t count) const {
   const auto &f = facilities.at(fid);
   if (count > 65)
