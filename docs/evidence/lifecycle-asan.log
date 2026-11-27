@@ -1,0 +1,13 @@
+Test project /tmp/mega-lifecycle-asan
+    Start  1: families_and_lifecycle
+1/4 Test  #1: families_and_lifecycle .................   Passed    9.19 sec
+    Start  5: browser_migration_and_personal_items
+2/4 Test  #5: browser_migration_and_personal_items ...   Passed    4.87 sec
+    Start  7: persistent_body_physics
+3/4 Test  #7: persistent_body_physics ................   Passed    6.01 sec
+    Start 30: household_provisioning_and_care
+4/4 Test #30: household_provisioning_and_care ........   Passed    5.74 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =  25.82 sec

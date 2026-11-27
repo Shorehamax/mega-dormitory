@@ -142,6 +142,7 @@ static void strip(World &w, Id actor, ItemKind kind) {
 static Id group(World &w) {
   for (Id id : {0, 1, 3}) {
     w.residents[id].age = 30;
+    w.lives[id].born = w.time - w.residents[id].age * 31536000.;
     w.residents[id].aggression = 0;
     w.residents[id].personality.generosity = 1;
     place(w, id, {100 + float(id % 2), 0, 100 + float(id / 2)});
@@ -413,6 +414,7 @@ int main() {
     group(w);
     auto &child = w.residents[4];
     child.age = 3;
+    w.lives[child.id].born = w.time - child.age * 31536000.;
     child.automatic = true;
     w.relationships[4] = {0, 4, .8f, -3600, 0};
     place(w, 4, {101, 0, 101});
@@ -430,6 +432,7 @@ int main() {
     group(w);
     auto &child = w.residents[4];
     child.age = 3;
+    w.lives[child.id].born = w.time - child.age * 31536000.;
     child.automatic = true;
     w.relationships[4] = {0, 4, .8f, -3600, 0};
     place(w, 4, {101, 0, 101});
@@ -662,6 +665,7 @@ int main() {
     group(w);
     auto &child = w.residents[4];
     child.age = 3;
+    w.lives[child.id].born = w.time - child.age * 31536000.;
     child.automatic = true;
     w.relationships[4] = {0, 4, .8f, -3600, 0};
     place(w, 4, {101, 0, 101});
@@ -677,12 +681,14 @@ int main() {
     group(w);
     auto &child = w.residents[4];
     child.age = 17;
+    w.lives[child.id].born = w.time - child.age * 31536000.;
     child.automatic = true;
     w.relationships[4] = {0, 4, .8f, -3600, 0};
     place(w, 4, {101, 0, 101});
     w.addHouseholdDependent(0, 4);
     auto g = w.householdOf(4);
     child.age = 18;
+    w.lives[child.id].born = w.time - child.age * 31536000.;
     w.householdSupplyTick();
     require(w.householdOf(4) == g && !w.households[g].dependents.contains(4),
             "Adult kept a caregiver restriction");
@@ -855,6 +861,7 @@ int main() {
     group(w);
     auto &child = w.residents[4];
     child.age = 3;
+    w.lives[child.id].born = w.time - child.age * 31536000.;
     child.automatic = true;
     child.routine.sleepStart = 23;
     child.routine.sleepHours = 8;
@@ -871,6 +878,7 @@ int main() {
     w.facilities[f].staffNeeded = 1;
     w.invalidateGeometry(0);
     w.residents[5].age = 30;
+    w.lives[5].born = w.time - w.residents[5].age * 31536000.;
     w.chooseJob(5, Role::Vendor, f);
     auto &vendor = w.residents[5];
     vendor.routine.shiftStart = 0;

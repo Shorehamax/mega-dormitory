@@ -144,6 +144,12 @@ World World::importBrowser(const std::filesystem::path &path, Mode mode) {
     cfg.startingCash = 0;
     cfg.accidentRate = 0;
     cfg.seed = std::uint64_t(whole(data.value("rng", json(1)), 0, 0xffffffff));
+    if (data.contains("params")) {
+      if (!data["params"].is_object())
+        throw std::runtime_error("import.error.structure");
+      if (data["params"].contains("fertility"))
+        cfg.fertility = float(number(data["params"]["fertility"], 0, 10));
+    }
     auto scaffold = World::generate(cfg);
     World w;
     w.browserSourcePath = std::filesystem::absolute(path).lexically_normal();
@@ -557,6 +563,31 @@ World World::importBrowser(const std::filesystem::path &path, Mode mode) {
         w.relationships[(std::uint64_t(a) << 32) | std::uint32_t(b)] = std::move(bond);
       }
     }
+    // Family records become active native state. Keep the original export below
+    // as provenance; it must never replay these totals or births on reload.
+    auto relative = [&](const char *key, Id actor) {
+      double value = field(key, actor, -1, -1, count - 1);
+      if (value != std::floor(value) || value == actor)
+        throw std::runtime_error("import.error.structure");
+      return Id(value);
+    };
+    for (Id actor = 0; actor < count; ++actor) {
+      LifeState life;
+      life.born = field("born", actor, minutes - 25 * 525600., -1e10, minutes) * 60;
+      life.partner = relative("partner", actor);
+      life.mother = relative("mother", actor);
+      life.father = relative("father", actor);
+      double due = field("pregnant", actor, -1, -1, 1e10);
+      if (due < 0 && due != -1)
+        throw std::runtime_error("import.error.structure");
+      life.pregnantUntil = due < 0 ? -1 : due * 60;
+      life.pregnancyFather = due < 0 ? none : life.partner;
+      life.nextConception = w.time;
+      w.lives.emplace(actor, life);
+    }
+    w.births = std::uint64_t(whole(data.value("births", json(0)), 0, 1000000000000LL));
+    w.partnerships = std::uint64_t(whole(data.value("marriages", json(0)), 0, 1000000000000LL));
+    w.rebuildLifecycle();
     json archive = {{"version", version}, {"time", minutes}};
     for (auto key : {"births", "deaths", "marriages", "immigrations", "emigrations", "ledger",
                      "history", "logs", "params", "causes"})
@@ -587,6 +618,7 @@ World World::importBrowser(const std::filesystem::path &path, Mode mode) {
     }
     w.schedule(w.time + 60, EventKind::FacilityTick, 0);
     w.schedule(w.time + 3600, EventKind::Payroll, 0);
+    w.ensureLifecycleTick();
     w.log("import.completed");
     w.rebuildItemOffers();
     w.validate();

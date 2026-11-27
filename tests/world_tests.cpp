@@ -427,6 +427,8 @@ int main() {
     w.sendMessage(0, 1, "Bonjour 你好");
     w.travel(0, {10, 3, 7}, TaskKind::None, none);
     auto path = std::filesystem::temp_directory_path() / "mega-native-test-slot.mdsave";
+    w.nextLifecycleAt = -1;
+    w.ensureLifecycleTick();
     w.save(path);
     auto restored = World::load(path);
     require(restored.time == w.time && restored.rng == w.rng && restored.sequence == w.sequence &&

@@ -15,7 +15,7 @@ Id World::serviceChoice(Id id, FacilityKind kind) const {
           (f.kind == kind ||
            (kind == FacilityKind::Food &&
             (f.kind == FacilityKind::Cafe || (f.kind == FacilityKind::Shop && r.hunger > .9f)))) &&
-           f.open && f.stock > 0 && !serviceRetryPending(id, f.id) && accessAllowed(id, f.id) &&
+          f.open && f.stock > 0 && !serviceRetryPending(id, f.id) && accessAllowed(id, f.id) &&
           accounts[r.account].balance >= f.price && f.queue.size() < 64 && operational(f.id)) {
         // Compare the walking/climbing time and expected queue, not just straight-line distance.
         double seconds = (std::hypot(p.x - f.pos.x, p.z - f.pos.z) / walkingSpeed(id) +
@@ -61,7 +61,7 @@ void World::hireEmployee(Id actor, Id id, Id worker, Role role, double shift) {
   auto &f = facilities.at(id);
   auto &r = residents.at(worker);
   if (!manages(*this, actor, f) || !f.open || !f.hiring || !r.alive || !r.present || !r.automatic ||
-      r.leaving || r.role != Role::Unemployed || !std::isfinite(shift) || shift < 0 ||
+      r.leaving || r.age < 18 || r.age >= 70 || r.role != Role::Unemployed || !std::isfinite(shift) || shift < 0 ||
       shift >= 24 || accounts[operatingAccount(id)].balance < f.wageOffer * 8)
     throw std::runtime_error("Hiring requires a willing available resident and a funded shift");
   Id company = companyForAccount(operatingAccount(id));
@@ -306,6 +306,10 @@ Id World::immigrate(Id unit, Money capital) {
   r.name = en[name];
   names.push_back({en[name], fr[name], zh[name]});
   residents.push_back(r);
+  LifeState life;
+  life.born = time - r.age * 31536000.;
+  lives.emplace(r.id, life);
+  residents.back().sex = 1 - r.id % 2;
   residentHomes.push_back(none);
   for (ItemKind kind : {ItemKind::Phone, ItemKind::Clothes}) {
     Item item;
@@ -406,7 +410,7 @@ void World::economyTick() {
   std::map<int, std::vector<Id>> jobseekers;
   for (auto &r : residents)
     if (r.id != player && r.automatic && r.alive && r.present && r.role == Role::Unemployed &&
-        !r.leaving)
+        !r.leaving && r.age >= 18 && r.age < 70)
       jobseekers[r.home].push_back(r.id);
   for (auto &f : facilities)
     if (f.open && f.hiring && (f.staffNeeded > 0 || f.kind == FacilityKind::FireStation) &&

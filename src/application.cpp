@@ -868,13 +868,19 @@ public:
     float left = std::max(32.f, (w - 1200) / 2), right = left + 530;
     ui.text(left, 130, t("new.world"), 12, hex(0xa5cbb9));
     ui.wrap(left, 170, 470, t("new.title"), 42, hex(0xf0ece3));
-    ui.wrap(left, 300, 430, t("new.intro"), 19, hex(0x98abae));
-    if (ui.button("newAccidents", {left, 370, 350, 34},
+    float rulesY = std::max(370.f, ui.wrap(left, 300, 430, t("new.intro"), 19, hex(0x98abae)) + 18);
+    if (ui.button("newAccidents", {left, rulesY, 350, 34},
                   t("fire.accidents") + " · " + std::to_string(int(config.accidentRate)) + "×"))
       config.accidentRate = config.accidentRate == 0 ? 1 : config.accidentRate == 1 ? 3 : 0;
+    if (ui.button("newFertility", {left, rulesY + 42, 350, 34},
+                  t("family.fertility") + " · " + std::to_string(int(config.fertility)) + "×"))
+      config.fertility = config.fertility == 0   ? 1
+                         : config.fertility == 1 ? 3
+                         : config.fertility == 3 ? 10
+                                                 : 0;
     for (int i = 0; i < 3; ++i) {
       std::string key = i == 0 ? "survival" : i == 1 ? "manager" : "cheat";
-      float y = 440 + i * 72;
+      float y = rulesY + 90 + i * 72;
       if (ui.button("mode" + key, {left, y, 440, 60},
                     t("mode." + key) + "  ·  " + t("mode." + key + ".desc"), false,
                     int(config.mode) == i))
@@ -1303,6 +1309,13 @@ public:
       if (ui.button("accidentRate", {x, y, width, 32},
                     t("fire.accidents") + " · " + std::to_string(int(w.config.accidentRate)) + "×"))
         w.config.accidentRate = w.config.accidentRate == 0 ? 1 : w.config.accidentRate == 1 ? 3 : 0;
+      y += 42;
+      if (ui.button("fertilityRate", {x, y, width, 32},
+                    t("family.fertility") + " · " + std::to_string(int(w.config.fertility)) + "×"))
+        w.config.fertility = w.config.fertility == 0   ? 1
+                             : w.config.fertility == 1 ? 3
+                             : w.config.fertility == 3 ? 10
+                                                       : 0;
       y += 42;
       for (const auto &f : w.facilities)
         if (f.floor == currentFloor && f.open && !f.demolished && !w.activeFires.contains(f.id) &&
@@ -2564,6 +2577,83 @@ public:
       householdOpen = !householdOpen;
     y += 44;
     if (householdOpen) {
+      const auto lifeEntry = w.lives.find(selected);
+      const LifeState life = lifeEntry == w.lives.end() ? LifeState{} : lifeEntry->second;
+      const bool familyControl = selected == w.player || w.config.mode == Mode::Cheat;
+      auto familyName = [&](Id who) {
+        if (who == none)
+          return t("family.unknown");
+        std::string name = w.displayName(who, locale.language);
+        if (!w.residents[who].alive)
+          name += " · " + t("family.deceased");
+        else if (!w.residents[who].present)
+          name += " · " + t("family.absent");
+        return name;
+      };
+      y = ui.wrap(x, y, width, t("family.title"), 15, hex(0xc1cbb7)) + 10;
+      y = ui.wrap(x, y, width,
+                  t("family.age") + " · " + std::to_string(r.age) + " · " +
+                      t(r.age < 6    ? "family.young"
+                        : r.age < 18 ? "family.school_age"
+                                     : "family.adult"),
+                  13, hex(0xa5bfc4)) +
+          8;
+      for (const auto &[key, who] :
+           std::array<std::pair<const char *, Id>, 3>{{{"family.partner", life.partner},
+                                                       {"family.mother", life.mother},
+                                                       {"family.father", life.father}}})
+        y = ui.wrap(x, y, width, t(key) + " · " + familyName(who), 13, hex(0xa5bfc4)) + 8;
+      if (life.pregnantUntil >= 0)
+        y = ui.wrap(x, y, width,
+                    t("family.due") + " · " + timeLabel(life.pregnantUntil) + " · " +
+                        t("family.father") + " · " + familyName(life.pregnancyFather),
+                    13, hex(0xc1cbb7)) +
+            10;
+      if (life.pregnantUntil >= 0 && life.nextBirthAttempt > w.time)
+        y = ui.wrap(x, y, width,
+                    t("family.capacity") + " · " + timeLabel(life.nextBirthAttempt),
+                    12, hex(0xd3b68b)) + 10;
+      if (familyControl && r.alive && r.present && r.age >= 18) {
+        if (ui.button("familyPlanning", {x, y, width, 34},
+                      t(life.wantsChildren ? "family.planning_on" : "family.planning_off")))
+          act([&] { w.setFamilyPlanning(selected, !life.wantsChildren); });
+        y += 42;
+        y = ui.wrap(x, y, width, t("family.planning_explain"), 12, hex(0x8da5aa)) + 12;
+        if (life.proposedBy != none && life.proposalUntil >= w.time) {
+          y = ui.wrap(x, y, width,
+                      t("family.proposal_from") + " · " + familyName(life.proposedBy) + " · " +
+                          timeLabel(life.proposalUntil),
+                      13, hex(0xa5bfc4)) +
+              8;
+          if (ui.button("familyAccept", {x, y, width, 34}, t("family.accept")))
+            act([&] { w.acceptPartnership(selected); });
+          y += 42;
+        }
+        if (life.partner != none) {
+          if (ui.button("familySeparate", {x, y, width, 34}, t("family.separate")))
+            act([&] { w.endPartnership(selected); });
+          y += 42;
+        } else {
+          int candidates = 0;
+          for (Id other : w.knownContacts(selected)) {
+            const auto &candidate = w.residents[other];
+            if (other == selected || !candidate.alive || !candidate.present || candidate.age < 18 ||
+                !w.near(selected, w.position(other), 2.5f) || w.trust(selected, other) < .3f ||
+                w.trust(other, selected) < .3f ||
+                (w.lives.contains(other) && w.lives.at(other).partner != none))
+              continue;
+            if (++candidates > 8)
+              break;
+            if (ui.button("familyPropose" + std::to_string(other), {x, y, width, 34},
+                          t("family.propose") + " · " + w.displayName(other, locale.language)))
+              act([&] { w.proposePartnership(selected, other); });
+            y += 42;
+          }
+          if (!candidates)
+            y = ui.wrap(x, y, width, t("family.no_candidate"), 12, hex(0x8da5aa)) + 10;
+        }
+      }
+      y = ui.wrap(x, y, width, t("family.explain"), 12, hex(0x8da5aa)) + 18;
       Money reserve = w.householdReserve(selected);
       y = ui.wrap(x, y, width, t("autonomy.reserve") + " " + money(reserve), 14, hex(0xa5cbb9)) +
           10;
@@ -2587,7 +2677,8 @@ public:
                         t("replan.retry") + " · " +
                             std::to_string(int(std::ceil((p.serviceRetryAt - w.time) / 60))) + " " +
                             t("daily.minutes"),
-                        12, hex(0xa5bfc4)) + 10;
+                        12, hex(0xa5bfc4)) +
+                10;
         }
         if (r.task == TaskKind::EconomicVisit && visit.facility != none) {
           const auto &f = w.facilities[visit.facility];
@@ -2595,16 +2686,17 @@ public:
                                 t("status.floor") + " " + std::to_string(f.floor + 1);
           if (visit.kind == EconomicVisitKind::Interview)
             details += " · " + t(roleKey(visit.role));
-          const char *label = visit.kind == EconomicVisitKind::Interview ? "autonomy.visit_job"
+          const char *label = visit.kind == EconomicVisitKind::Interview  ? "autonomy.visit_job"
                               : visit.kind == EconomicVisitKind::Purchase ? "autonomy.visit_buy"
-                                                                           : "autonomy.visit_lease";
-          const char *terms = visit.kind == EconomicVisitKind::Interview ? "info.wage"
+                                                                          : "autonomy.visit_lease";
+          const char *terms = visit.kind == EconomicVisitKind::Interview  ? "info.wage"
                               : visit.kind == EconomicVisitKind::Purchase ? "ownership.price"
-                                                                           : "company.rent";
+                                                                          : "company.rent";
           y = ui.wrap(x, y, width,
                       t(label) + " · " + details + " · " + t(terms) + " " +
                           preciseMoney(visit.price),
-                      13, hex(0xc1cbb7)) + 12;
+                      13, hex(0xc1cbb7)) +
+              12;
           if (selected == w.player || w.config.mode == Mode::Cheat) {
             if (ui.button("cancelEconomicVisit", {x, y, width, 34}, t("autonomy.skip_visit")))
               w.interruptEconomicErrand(selected);
@@ -2613,12 +2705,14 @@ public:
         }
         if (p.savingsTarget != none) {
           const auto &f = w.facilities[p.savingsTarget];
-          Money saved = std::clamp<Money>(w.accounts[r.account].balance - reserve, 0, p.savingsGoal);
+          Money saved =
+              std::clamp<Money>(w.accounts[r.account].balance - reserve, 0, p.savingsGoal);
           y = ui.wrap(x, y, width,
                       t("autonomy.savings_goal") + " · " + t(facilityKey(f.kind)) + " #" +
                           std::to_string(f.id + 1) + " · " + preciseMoney(saved) + " / " +
                           preciseMoney(p.savingsGoal),
-                      13, hex(0xa5cbb9)) + 12;
+                      13, hex(0xa5cbb9)) +
+              12;
         }
       }
       const auto daily = w.dailyPlan(selected);
@@ -6645,7 +6739,7 @@ public:
                         .85f + float(r.id % 5) * .03f, 1};
           style.height =
               (1.68f + float(r.id % 9) * .018f) * (r.age < 18 ? .55f + r.age * .025f : 1.f);
-          std::string mesh = ((r.sex < 0 ? r.id % 2 : r.sex) ? "resident_Female" : "resident_Male");
+          std::string mesh = ((r.sex < 0 ? r.id % 2 : 1 - r.sex) ? "resident_Female" : "resident_Male");
           mesh += "_lod";
           float blend = 1;
           CharacterPose previous = CharacterPose::Dead;
@@ -7010,7 +7104,7 @@ public:
                        : 3.1415927f * (1 - std::clamp(float((r.nextHit - w.time) / 20), 0.f, 1.f)))
                 : phase;
         std::string characterMesh =
-            (r.sex < 0 ? r.id % 2 : r.sex) ? "resident_Female" : "resident_Male";
+            (r.sex < 0 ? r.id % 2 : 1 - r.sex) ? "resident_Female" : "resident_Male";
         if (renderer->software || length(p - viewCenter) > 5 || fullCharacters++ >= 4)
           characterMesh += "_lod";
         if (gpuSkinning && !renderer->software) {
@@ -7526,7 +7620,12 @@ int runApplication(int argc, char **argv) {
          playRescue = false, playFire = false, playAngled = false, playStorage = false,
          playCrew = false, playEstates = false, playChimney = false, playBodyControl = false,
          playInformation = false, playChoices = false, playHistory = false, playDaily = false,
-         playCoord = false;
+         playCoord = false, playFamily = false;
+    Id familyChild = none;
+    int familyFinished = -1;
+    Money familyMoney = 0, familyMotherCash = 0, familyFatherCash = 0;
+    double familyDue = 0;
+    std::uint64_t familyBirths = 0;
     Id coordRequest = none;
     int coordFinished = -1;
     Vec3 coordPrior{}, coordCourierPrior{};
@@ -7682,6 +7781,14 @@ int runApplication(int argc, char **argv) {
         app.config.floors = 20;
         app.config.mode = Mode::Cheat;
         app.config.accidentRate = 0;
+      } else if (arg == "--playtest-family-lifecycle") {
+        playFamily = demo = animate = true;
+        panel = "family-lifecycle";
+        app.config.population = 40;
+        app.config.floors = 20;
+        app.config.mode = Mode::Cheat;
+        app.config.accidentRate = 0;
+        app.config.fertility = 0;
       } else if (arg == "--playtest-household-care") {
         playCoord = demo = animate = true;
         panel = "household-care";
@@ -7820,7 +7927,7 @@ int runApplication(int argc, char **argv) {
     if (playAutonomy || playConstruction || playVehicles || playCompany || playSecurity ||
         playCrowd || playQueueFlow || playDiscovery || playLife || playRescue || playFire ||
         playStorage || playCrew || playEstates || playChimney || playInformation || playChoices ||
-        playHistory || playDaily || playCoord) {
+        playHistory || playDaily || playCoord || playFamily) {
       std::cout << std::unitbuf;
       if (!browserImport.empty())
         throw std::runtime_error("Playtests use an isolated generated world");
@@ -7849,7 +7956,69 @@ int runApplication(int argc, char **argv) {
       app.drawerSlide = app.drawerOpen ? 1.f : 0.f;
       if (panel == "settings")
         app.tab = 6;
-      if (panel == "household-care") {
+      if (panel == "family-lifecycle") {
+        auto &w = *app.world;
+        while (!w.events.empty())
+          w.events.pop();
+        w.time = 10 * 3600;
+        for (auto &r : w.residents) {
+          w.clockOut(r.id);
+          w.leaveQueue(r.id);
+          r.route.clear();
+          ++r.routeVersion;
+          r.automatic = false;
+          r.activity = Activity::Idle;
+          r.task = TaskKind::None;
+          r.role = Role::Unemployed;
+          r.jobSite = r.employer = none;
+          r.age = 30;
+          w.lives.at(r.id).born = w.time - r.age * 31536000.;
+          r.aggression = 0;
+          r.hunger = r.thirst = r.bladder = .1f;
+          r.health = 100;
+          r.hygiene = r.energy = r.happiness = 1;
+          r.needsAt = w.time;
+          r.pos = {150 + r.id * 2.f, 0, 150};
+        }
+        w.crowd.clear();
+        w.residents[0].sex = 0;
+        w.residents[1].sex = 1;
+        w.residents[0].pos = {100, 0, 100};
+        w.residents[1].pos = {101, 0, 100};
+        w.relationships[1] = {0, 1, .8f, -3600, 0};
+        w.proposePartnership(0, 1);
+        if (w.lives.at(0).partner != none || w.lives.at(1).proposedBy != 0)
+          throw std::runtime_error("Family replay accepted a manual resident without consent");
+        w.acceptPartnership(1);
+        if (w.lives.at(0).partner != 1 || w.lives.at(1).partner != 0)
+          throw std::runtime_error("Family replay failed reciprocal consenting partnership");
+        w.setFamilyPlanning(0, true);
+        w.setFamilyPlanning(1, true);
+        // A retained near-term pregnancy, as in the migrated browser scenario.
+        // The normal lifecycle event must create the child; no scripted birth or care.
+        familyDue = w.time + 120;
+        w.lives.at(0).pregnantUntil = familyDue;
+        w.lives.at(0).pregnancyFather = 1;
+        w.ensureLifecycleTick();
+        familyMoney = w.internalMoney();
+        familyMotherCash = w.accounts[w.residents[0].account].balance;
+        familyFatherCash = w.accounts[w.residents[1].account].balance;
+        familyBirths = w.births;
+        app.selected = 0;
+        app.setFirstPerson(false);
+        app.currentFloor = 0;
+        app.cameraFocus = w.position(0);
+        app.distance = 20;
+        app.pitch = .45f;
+        app.observerHeight = 0;
+        app.drawerOpen = app.householdOpen = true;
+        app.drawerSlide = 1;
+        app.tab = 0;
+        demoScroll = 850;
+        w.validate();
+        std::cout << "FAMILY PLAYTEST: real nearby proposal and manual acceptance; retained "
+                     "near-term pregnancy awaits its scheduled lifecycle event\n";
+      } else if (panel == "household-care") {
         app.acceptLiveInput = false;
         auto &w = *app.world;
         while (!w.events.empty())
@@ -7866,6 +8035,7 @@ int runApplication(int argc, char **argv) {
           r.role = Role::Unemployed;
           r.jobSite = r.employer = none;
           r.age = 30;
+          w.lives[r.id].born = w.time - r.age * 31536000.;
           r.aggression = 0;
           r.personality.generosity = 1;
           r.hunger = r.thirst = r.bladder = .1f;
@@ -7993,27 +8163,27 @@ int runApplication(int argc, char **argv) {
           f.staffNeeded = 0;
           f.opensAt = 0;
           f.openHours = 24;
-           if (f.kind == FacilityKind::Water && f.floor <= 2) {
-             if (f.floor == 0 && dailyWater == none) {
-               dailyWater = f.id;
-               f.pos = {100, 0, 106};
-               f.stock = 100;
-               f.price = 30;
-               f.owner = w.dormAccount;
-               f.publicAccess = f.open = true;
-             } else if (dailyClosedWater == none) {
-               dailyClosedWater = f.id;
-               f.pos = {100, f.floor * 3.f, 122};
-               f.stock = 100;
-               f.price = 30;
-               f.publicAccess = f.open = true;
-             } else {
-               f.open = false;
-             }
+          if (f.kind == FacilityKind::Water && f.floor <= 2) {
+            if (f.floor == 0 && dailyWater == none) {
+              dailyWater = f.id;
+              f.pos = {100, 0, 106};
+              f.stock = 100;
+              f.price = 30;
+              f.owner = w.dormAccount;
+              f.publicAccess = f.open = true;
+            } else if (dailyClosedWater == none) {
+              dailyClosedWater = f.id;
+              f.pos = {100, f.floor * 3.f, 122};
+              f.stock = 100;
+              f.price = 30;
+              f.publicAccess = f.open = true;
+            } else {
+              f.open = false;
+            }
           }
         }
         if (dailyWater == none || dailyClosedWater == none)
-           throw std::runtime_error("Daily scenario needs two nearby water stations");
+          throw std::runtime_error("Daily scenario needs two nearby water stations");
         w.invalidateGeometry(w.facilities[dailyClosedWater].floor);
         w.invalidateGeometry(0);
         w.crowd.clear();
@@ -8164,6 +8334,7 @@ int runApplication(int argc, char **argv) {
           r.role = Role::Unemployed;
           r.jobSite = r.employer = none;
           r.age = 30;
+          w.lives[r.id].born = w.time - r.age * 31536000.;
           r.hunger = r.thirst = r.bladder = .1f;
           r.health = 100;
           r.energy = r.hygiene = 1;
@@ -8219,6 +8390,7 @@ int runApplication(int argc, char **argv) {
           r.energy = r.hygiene = 1;
           r.needsAt = w.time;
           r.age = 30;
+          w.lives[r.id].born = w.time - r.age * 31536000.;
         }
         w.crowd.clear();
         w.pay(0, w.residents[0].account, 1000000, "playtest-capital");
@@ -8272,6 +8444,7 @@ int runApplication(int argc, char **argv) {
           r.jobSite = r.employer = none;
           r.pos = {180.f + r.id, 0, 180};
           r.age = 30;
+          w.lives[r.id].born = w.time - r.age * 31536000.;
           r.personality = {};
           r.aggression = 0;
           r.interests.fill(.5f);
@@ -8403,6 +8576,7 @@ int runApplication(int argc, char **argv) {
           r.jobSite = r.employer = none;
           r.pos = {150 + r.id * 2.f, 0, 150};
           r.age = 30;
+          w.lives[r.id].born = w.time - r.age * 31536000.;
           r.personality = {};
           r.aggression = 0;
           r.hunger = r.thirst = r.bladder = .1f;
@@ -8468,6 +8642,7 @@ int runApplication(int argc, char **argv) {
           r.jobSite = r.employer = none;
           r.pos = {150 + r.id * 2.f, 0, 150};
           r.age = 30;
+          w.lives[r.id].born = w.time - r.age * 31536000.;
           r.hunger = r.thirst = r.bladder = .1f;
           r.hygiene = r.energy = 1;
           r.needsAt = w.time;
@@ -8540,6 +8715,7 @@ int runApplication(int argc, char **argv) {
           r.role = Role::Unemployed;
           r.jobSite = r.employer = none;
           r.age = 30;
+          w.lives[r.id].born = w.time - r.age * 31536000.;
           r.hunger = r.thirst = r.bladder = .1f;
           r.energy = r.hygiene = 1;
           r.needsAt = w.time;
@@ -8605,6 +8781,7 @@ int runApplication(int argc, char **argv) {
           r.role = Role::Unemployed;
           r.jobSite = r.employer = none;
           r.age = 30;
+          w.lives[r.id].born = w.time - r.age * 31536000.;
           r.hunger = r.thirst = r.bladder = .1f;
           r.energy = r.hygiene = 1;
           r.needsAt = w.time;
@@ -8827,6 +9004,7 @@ int runApplication(int argc, char **argv) {
           r.task = TaskKind::None;
           r.activity = Activity::Idle;
           r.age = 30;
+          w.lives[r.id].born = w.time - r.age * 31536000.;
           r.energy = r.hygiene = 1;
           r.hunger = r.thirst = .1f;
         };
@@ -8950,6 +9128,7 @@ int runApplication(int argc, char **argv) {
           r.activity = Activity::Idle;
           r.task = TaskKind::None;
           r.age = std::max(18, r.age);
+          w.lives[r.id].born = w.time - r.age * 31536000.;
           w.chooseJob(worker, Role::Builder, job.workshop);
           r.routine.shiftStart = 0;
           r.routine.shiftHours = 24;
@@ -8991,9 +9170,9 @@ int runApplication(int argc, char **argv) {
             break;
           }
         for (const auto &r : w.residents) {
-          if (r.id > 1 && r.role == Role::Unemployed && vendor == none)
+          if (r.id > 1 && r.age < 70 && r.role == Role::Unemployed && vendor == none)
             vendor = r.id;
-          if (r.role == Role::Courier && playCourier == none)
+          if (r.role == Role::Courier && r.age < 70 && playCourier == none)
             playCourier = r.id;
         }
         if (shop == none || vendor == none || playCourier == none)
@@ -9414,7 +9593,7 @@ int runApplication(int argc, char **argv) {
       if (playAutonomy || playConstruction || playVehicles || playCompany || playSecurity ||
           playCrowd || playQueueFlow || playDiscovery || playLife || playRescue || playFire ||
           playStorage || playCrew || playEstates || playChimney || playInformation || playChoices ||
-          playHistory || playDaily || playCoord)
+          playHistory || playDaily || playCoord || playFamily)
         app.speed = 6;
     }
     if (computeTest) {
@@ -9517,6 +9696,68 @@ int runApplication(int argc, char **argv) {
       std::filesystem::path frameCapture =
           !capture.empty() && maxFrames > 0 && frames == maxFrames - 1 ? capture
                                                                        : std::filesystem::path{};
+      if (playFamily) {
+        auto &w = *app.world;
+        if (frames == 2 && !capture.empty())
+          frameCapture = capture.parent_path() / (capture.stem().string() + "-pregnant.ppm");
+        if (familyFinished < 0 && w.births > familyBirths) {
+          familyChild = Id(w.residents.size() - 1);
+          const auto &child = w.residents.at(familyChild);
+          const auto &life = w.lives.at(familyChild);
+          if (w.residents.size() != 41 || w.births != familyBirths + 1 || child.age != 0 ||
+              life.mother != 0 || life.father != 1 || std::abs(life.born - familyDue) > .01 ||
+              w.lives.at(0).pregnantUntil >= 0 || w.accounts[child.account].balance != 0 ||
+              w.internalMoney() != familyMoney ||
+              w.accounts[w.residents[0].account].balance != familyMotherCash ||
+              w.accounts[w.residents[1].account].balance != familyFatherCash)
+            throw std::runtime_error(
+                "Scheduled birth lost identity, parents, time or private funds");
+          for (const char *language : {"en", "fr", "zh"})
+            if (w.displayName(familyChild, language).empty())
+              throw std::runtime_error("Newborn has no localized identity");
+          const auto childName = child.name;
+          // Pause to inspect the newborn. Dependent care and housing are M03.3,
+          // so this replay never equips, houses or assigns adult work to the child.
+          w.residents[familyChild].automatic = false;
+          w.validate();
+          auto path = std::filesystem::temp_directory_path() /
+                      ("mega-family-rendered-" +
+                       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+                       ".mdsave");
+          w.save(path);
+          auto loaded = World::load(path);
+          std::filesystem::remove(path);
+          std::filesystem::remove(path.string() + ".meta.json");
+          loaded.advance(3600);
+          loaded.validate();
+          if (loaded.residents.size() != 41 || loaded.births != familyBirths + 1 ||
+              loaded.lives.at(familyChild).mother != 0 ||
+              loaded.lives.at(familyChild).father != 1 ||
+              loaded.residents[familyChild].name != childName ||
+              loaded.internalMoney() != familyMoney || loaded.lives.at(0).pregnantUntil >= 0)
+            throw std::runtime_error("Family reload duplicated birth or lost the newborn identity");
+          app.setWorld(std::move(loaded));
+          app.selected = familyChild;
+          app.helpOpen = false;
+          app.drawerOpen = app.householdOpen = true;
+          app.drawerSlide = 1;
+          app.tab = 0;
+          app.scrollOffset = 850;
+          app.cameraFocus = app.world->position(familyChild);
+          app.currentFloor = 0;
+          app.distance = 20;
+          app.pitch = .45f;
+          app.paused = true;
+          familyFinished = frames;
+          if (!capture.empty())
+            frameCapture = capture.parent_path() / (capture.stem().string() + "-newborn.ppm");
+        }
+        if (familyFinished >= 0 && frames >= familyFinished + 10) {
+          if (!capture.empty())
+            app.frame(dt, capture);
+          break;
+        }
+      }
       if (playCoord) {
         auto &w = *app.world;
         coordMaxStep = std::max({coordMaxStep, length(w.position(0) - coordPrior),
@@ -9565,14 +9806,14 @@ int runApplication(int argc, char **argv) {
           w.save(path);
           auto loaded = World::load(path);
           std::filesystem::remove(path);
-           if (!loaded.items[dailyMeal].consumed || loaded.residents[0].outfit != dailySpare ||
-               loaded.residentPlans.at(0).lastChange != PlanChange::NoStock ||
-               loaded.residentPlans.at(0).changedFacility != dailyClosedWater)
+          if (!loaded.items[dailyMeal].consumed || loaded.residents[0].outfit != dailySpare ||
+              loaded.residentPlans.at(0).lastChange != PlanChange::NoStock ||
+              loaded.residentPlans.at(0).changedFacility != dailyClosedWater)
             throw std::runtime_error("Daily actions did not survive reload");
           dailyFinished = frames;
           app.paused = true;
-           std::cout << "DAILY PLAN PLAYTEST: no-stock redirect, physical service, conserved money "
-                        "and saved reason\n";
+          std::cout << "DAILY PLAN PLAYTEST: no-stock redirect, physical service, conserved money "
+                       "and saved reason\n";
         }
         if (dailyFinished >= 0 && frames >= dailyFinished + 10) {
           if (!capture.empty())
@@ -10248,15 +10489,18 @@ int runApplication(int argc, char **argv) {
           plan.nextBusiness = w.time;
           w.businessDecision(w.player);
           if (buyer.task != TaskKind::EconomicVisit || buyer.target != playBusiness ||
-              business.owner == buyer.account || w.accounts[buyer.account].balance != playInvestmentCash)
+              business.owner == buyer.account ||
+              w.accounts[buyer.account].balance != playInvestmentCash)
             throw std::runtime_error("Business visit did not start without a prepayment");
           playStage = 4;
           std::cout << "PLAYTEST: walking to inspect and buy an operating business\n";
           if (!capture.empty())
-            frameCapture = capture.parent_path() / (capture.stem().string() + "-business-visit.ppm");
+            frameCapture =
+                capture.parent_path() / (capture.stem().string() + "-business-visit.ppm");
         }
         if (playStage == 4 && buyer.task != TaskKind::EconomicVisit) {
-          if (w.facilities[playBusiness].owner != buyer.account || plan.lastBusiness != playBusiness ||
+          if (w.facilities[playBusiness].owner != buyer.account ||
+              plan.lastBusiness != playBusiness ||
               w.accounts[buyer.account].balance != playInvestmentCash - 50000 ||
               w.internalMoney() != playInvestmentMoney)
             throw std::runtime_error("Business visit did not settle the advertised price");
@@ -10295,6 +10539,23 @@ int runApplication(int argc, char **argv) {
       }
       app.frame(dt, frameCapture);
       ++frames;
+    }
+    if (playFamily) {
+      auto &w = *app.world;
+      if (familyFinished < 0 || familyChild == none || w.residents.size() != 41 ||
+          w.births != familyBirths + 1 || w.internalMoney() != familyMoney ||
+          w.accounts[w.residents[0].account].balance != familyMotherCash ||
+          w.accounts[w.residents[1].account].balance != familyFatherCash)
+        throw std::runtime_error(
+            "Family lifecycle failed: finished=" + std::to_string(familyFinished) + " child=" +
+            std::to_string(familyChild) + " residents=" + std::to_string(w.residents.size()) +
+            " births=" + std::to_string(w.births) +
+            " expected=" + std::to_string(familyBirths + 1) + " due=" +
+            std::to_string(w.lives.at(0).pregnantUntil) + " time=" + std::to_string(w.time) +
+            " money_delta=" + std::to_string(w.internalMoney() - familyMoney));
+      std::cout << "FAMILY PLAYTEST PASS: physical consent; scheduled newborn with parents and "
+                   "localized names; private funds conserved; save/reload without duplicate birth; "
+                   "pregnancy and newborn family panels\n";
     }
     if (playCoord) {
       auto &w = *app.world;
@@ -10503,8 +10764,19 @@ int runApplication(int argc, char **argv) {
     }
     if (playQueueFlow) {
       app.world->validate();
-      if (flowFinish < 0 || flowCleared < 12 || flowLargestStep > 2)
+      if (flowFinish < 0 || flowCleared < 12 || flowLargestStep > 2) {
+        const auto &w = *app.world;
+        const auto &clerk = w.residents[226];
+        auto p = w.position(226);
+        std::cerr << "FLOW STATE: time=" << w.time << " activity=" << int(clerk.activity)
+                  << " role=" << int(clerk.role) << " age=" << clerk.age
+                  << " target=" << clerk.target << " task=" << int(clerk.task)
+                  << " position=" << p.x << "," << p.y << "," << p.z
+                  << " thirst=" << clerk.thirst << " hunger=" << clerk.hunger
+                  << " cleared=" << flowCleared << " step=" << flowLargestStep
+                  << " finish=" << flowFinish << " frames=" << frames << "\n";
         throw std::runtime_error("Saved crowd did not recover through real continuous movement");
+      }
       std::cout << "FLOW PLAYTEST PASS: unchanged legacy crowd recovered; original clerk at work, "
                 << flowCleared << " customers clear, largest clerk step " << flowLargestStep
                 << " m\n";

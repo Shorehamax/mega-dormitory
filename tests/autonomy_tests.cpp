@@ -43,6 +43,8 @@ static World small() {
     w.clockOut(r.id);
     w.leaveQueue(r.id);
     r.automatic = false;
+    r.age = 30;
+    w.lives[r.id].born = w.time - r.age * 31536000.;
     r.activity = Activity::Idle;
     r.route.clear();
     r.task = TaskKind::None;
@@ -572,8 +574,10 @@ int main() {
     require(w.residentPlans.empty(), "Manual player was commandeered");
     arm(w);
     w.residents[0].age = 12;
+    w.lives[0].born = w.time - w.residents[0].age * 31536000.;
     require(!w.autonomyDecision(0) && w.orders.empty(), "Child made adult financial decisions");
     w.residents[0].age = 25;
+    w.lives[0].born = w.time - w.residents[0].age * 31536000.;
     place(w, 0, {0, 10, 0});
     w.stepBody(0, {}, .02f);
     require(!w.autonomyDecision(0) && w.orders.empty(), "Planning interrupted falling");

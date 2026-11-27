@@ -54,6 +54,7 @@ World small() {
     r.role = Role::Unemployed;
     r.jobSite = r.employer = none;
     r.age = 30;
+    w.lives[r.id].born = w.time - r.age * 31536000.;
     r.hunger = r.thirst = r.bladder = .1f;
     r.health = 100;
     r.energy = r.hygiene = 1;
@@ -86,7 +87,7 @@ Id death(World &w, Id who = 0, Id heir = 2) {
   w.kill(who);
   return Id(w.estates.size() - 1);
 }
-void mature(World &w) { w.time += 86400; }
+void mature(World &w) { w.advance(86400); }
 Money total(const World &w) {
   Money n = 0;
   for (const auto &a : w.accounts)
@@ -98,8 +99,10 @@ int main() {
     auto w = small();
     rejects([&] { w.nominatePersonalHeir(0, 0); });
     w.residents[2].age = 16;
+    w.lives[2].born = w.time - w.residents[2].age * 31536000.;
     rejects([&] { w.nominatePersonalHeir(0, 2); });
     w.residents[2].age = 30;
+    w.lives[2].born = w.time - w.residents[2].age * 31536000.;
     w.nominatePersonalHeir(0, 2);
     w.nominatePersonalHeir(0, none);
     require(!w.personalHeirs.contains(0), "Will not removed");

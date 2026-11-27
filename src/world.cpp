@@ -17,7 +17,7 @@ void Config::validate(bool generation) const {
       startingCash > 100000000 || !std::isfinite(aggression) || aggression < 0 || aggression > 1 ||
       !std::isfinite(supplies) || supplies < .1f || supplies > 5 || wardensPerThousand < 0 ||
       wardensPerThousand > 100 || !std::isfinite(accidentRate) || accidentRate < 0 ||
-      accidentRate > 10)
+      accidentRate > 10 || !std::isfinite(fertility) || fertility < 0 || fertility > 10)
     throw std::runtime_error("Invalid generation settings");
   if (mode < Mode::Survival || mode > Mode::Cheat)
     throw std::runtime_error("Invalid game mode");
@@ -335,7 +335,7 @@ World World::generate(const Config &cfg) {
     if (f.kind == FacilityKind::Workshop) {
       int assigned = 0;
       for (auto &r : w.residents)
-        if (r.id > 1 && r.role == Role::Unemployed && std::abs(r.home - f.floor) < 12) {
+        if (r.id > 1 && r.age < 70 && r.role == Role::Unemployed && std::abs(r.home - f.floor) < 12) {
           w.chooseJob(r.id, Role::Repairer, f.id);
           r.routine.shiftStart = 6 + assigned * 8;
           r.routine.sleepStart = std::fmod(r.routine.shiftStart + 14, 24.0);
@@ -354,7 +354,7 @@ World World::generate(const Config &cfg) {
       if (f.kind == FacilityKind::Workshop) {
         int shift = 0;
         for (auto &r : w.residents)
-          if (r.id > 1 && r.role == Role::Unemployed && std::abs(r.home - f.floor) < 12) {
+          if (r.id > 1 && r.age < 70 && r.role == Role::Unemployed && std::abs(r.home - f.floor) < 12) {
             w.chooseJob(r.id, Role::TowDriver, f.id);
             r.routine.shiftStart = 6 + shift * 8;
             r.routine.sleepStart = std::fmod(r.routine.shiftStart + 14, 24.);
@@ -403,6 +403,8 @@ World World::generate(const Config &cfg) {
   }
   w.schedule(w.time + 60, EventKind::FacilityTick, 0);
   w.schedule(w.time + 3600, EventKind::Payroll, 0);
+  w.rebuildLifecycle();
+  w.ensureLifecycleTick();
   w.log("world.created");
   w.validate();
   return w;
@@ -489,8 +491,10 @@ void World::needs(Id id) {
     exercise(id, hours * 3600, .2f);
   if (r.activity == Activity::Sleeping)
     r.energy = std::min(1.f, r.energy + float(hours) * .22f);
-  r.health -= float(hours) * (std::max(0.f, r.hunger - 1) * 3 + std::max(0.f, r.thirst - 1) * 8);
-  if (r.hunger < .8f && r.thirst < .8f && r.infectedAt < 0 && r.activity != Activity::Fighting)
+  r.health -= float(hours) * (std::max(0.f, r.hunger - 1) * 3 + std::max(0.f, r.thirst - 1) * 8 +
+                              std::max(0, r.age - 85) * .0018f);
+  if (r.age <= 85 && r.hunger < .8f && r.thirst < .8f && r.infectedAt < 0 &&
+      r.activity != Activity::Fighting)
     r.health =
         std::min(100.f, r.health + float(hours) * (r.activity == Activity::Sleeping ? .8f : .2f));
   float satisfaction = std::clamp(.95f - r.hunger * .24f - r.thirst * .2f - (1 - r.energy) * .15f -
@@ -585,8 +589,8 @@ void World::decide(Id id, bool scheduleNext) {
                   different && serviceChoice(id, priority) != none;
     auto problem = serviceProblem(id, f.id, false);
     double waiting = time - r.waitSince;
-    bool needsClinic = clinic != none && f.kind != FacilityKind::Infirmary &&
-                       r.activity == Activity::Queuing;
+    bool needsClinic =
+        clinic != none && f.kind != FacilityKind::Infirmary && r.activity == Activity::Queuing;
     if (urgent || needsClinic) {
       redirectService(id, f.id, needsClinic ? PlanChange::Illness : PlanChange::Needs);
       r.activity = Activity::Idle;
@@ -614,7 +618,8 @@ void World::decide(Id id, bool scheduleNext) {
     bool optionalService = r.task == TaskKind::Service && residentPlans.contains(id) &&
                            residentPlans.at(id).plannedLeisure == r.target;
     bool pantryErrand = r.task == TaskKind::StorageDeposit || r.task == TaskKind::StorageRent;
-    bool helpErrand = r.task == TaskKind::HouseholdMeet || r.task == TaskKind::HouseholdSupplyErrand;
+    bool helpErrand =
+        r.task == TaskKind::HouseholdMeet || r.task == TaskKind::HouseholdSupplyErrand;
     if ((optionalService || pantryErrand || helpErrand) &&
         (r.thirst > .9f || r.hunger > .95f || r.health < 65 || r.energy < .25f)) {
       auto why = r.health < 65 ? PlanChange::Illness : PlanChange::Needs;
@@ -628,8 +633,8 @@ void World::decide(Id id, bool scheduleNext) {
         if (householdSupplyActive(p.supply))
           releaseHouseholdSupply(p.supply, true, "coord.volunteer_needs");
       }
-    } else if (clinic != none && (r.task == TaskKind::Home ||
-                                  (r.task == TaskKind::Work && r.target == r.jobSite))) {
+    } else if (clinic != none &&
+               (r.task == TaskKind::Home || (r.task == TaskKind::Work && r.target == r.jobSite))) {
       stopWalking(id);
       recordPlanChange(id, PlanChange::Illness);
     }
@@ -638,9 +643,10 @@ void World::decide(Id id, bool scheduleNext) {
       (r.task == TaskKind::EconomicVisit || r.task == TaskKind::TradeMeet ||
        r.task == TaskKind::ShoppingTerminal)) {
     auto plan = residentPlans.find(id);
-    bool expired = plan != residentPlans.end() &&
-                   ((r.task == TaskKind::EconomicVisit && time > plan->second.economicVisit.expires) ||
-                    (r.task == TaskKind::TradeMeet && time > plan->second.tradeDeadline));
+    bool expired =
+        plan != residentPlans.end() &&
+        ((r.task == TaskKind::EconomicVisit && time > plan->second.economicVisit.expires) ||
+         (r.task == TaskKind::TradeMeet && time > plan->second.tradeDeadline));
     if (expired || r.thirst > .9f || r.hunger > .95f || r.health < 65 || r.bladder > .95f ||
         r.energy < .25f || onShift(id) || sleepTime(id)) {
       if (r.health < 65)
@@ -672,14 +678,15 @@ void World::decide(Id id, bool scheduleNext) {
     for (Id item : r.items)
       if (items[item].kind == ItemKind::Medicine && items[item].owner == r.account &&
           items[item].carrier == id && !items[item].consumed && items[item].durability > 0 &&
-          items[item].reservedAt == none) {
+          items[item].reservedAt == none && !itemInUse(item)) {
         consumeItem(id, item);
         break;
       }
   if (r.hunger > .55f) {
     Id food = none, utensil = none;
     for (Id item : r.items)
-      if (!items[item].consumed && items[item].carrier == id && items[item].reservedAt == none) {
+      if (!items[item].consumed && items[item].carrier == id && items[item].reservedAt == none &&
+          !itemInUse(item)) {
         if (items[item].kind == ItemKind::Food && items[item].durability > 0 &&
             items[item].owner == r.account)
           food = item;
@@ -1077,6 +1084,13 @@ void World::advance(double seconds, std::size_t budget) {
     time = target;
 }
 void World::dispatch(const Event &e) {
+  if (e.kind == EventKind::LifecycleTick) {
+    if (e.time == nextLifecycleAt) {
+      nextLifecycleAt = -1;
+      lifecycleTick();
+    }
+    return;
+  }
   if (e.kind == EventKind::VehicleTick) {
     if (nextVehicleAt >= 0 && std::abs(e.time - nextVehicleAt) < .001)
       vehicleTick();
@@ -1170,9 +1184,9 @@ void World::dispatch(const Event &e) {
       r.queuedAt = f.id;
       leaveQueue(r.id); // Release reserved clothing even if payment/death interrupts completion.
       if (r.automatic && r.alive && r.present)
-        recordPlanChange(r.id, accounts[r.account].balance < price ? PlanChange::Funds
-                                                                  : PlanChange::Savings,
-                         f.id);
+        recordPlanChange(
+            r.id, accounts[r.account].balance < price ? PlanChange::Funds : PlanChange::Savings,
+            f.id);
       serve(f.id);
       return;
     }
@@ -1307,13 +1321,13 @@ void World::dispatch(const Event &e) {
 }
 void World::arrive(Id id) {
   auto &r = residents.at(id);
-  float arrivalRadius =
-      r.task == TaskKind::Investigate || r.task == TaskKind::HouseholdMeet ? 2.5f
-      : r.task == TaskKind::Service || r.task == TaskKind::Work ||
-              r.task == TaskKind::HouseholdSupplyErrand ||
-              r.task == TaskKind::EconomicVisit || r.task == TaskKind::ShoppingTerminal
-          ? .68f
-          : .08f;
+  float arrivalRadius = r.task == TaskKind::Investigate || r.task == TaskKind::HouseholdMeet ? 2.5f
+                        : r.task == TaskKind::Service || r.task == TaskKind::Work ||
+                                r.task == TaskKind::HouseholdSupplyErrand ||
+                                r.task == TaskKind::EconomicVisit ||
+                                r.task == TaskKind::ShoppingTerminal
+                            ? .68f
+                            : .08f;
   if (r.task == TaskKind::None && !r.route.empty() && crowd.contains(id))
     for (Id other : nearbyResidents)
       if (other != id && residents[other].alive && residents[other].present &&
@@ -1376,8 +1390,7 @@ void World::arrive(Id id) {
     auto plan = residentPlans.find(id);
     if (plan != residentPlans.end() && plan->second.supply == target)
       advanceHouseholdSupply(id);
-  }
-  else if (task == TaskKind::TradeMeet)
+  } else if (task == TaskKind::TradeMeet)
     finishAutonomyTrade(id);
   else if (task == TaskKind::ShoppingTerminal)
     finishShoppingTerminal(id, target);

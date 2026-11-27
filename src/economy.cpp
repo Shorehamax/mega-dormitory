@@ -191,7 +191,8 @@ void World::cancelOrder(Id oid, Id buyer) {
 void World::chooseJob(Id id, Role role, Id fid) {
   auto &r = residents.at(id);
   auto &f = facilities.at(fid);
-  if (!r.alive || !r.present || !f.open || r.carrying != none || r.vehicle != none ||
+  if (!r.alive || !r.present || r.age < 18 || (r.automatic && r.age >= 70) ||
+      !f.open || r.carrying != none || r.vehicle != none ||
       r.activity == Activity::Jailed || role == Role::Unemployed || activeFires.contains(fid))
     throw std::runtime_error("Cannot start this job");
   if (!f.hiring && r.jobSite != fid)

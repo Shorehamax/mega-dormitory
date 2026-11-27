@@ -172,6 +172,7 @@ std::string World::talk(Id speaker, Id listener, int topic) {
       }
   }
   householdSocial(speaker, listener);
+  familySocial(speaker, listener);
   log(reply, listener, speaker);
   return reply;
 }

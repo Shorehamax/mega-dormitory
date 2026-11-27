@@ -51,6 +51,7 @@ World small() {
     w.leaveQueue(r.id);
     r.automatic = false;
     r.age = 30;
+    w.lives[r.id].born = w.time - r.age * 31536000.;
     place(w, r.id, {100 + r.id * 2.f, 0, 100});
   }
   return w;

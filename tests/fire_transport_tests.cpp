@@ -455,6 +455,7 @@ int main() {
            r.routine.sleepStart = 22;
            r.routine.sleepHours = 7;
            r.age = 30;
+           w.lives[r.id].born = w.time - r.age * 31536000.;
            r.energy = r.hygiene = 1;
            r.hunger = r.thirst = r.bladder = .1f;
            r.personalWaste = 0;
@@ -499,6 +500,7 @@ int main() {
       r.routine.sleepStart = 22;
       r.routine.sleepHours = 7;
       r.age = 30;
+      w.lives[r.id].born = w.time - r.age * 31536000.;
       r.energy = r.hygiene = 1;
       r.hunger = r.thirst = r.bladder = .1f;
       r.personalWaste = 0;

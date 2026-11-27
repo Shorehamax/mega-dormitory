@@ -1,0 +1,89 @@
+{
+  "recorded": "2026-11-27",
+  "task": "M03.1",
+  "milestone": "M03",
+  "code_predecessor": "e611793f2a25338d72e757d93019282875d45582",
+  "checkout": "/home/charlie/Documents/Codex/mega-dormitory",
+  "installed_executable": "/home/charlie/.cache/mega-dormitory/native/mega_dormitory",
+  "installed_executable_sha256": "d198661baa567c5a86249e953a4cc92616117fb534e7724558af303fd04f6a81",
+  "source_sha256": {
+    "include/mega/world.hpp": "43b3ad4436eacd85897a9a7725cfe97f83406d9b81ac59efe5cbd029b1c22f14",
+    "src/lifecycle.cpp": "e05d83524168780f7c452505e65d02b07091b850469b7158f711486778ce3219",
+    "src/lifecycle_import.cpp": "c7f7db3335aa25658f81b925542d5d95d0e810e1cca5393cd4202bb382155036",
+    "src/browser_import.cpp": "8a5cc4ee608fd3e571b157f7f558679427a60b8aeece00c094926214ad793d86",
+    "src/movement.cpp": "58416503da292981599f829e11f3251f60cd75b3635e3b784e23bbd17c124ad6",
+    "src/world.cpp": "1e686bfb93ac8a8c039996498c9f011092212cf343eb50c8008574077c63a73d",
+    "src/application.cpp": "d8af5daf6c5991e03944937c6c0f454eb6f277b6f867abbe071ddd48ca4e0d6d",
+    "src/persistence.cpp": "7d006937e42891bfa684e6d2fe036b9bff77580f4780d1c0f79a755d0a9409eb",
+    "tests/lifecycle_tests.cpp": "035a40acf90256f03e7d7fcfac290ea7eb7b0c6611f722d879a2d27341c3c238",
+    "tests/import_tests.cpp": "171707d0cf47fcd114dd953ebe1f2fc2f5cd175968841e0e421d55cca9a19297",
+    "tests/physics_tests.cpp": "017865b72dfb4c32fabe6da0ed8a4bcc1af2b9f6ca0bbb6d510548ab88454d67"
+  },
+  "parity": [
+    {
+      "id": "B06",
+      "result": "Active native birth clocks, reciprocal consenting partnerships, permanent parents, hourly ageing, real career age bounds and retirement; complete guardianship/age-specific behavior remains M03.2."
+    },
+    {
+      "id": "B07",
+      "result": "Native conception through actual nearby consenting healthy partners, saved fertility and exact scheduled 280-day births. Browser imports and older native archives continue; complete newborn care remains M03.3."
+    }
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <normal-launcher-cache> --output-on-failure -E vulkan -j 4",
+      "result": "30/30 native suites pass, including 29 focused lifecycle cases and 30 physics cases.",
+      "log": "lifecycle-native.log"
+    },
+    {
+      "command": "ctest --test-dir <normal-launcher-cache> --output-on-failure -R vulkan -j 1",
+      "result": "28/28 rendered suites pass with Vulkan validation, including actual saved crowd, custody/cells, school, household, delivery, construction and vehicle journeys.",
+      "log": "lifecycle-rendered.log"
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^(families_and_lifecycle|browser_migration_and_personal_items|household_provisioning_and_care|persistent_body_physics)$' -j 1",
+      "result": "4/4 address/undefined-behavior/leak suites pass outside the sandbox tracer.",
+      "log": "lifecycle-asan.log"
+    },
+    {
+      "command": "mega_dormitory --playtest-family-lifecycle --lang <en|fr|zh> --width 1000 --height 720 --capture <path>",
+      "result": "Installed EN/FR hardware NVIDIA RTX 5070 and ZH software llvmpipe pass. Inspectable pregnancy/newborn parent links, zero newborn cash, unchanged parental funds, original due event and reload without duplicate birth. Captures visually inspected.",
+      "logs": [
+        "lifecycle-en.log",
+        "lifecycle-fr.log",
+        "lifecycle-zh.log"
+      ]
+    },
+    {
+      "command": "bash run.sh --software --frames 3 --lang fr --width 1000 --height 720 --preferences-file <isolated-path> --capture <path>",
+      "result": "Normal launcher cache updated from the unavailable external-drive source to the present clean starting checkout. Launch succeeds; French setup wraps above controls without overlap.",
+      "log": "lifecycle-launch.log"
+    },
+    {
+      "command": "mega_dormitory --headless --mode cheat --autoplay --seconds 3600 --save <large>; mega_dormitory --headless --load <large> --seconds 60",
+      "result": "100,000 residents / 2,000 floors continue and reload; internal money remains 8,574,252,689 cents. This is a large-world/save regression, not evidence of naturally formed families.",
+      "log": "lifecycle-large.log"
+    },
+    {
+      "command": "mega_dormitory --headless --mode cheat --floors 20 --population 600 --autoplay --seconds 86400 --save <day>; mega_dormitory --headless --load <day> --seconds 3600",
+      "result": "One full day and another saved hour run with actual migration, 149 orders and 105 deliveries. Zero formed households in this observation; no claim of natural births or unattended newborn care. Large/day checks preceded the final contact-only fix; the headless lifecycle path is unchanged.",
+      "log": "lifecycle-day.log"
+    },
+    {
+      "command": "python3 tools/check_locales.py",
+      "result": "1,351 matching EN/FR/ZH keys, with literal menu/journal references resolving."
+    }
+  ],
+  "prerequisite_fixes": [
+    "Medicine/food fallback decisions honor existing household item claims; a helper keeps a physical handover route instead of throwing or consuming promised goods.",
+    "Changed working-age decisions exposed a real station swap deadlock in an unchanged older crowd save. Moving people with different destinations can use existing avoidance arcs; waiting/same-destination occupants, capsule collisions and exact service-arrival/payment rules remain authoritative. Failing-before focused test, smooth two-way arrivals, saved-crowd replay and stationary-occupant regression verify the fix.",
+    "Native generation/immigration and age-mutating verification fixtures keep consistent birth clocks. Browser sex0/1 maps to female/male meshes while unknown older native sex preserves the prior appearance."
+  ],
+  "limits": [
+    "M03.2–M03.4 and the entire M03 gate remain open. No complete guardianship, newborn housing/care financing or absence/succession claim is made.",
+    "Rendered family replay seeds a retained near-term pregnancy. It verifies native scheduling and continuation, not a 280-day unattended childcare campaign.",
+    "No free bed, cash, outfit, medical service or caregiver is invented by a birth. Missing real care still has normal needs consequences.",
+    "The original M00 audit is retained; B06/B07 current classification is partial, with active behavior instead of archive-only state.",
+    "This development checkpoint is not a shippable release; M32 remains the release gate."
+  ]
+}

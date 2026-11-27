@@ -4,6 +4,17 @@
 
 This is a development build, not a declaration that the complete accepted design has shipped. The reference-image fidelity and production polish have not been achieved. The former island/city and Creative mode are superseded by the dormitory-focused requirements in `requirements.md`.
 
+## Active families and native lifecycle (27 November 2026)
+
+**M03.1 is complete. M03 remains in progress; next M03.2.** The current starting commit was `e611793`, already completing M02. Source now lives at `/home/charlie/Documents/Codex/mega-dormitory`; the external-drive path was unavailable on this host. The normal launcher cache was reconfigured for this checkout without changing player save slots or the preserved browser prototype.
+
+- Browser birth clocks, parents, partners, pregnancy deadlines and fertility execute natively, including one-time activation of older imported native saves. Nearby adult partnerships require consent; future children require both partners' choices and actual contact. Pregnancy captures the father, lasts 280 game days, and persists through reload and separation.
+- A due birth creates one permanent, localized, zero-cash resident without inventing beds, belongings or care. Unsupported/climbing/transported mothers or unavailable safe space defer delivery while retaining the original due date and a visible retry. Death or emigration ends active maternal pregnancy while keeping historical parent IDs. Ageing, schooling eligibility, retirement and senescence use saved clocks; current cargo/medical commitments and earned wages survive retirement.
+- Family controls and birth frequency are available in English, French and Chinese. French setup text now determines control spacing. Medicine/food fallback honors promised supplies. A newly exposed destination-swap deadlock in the unchanged saved crowd now resolves through real sidestepping with all collision and service-arrival checks retained.
+- **29 focused lifecycle cases**, **30 physical cases**, all **30 native and 28 rendered suites** in the installed build, **four** address/undefined-behavior/leak suites, EN/FR hardware and ZH software journeys, normal startup and large/day save regressions pass. All **1,351** locale keys match. The default/day regressions did not form households; they demonstrate world/save stability, while seeded tests and rendered journeys prove lifecycle use.
+
+Complete guardian/dependent choices, financed physical childcare/housing/school access and unavailable caregiver/succession workflows remain **M03.2–M03.4**. B06/B07 parity is partial rather than archive-only; neither the whole M03 gate nor shippability is claimed. See [lifecycle rules](lifecycle.md) and [verification](evidence/lifecycle-verification.json).
+
 ## Coordinated household support and care (12 November 2026)
 
 - **M02.2** adds visible household requests for food, medicine and clothes: one consenting volunteer, one real item claim, an explicit private spending limit and current waiting reasons. Requests are learned through real contact or usable devices; an owner can inspect/retract a reservation on their own property. Neither membership nor caregiving pools money or private inventory.

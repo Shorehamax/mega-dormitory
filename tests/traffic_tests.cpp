@@ -104,6 +104,7 @@ static void worker(World &w, Id id, Role role, Id shop) {
   w.chooseJob(id, role, shop);
   auto &r = w.residents[id];
   r.age = 30;
+  w.lives[r.id].born = w.time - r.age * 31536000.;
   r.routine.shiftStart = 0;
   r.routine.shiftHours = 24;
   r.routine.daysOff = 0;

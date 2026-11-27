@@ -1,0 +1,61 @@
+Test project /home/charlie/.cache/mega-dormitory/native
+      Start  7: vulkan_family_lifecycle
+ 1/28 Test  #7: vulkan_family_lifecycle ...........   Passed    1.74 sec
+      Start  8: vulkan_skinning
+ 2/28 Test  #8: vulkan_skinning ...................   Passed    6.23 sec
+      Start  9: vulkan_skinning_software
+ 3/28 Test  #9: vulkan_skinning_software ..........   Passed    1.80 sec
+      Start 10: vulkan_autonomy_playthrough
+ 4/28 Test #10: vulkan_autonomy_playthrough .......   Passed    3.37 sec
+      Start 11: vulkan_construction_playthrough
+ 5/28 Test #11: vulkan_construction_playthrough ...   Passed   16.15 sec
+      Start 12: vulkan_queue_flow
+ 6/28 Test #12: vulkan_queue_flow .................   Passed    8.75 sec
+      Start 13: vulkan_body_discovery
+ 7/28 Test #13: vulkan_body_discovery .............   Passed    1.95 sec
+      Start 14: vulkan_crowd_camera
+ 8/28 Test #14: vulkan_crowd_camera ...............   Passed    4.34 sec
+      Start 15: vulkan_security_playthrough
+ 9/28 Test #15: vulkan_security_playthrough .......   Passed   32.53 sec
+      Start 16: vulkan_company_playthrough
+10/28 Test #16: vulkan_company_playthrough ........   Passed   11.25 sec
+      Start 17: vulkan_vehicle_playthrough
+11/28 Test #17: vulkan_vehicle_playthrough ........   Passed   36.95 sec
+      Start 18: vulkan_household_and_school
+12/28 Test #18: vulkan_household_and_school .......   Passed    5.58 sec
+      Start 19: vulkan_prison_rescue
+13/28 Test #19: vulkan_prison_rescue ..............   Passed    2.53 sec
+      Start 20: vulkan_chimney_and_cargo
+14/28 Test #20: vulkan_chimney_and_cargo ..........   Passed    3.54 sec
+      Start 21: vulkan_fire_spread
+15/28 Test #21: vulkan_fire_spread ................   Passed    3.79 sec
+      Start 22: vulkan_angled_construction
+16/28 Test #22: vulkan_angled_construction ........   Passed   17.11 sec
+      Start 23: vulkan_feedback_polish
+17/28 Test #23: vulkan_feedback_polish ............   Passed    2.97 sec
+      Start 24: vulkan_personal_estates
+18/28 Test #24: vulkan_personal_estates ...........   Passed    2.96 sec
+      Start 25: vulkan_cooperative_crew
+19/28 Test #25: vulkan_cooperative_crew ...........   Passed   24.98 sec
+      Start 26: vulkan_household_storage
+20/28 Test #26: vulkan_household_storage ..........   Passed    4.31 sec
+      Start 46: vulkan_social_history
+21/28 Test #46: vulkan_social_history .............   Passed    1.38 sec
+      Start 47: vulkan_body_control_transitions
+22/28 Test #47: vulkan_body_control_transitions ...   Passed    4.28 sec
+      Start 48: vulkan_custody_cell_interaction
+23/28 Test #48: vulkan_custody_cell_interaction ...   Passed   32.61 sec
+      Start 50: vulkan_information_delivery
+24/28 Test #50: vulkan_information_delivery .......   Passed    1.94 sec
+      Start 52: vulkan_personality_choices
+25/28 Test #52: vulkan_personality_choices ........   Passed    1.82 sec
+      Start 54: vulkan_social_history_journey
+26/28 Test #54: vulkan_social_history_journey .....   Passed    1.86 sec
+      Start 56: vulkan_daily_planning
+27/28 Test #56: vulkan_daily_planning .............   Passed    1.73 sec
+      Start 58: vulkan_household_care
+28/28 Test #58: vulkan_household_care .............   Passed    2.34 sec
+
+100% tests passed, 0 tests failed out of 28
+
+Total Test time (real) = 240.78 sec

@@ -86,9 +86,10 @@ static Id workshop(World &w) {
   throw std::runtime_error("Missing workshop");
 }
 static void builder(World &w, Id id, Id shop) {
-  w.chooseJob(id, Role::Builder, shop);
   auto &r = w.residents[id];
   r.age = 30;
+  w.lives[r.id].born = w.time - r.age * 31536000.;
+  w.chooseJob(id, Role::Builder, shop);
   r.routine.shiftStart = 0;
   r.routine.shiftHours = 24;
   r.routine.daysOff = 0;

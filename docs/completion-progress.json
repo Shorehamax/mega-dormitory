@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "plan_revision": 1,
-  "updated": "2026-11-26",
+  "updated": "2026-11-27",
   "title": "Mega Dormitory completion plan",
   "purpose": "A sequential plan for finishing the accepted game, not another unbounded list of possible improvements.",
   "baseline": {
@@ -25,8 +25,8 @@
   ],
   "current": {
     "milestone": "M03",
-    "task": "M03.1",
-    "next_action": "Continue the browser family, pregnancy, birth and lifecycle behavior in native worlds, starting with the B06 and B07 parity scenarios."
+    "task": "M03.2",
+    "next_action": "Complete persistent family/guardian/dependent relationships and age-appropriate needs and choices, building on the active birth clocks and parent/partner records from M03.1."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -825,7 +825,7 @@
       "id": "M03",
       "phase": "P1",
       "title": "Families, dependents and generational daily life",
-      "status": "ready",
+      "status": "in_progress",
       "depends_on": [
         "M02"
       ],
@@ -843,14 +843,21 @@
         "src/social.cpp",
         "src/education.cpp",
         "src/medicine.cpp",
-        "src/estates.cpp"
+        "src/estates.cpp",
+        "src/lifecycle.cpp",
+        "src/lifecycle_import.cpp",
+        "src/browser_import.cpp"
       ],
       "tasks": [
         {
           "id": "M03.1",
           "title": "Continue the accepted browser family/pregnancy/birth/lifecycle behaviour natively, based on the M00 parity inventory.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/lifecycle.md; docs/evidence/lifecycle-verification.json: exact B06/B07 birth clocks, parents/partners, consent, fertility, actual native birth identities and old-import activation.",
+            "29 lifecycle cases plus browser migration/reload and 30 physical cases: one zero-cash child at the saved deadline, stable parent/name IDs, 70-birth cohort, actual contact, safe maternal deferral, retirement commitments, death/departure and protected promises.",
+            "30 native + 28 installed rendered suites, four memory suites, EN/FR/ZH hardware/software family captures, default-size/day save regressions and normal launcher pass. Saved-crowd station swap repaired without altering the fixture or bypassing contacts."
+          ]
         },
         {
           "id": "M03.2",
@@ -2609,17 +2616,13 @@
     {
       "date": "2026-11-26",
       "change": "Completed M02.4 and passed all three M02 acceptance scenarios: unattended bought-meal pantry journey, safe private claims and interrupted support/delivery, and saved localized reasons with quiet service retries. M02 is complete; resume M03.1 native continuation of accepted browser family and lifecycle behavior."
+    },
+    {
+      "date": "2026-11-27",
+      "change": "Verified GitHub main and the clean relocated checkout at e611793, continuing after completed M02. Completed M03.1 active browser/native lifecycle, exact saved births and consent controls, with parallel audits and connected verification. Repaired promised-supply fallback and the saved-crowd station swap exposed by working-age rules. M03 remains in progress; next M03.2. The unavailable external-drive checkout was replaced by the existing /home/charlie/Documents/Codex/mega-dormitory checkout and the normal launcher cache was reconfigured; player saves and the browser prototype were preserved."
     }
   ],
   "open_defects": [
-    {
-      "id": "D-M00-02",
-      "severity": "P1",
-      "milestone": "M03",
-      "description": "Imported family, pregnancy and births remain archive-only and do not continue natively.",
-      "classification": "confirmed_incomplete_feature",
-      "evidence": "src/browser_import.cpp, include/mega/world.hpp"
-    },
     {
       "id": "D-M00-03",
       "severity": "P1",
@@ -2701,6 +2704,16 @@
       "evidence": "docs/body-control.md; docs/evidence/body-control-verification.json",
       "closed_on": "2026-11-07",
       "resolution": "Cell/warden interaction opens custody/report controls; authoritative custody blocks ordinary service and movement bypasses; booked legacy queue states recover in place. Shared body readiness, real escort/cell rendering, 29 physics and 60 security regressions verify the fix."
+    },
+    {
+      "id": "D-M00-02",
+      "severity": "P1",
+      "milestone": "M03",
+      "description": "Imported family, pregnancy and births remain archive-only and do not continue natively.",
+      "classification": "confirmed_incomplete_feature",
+      "evidence": "docs/lifecycle.md; docs/evidence/lifecycle-verification.json",
+      "closed_on": "2026-11-27",
+      "resolution": "M03.1 activates imported family/pregnancy/birth state and one-time archived native migration; pregnancies now continue through real saved native events. Broader guardianship and dependent care remain M03.2–M03.4."
     }
   ]
 }

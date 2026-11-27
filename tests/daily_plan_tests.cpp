@@ -610,6 +610,7 @@ int main() {
     quiet(w);
     auto &r = w.residents[0];
     r.age = 12;
+    w.lives[r.id].born = w.time - r.age * 31536000.;
     r.hunger = 1.1f;
     strip(w, ItemKind::Food);
     auto meal = add(w, 0, ItemKind::Food);
@@ -673,6 +674,7 @@ int main() {
     quiet(w);
     auto &r = w.residents[0];
     r.age = 12;
+    w.lives[r.id].born = w.time - r.age * 31536000.;
     r.happiness = .3f;
     auto school = facility(w, FacilityKind::School);
     auto &f = w.facilities[school];

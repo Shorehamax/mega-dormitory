@@ -51,6 +51,7 @@ World small() {
     place(w, r.id, {100 + r.id * 2.f, 0, 100});
     r.automatic = false;
     r.age = 25;
+    w.lives[r.id].born = w.time - r.age * 31536000.;
     r.role = Role::Unemployed;
     r.jobSite = r.employer = none;
     r.hunger = r.thirst = r.bladder = .1f;
@@ -218,6 +219,7 @@ int main() {
     place(w, 0, w.facilities[f].pos + Vec3{6, 0, 6});
     auto &r = w.residents[0];
     r.age = 12;
+    w.lives[r.id].born = w.time - r.age * 31536000.;
     r.automatic = true;
     require(w.educationDecision(0) && r.task == TaskKind::Service && r.target == f,
             "Student did not travel to class");

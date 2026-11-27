@@ -599,6 +599,8 @@ double estimatedBusinessReturn(const World &w, const Facility &f) {
 } // namespace
 
 void World::careerDecision(Id id) {
+  if (residents.at(id).age >= 70)
+    return;
   if (!canPlan(*this, id))
     return;
   const auto &r = residents[id];

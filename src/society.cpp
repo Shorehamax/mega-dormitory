@@ -335,6 +335,7 @@ void World::kill(Id id, Id killer, bool justified) {
   stopExtinguish(id);
   stopPersonalUse(id);
   r.alive = false;
+  lifecycleUnavailable(id);
   r.health = 0;
   r.activity = Activity::Dead;
   r.ladder = -1;
@@ -429,6 +430,7 @@ void World::depart(Id id) {
   if (stored != storageByItemOwner.end() && !stored->second.empty())
     throw std::runtime_error("storage.error.collect_before_departure");
   r.present = false;
+  lifecycleUnavailable(id);
   r.activity = Activity::Departed;
   pay(r.account, 0, accounts[r.account].balance, "emigration-outflow");
   if (residentHomes[id] != none) {
@@ -458,6 +460,7 @@ void World::validate() const {
   validatePhysics();
   validateAutonomy();
   validateHouseholds();
+  validateLifecycle();
   validateHouseholdSupplies();
   validateEducation();
   validateStorage();

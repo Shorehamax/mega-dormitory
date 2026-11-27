@@ -5,6 +5,7 @@
 #include <iostream>
 #include <numeric>
 #include <zlib.h>
+#include <zstd.h>
 using namespace mega;
 using nlohmann::json;
 static int passed = 0, failed = 0;
@@ -116,6 +117,34 @@ static std::filesystem::path file(const json &j, bool compressed = false) {
   return path;
 }
 static World imported(json j = fixture()) { return World::importBrowser(file(j)); }
+static void makeLegacyNative(const std::filesystem::path &path) {
+  std::ifstream in(path, std::ios::binary);
+  std::vector<char> bytes((std::istreambuf_iterator<char>(in)), {});
+  require(bytes.size() > 8, "Missing native migration fixture");
+  auto size = ZSTD_getFrameContentSize(bytes.data() + 8, bytes.size() - 8);
+  require(size != ZSTD_CONTENTSIZE_ERROR && size != ZSTD_CONTENTSIZE_UNKNOWN,
+          "Invalid native migration fixture");
+  std::vector<std::uint8_t> raw(size);
+  require(
+      !ZSTD_isError(ZSTD_decompress(raw.data(), raw.size(), bytes.data() + 8, bytes.size() - 8)),
+      "Cannot decode native migration fixture");
+  auto saved = json::from_cbor(raw);
+  for (auto field : {"lives", "births", "partnerships", "nextLifecycleAt", "lastLifecycleDay"})
+    saved.erase(field);
+  saved["config"].erase("fertility");
+  json retained = json::array();
+  for (const auto &event : saved["events"])
+    if (event.at("kind") != int(EventKind::LifecycleTick))
+      retained.push_back(event);
+  saved["events"] = std::move(retained);
+  raw = json::to_cbor(saved);
+  std::vector<char> compressed(ZSTD_compressBound(raw.size()));
+  auto written = ZSTD_compress(compressed.data(), compressed.size(), raw.data(), raw.size(), 3);
+  require(!ZSTD_isError(written), "Cannot encode native migration fixture");
+  std::ofstream out(path, std::ios::binary | std::ios::trunc);
+  out.write("MDORM001", 8);
+  out.write(compressed.data(), written);
+}
 static Id addItem(World &w, Id resident, ItemKind kind) {
   Item i;
   i.id = Id(w.items.size());
@@ -185,6 +214,8 @@ int main() {
     auto j = fixture();
     j["arrays"]["pregnant"][2] = 700;
     j["arrays"]["partner"][2] = 3;
+    j["arrays"]["partner"][3] = 2;
+    j["arrays"]["sex"][2] = 0;
     auto w = imported(j);
     auto path = std::filesystem::temp_directory_path() / "mega-import-native.mdsave";
     w.save(path);
@@ -195,8 +226,139 @@ int main() {
     require(json::parse(loaded.browserArchive)["arrays"]["pregnant"][2] == 700 &&
                 loaded.facilities[0].serving[0].price == 0,
             "Archived pregnancy or prepaid marker lost");
+    require(loaded.lives.at(2).pregnantUntil == 700 * 60 &&
+                loaded.lives.at(2).pregnancyFather == 3 && loaded.lives.at(3).partner == 2 &&
+                loaded.births == 2,
+            "Active native pregnancy or historical birth total lost");
     for (auto suffix : {"", ".bak", ".meta.json", ".bak.meta.json"})
       std::filesystem::remove(path.string() + suffix);
+  });
+  test("Browser family links and precise ages become native state with historical identities", [] {
+    auto j = fixture();
+    j["arrays"]["partner"][2] = 3;
+    j["arrays"]["partner"][3] = 2;
+    j["arrays"]["mother"][4] = 2;
+    j["arrays"]["father"][4] = 3;
+    j["arrays"]["born"][4] = 480 - 7.25 * 525600;
+    j["arrays"]["alive"][3] = 0;
+    j["params"] = {{"fertility", 2.5}};
+    j["marriages"] = 4;
+    auto w = imported(j);
+    require(w.lives.at(4).mother == 2 && w.lives.at(4).father == 3 &&
+                w.lives.at(4).born == (480 - 7.25 * 525600) * 60 && w.residents[4].age == 7,
+            "Kinship, exact birth time or historical relative was discarded");
+    require(w.config.fertility == 2.5f && w.partnerships == 4 && w.births == 2,
+            "Browser lifecycle rules or historical totals did not become native");
+    w.validate();
+  });
+  test("Imported scheduled pregnancy gives the same real birth after native save and reload", [] {
+    auto j = fixture();
+    j["arrays"]["sex"][2] = 0;
+    j["arrays"]["partner"][2] = 3;
+    j["arrays"]["partner"][3] = 2;
+    j["arrays"]["pregnant"][2] = 481;
+    j["params"] = {{"fertility", 0}};
+    auto w = imported(j);
+    for (auto &r : w.residents)
+      r.automatic = false;
+    auto path = std::filesystem::temp_directory_path() / "mega-import-family.mdsave";
+    w.save(path);
+    auto restored = World::load(path);
+    auto money = w.internalMoney();
+    w.advance(60);
+    restored.advance(60);
+    require(w.residents.size() == 9 && restored.residents.size() == 9 && w.births == 3 &&
+                restored.births == 3 && w.lives.at(8).mother == 2 && w.lives.at(8).father == 3 &&
+                w.lives.at(8).born == 481 * 60 && w.lives.at(2).pregnantUntil < 0,
+            "Imported pregnancy stayed archived, duplicated or lost parentage");
+    require(w.internalMoney() == money && restored.internalMoney() == money &&
+                w.accounts[w.residents[8].account].balance == 0 &&
+                w.names[8].en == restored.names[8].en && w.names[8].fr == restored.names[8].fr &&
+                w.names[8].zh == restored.names[8].zh && w.rng == restored.rng,
+            "Birth invented money or changed identity/random continuation across reload");
+    w.lifecycleTick();
+    require(w.residents.size() == 9 && w.births == 3, "A due imported birth replayed twice");
+    w.validate();
+    restored.validate();
+    for (auto suffix : {"", ".bak", ".meta.json", ".bak.meta.json"})
+      std::filesystem::remove(path.string() + suffix);
+  });
+  test("Legacy browser exports without optional family fields retain safe native defaults", [] {
+    auto j = fixture();
+    for (auto field : {"partner", "mother", "father", "pregnant", "born", "sex"})
+      j["arrays"].erase(field);
+    j.erase("births");
+    auto w = imported(j);
+    require(w.lives.size() == w.residents.size() && w.births == 0 && w.partnerships == 0 &&
+                w.config.fertility == 1,
+            "Legacy defaults fabricated family events");
+    for (const auto &[actor, life] : w.lives)
+      require(life.partner == none && life.mother == none && life.father == none &&
+                  life.pregnantUntil < 0 && w.residents[actor].age == 25,
+              "Legacy resident acquired invented relatives or pregnancy");
+    w.validate();
+  });
+  test("Older native imports activate archived pregnancy once and preserve later immigrants", [] {
+    auto j = fixture();
+    j["arrays"]["sex"][2] = 0;
+    j["arrays"]["partner"][2] = 3;
+    j["arrays"]["partner"][3] = 2;
+    j["arrays"]["pregnant"][2] = 481;
+    j["params"] = {{"fertility", 0}};
+    j["marriages"] = 3;
+    auto w = imported(j);
+    Id arrival = w.immigrate(8, 100000);
+    for (auto &r : w.residents)
+      r.automatic = false;
+    auto money = w.internalMoney();
+    auto path = std::filesystem::temp_directory_path() / "mega-import-legacy-family.mdsave";
+    w.save(path);
+    makeLegacyNative(path);
+    auto restored = World::load(path);
+    require(restored.residents.size() == 9 && restored.lives.size() == 9 &&
+                restored.lives.at(2).pregnantUntil == 481 * 60 &&
+                restored.lives.at(2).pregnancyFather == 3 && restored.births == 2 &&
+                restored.partnerships == 3 && restored.config.fertility == 0 &&
+                restored.lives.at(arrival).mother == none &&
+                restored.accounts[restored.residents[arrival].account].balance ==
+                    w.accounts[w.residents[arrival].account].balance,
+            "Archive migration lost pregnancy or substituted an immigrant identity");
+    restored.advance(60);
+    require(restored.residents.size() == 10 && restored.lives.at(9).mother == 2 &&
+                restored.births == 3 && restored.internalMoney() == money,
+            "Archived native pregnancy did not continue through a real scheduled birth");
+    restored.save(path);
+    auto again = World::load(path);
+    require(again.residents.size() == 10 && again.births == 3 &&
+                again.lives.at(2).pregnantUntil < 0 && again.internalMoney() == money,
+            "Retained archive replayed pregnancy or historical totals on second reload");
+    again.validate();
+    for (auto suffix : {"", ".bak", ".meta.json", ".bak.meta.json"})
+      std::filesystem::remove(path.string() + suffix);
+  });
+  test("Archived lifecycle migration can infer original count and rejects damaged references", [] {
+    auto w = imported();
+    w.lives.clear();
+    w.importReport.erase("residents");
+    w.restoreBrowserLifecycle();
+    w.rebuildLifecycle();
+    require(w.lives.size() == 8 && w.births == 2 && w.lives.at(0).mother == none,
+            "Archive without original-count report lost its identities");
+    auto original = w.browserArchive;
+    for (int kind = 0; kind < 4; ++kind) {
+      auto damaged = json::parse(original);
+      if (kind == 0)
+        damaged["arrays"]["mother"][0] = 999;
+      else if (kind == 1)
+        damaged["arrays"]["father"] = json::array({0});
+      else if (kind == 2)
+        damaged["births"] = -.5;
+      else
+        damaged["time"] = w.time / 60 + 1;
+      w.browserArchive = damaged.dump();
+      w.lives.clear();
+      rejects([&] { w.restoreBrowserLifecycle(); });
+    }
   });
   test("Prepaid service completes without taking money again", [] {
     auto w = imported();
@@ -274,6 +436,19 @@ int main() {
     bad([](auto &j) { j["facilities"][0]["type"] = "unknown"; });
     bad([](auto &j) { j["facilities"][0]["queue"].push_back({{"id", 0}, {"arrival", 475}}); });
     bad([](auto &j) { j["friendships"] = json::array({json::array({"0:999", 5})}); });
+    bad([](auto &j) { j["arrays"]["partner"][0] = 0; });
+    bad([](auto &j) { j["arrays"]["partner"][0] = 1; });
+    bad([](auto &j) { j["arrays"]["mother"][0] = .5; });
+    bad([](auto &j) { j["arrays"]["father"][0] = 8; });
+    bad([](auto &j) {
+      j["arrays"]["mother"][0] = 1;
+      j["arrays"]["father"][1] = 0;
+    });
+    bad([](auto &j) { j["arrays"]["pregnant"][0] = -.5; });
+    bad([](auto &j) { j["births"] = 2.5; });
+    bad([](auto &j) { j["marriages"] = -1; });
+    bad([](auto &j) { j["params"] = {{"fertility", -1}}; });
+    bad([](auto &j) { j["params"] = {{"fertility", 11}}; });
   });
   test("Damaged gzip and oversized files are rejected before conversion", [] {
     auto path = file(fixture(), true);

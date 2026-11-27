@@ -616,11 +616,16 @@ void World::moveCrowd(double seconds) {
       Vec3 next = moveCapsule(id, b.pos, delta);
       // Try clear, right-biased arcs when another body occupies the direct line.
       // This also handles the last metre into a queue, where the old steering stopped.
+      // A waiting occupant owns its destination. Someone crossing toward a different
+      // station must still be able to sidestep; otherwise two customers can each
+      // cover the other's goal forever. Capsule contacts remain authoritative.
       bool destinationOccupied = false;
       if (!vertical && length(r.route.back().p - b.pos) < 1.2f)
         for (Id other : nearbyResidents)
           if (other != id && residents[other].alive && residents[other].present &&
-              length(position(other) - r.route.back().p) < .58f) {
+              length(position(other) - r.route.back().p) < .58f &&
+              (residents[other].route.empty() ||
+               length(residents[other].route.back().p - r.route.back().p) < .58f)) {
             destinationOccupied = true;
             break;
           }

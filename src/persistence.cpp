@@ -10,7 +10,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Config, floors, population, seed
                                                 scarcity, startingCash, aggression, bedsPerFloor,
                                                 supplies, wardensPerThousand, layoutVersion,
                                                 floorWidth, floorDepth, lobbyWidth, lobbyDepth,
-                                                accidentRate)
+                                                accidentRate, fertility)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FloorPlan, width, depth, deck)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(InteriorWall, id, owner, floor, a, b, door, active)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(StructuralWork, id, actor, payer, workshop, escrow,
@@ -46,6 +46,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     vehicle, routine, ladder, ladderExit, ladderWait, ladderTarget, ladderDirection, ambulance,
     medicalDuty, carriedBy, bodyCarrying, medicalProvider, medicalTier, medicalUntil, infectedAt,
     immuneUntil, surrenderUntil, personality)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LifeState, born, partner, mother, father,
+                                                pregnantUntil, nextBirthAttempt, pregnancyFather, nextConception,
+                                                wantsChildren, proposedBy, proposalUntil)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Ambulance, id, provider, patient, medic, pilot,
                                                 guard, state, tier, pos, landing, route, readyAt)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Remains, resident, carrier, storage, worker,
@@ -122,7 +125,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HouseholdSupply, id, household, 
                                                 item, order, kind, state, created, expires,
                                                 nextAttempt, budget, spent, where, attempts, reason)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Household, id, founder, members, invitations,
-                                                 dependents)
+                                                dependents)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(EconomicVisit, kind, facility, counterparty, role,
                                                 price, shiftStart, expires)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
@@ -225,6 +228,11 @@ void World::save(const std::filesystem::path &path) const {
             {"accounts", accounts},
             {"ledger", ledger},
             {"residents", residents},
+            {"lives", lives},
+            {"births", births},
+            {"partnerships", partnerships},
+            {"nextLifecycleAt", nextLifecycleAt},
+            {"lastLifecycleDay", lastLifecycleDay},
             {"names", names},
             {"housing", housing},
             {"housingWorks", housingWorks},
@@ -480,6 +488,18 @@ static World readSave(const std::filesystem::path &path) {
     r.personalWaste = j["residents"][r.id].value("personalWaste", 0);
     r.fitness = std::clamp(j["residents"][r.id].value("fitness", 0.f), 0.f, 100.f);
   }
+  if (j.contains("lives")) {
+    j.at("lives").get_to(w.lives);
+    if (w.lives.size() != w.residents.size())
+      throw std::runtime_error("family.error.state");
+  }
+  else
+    w.restoreBrowserLifecycle();
+  w.births = j.value("births", w.births);
+  w.partnerships = j.value("partnerships", w.partnerships);
+  w.nextLifecycleAt = j.value("nextLifecycleAt", -1.0);
+  w.lastLifecycleDay = j.value("lastLifecycleDay", -1.0);
+  w.rebuildLifecycle();
   READ(names);
   READ(housing);
   if (j.contains("housingWorks"))
@@ -648,7 +668,7 @@ static World readSave(const std::filesystem::path &path) {
 #undef READ
   for (auto &e : j.at("events").get<std::vector<Event>>()) {
     if (!std::isfinite(e.time) || e.time < w.time || e.seq >= w.sequence || int(e.kind) < 0 ||
-        int(e.kind) > int(EventKind::VehicleTick))
+        int(e.kind) > int(EventKind::LifecycleTick))
       throw std::runtime_error("Invalid saved event");
     bool service = e.kind == EventKind::FinishService;
     if (e.id < 0 || std::size_t(e.id) >= (service ? w.facilities.size() : w.residents.size()) ||
@@ -668,6 +688,18 @@ static World readSave(const std::filesystem::path &path) {
       }
       used.insert(service.station);
     }
+  }
+  bool hasLifecycleEvent = false;
+  auto queuedEvents = w.events;
+  while (!queuedEvents.empty()) {
+    auto e = queuedEvents.top();
+    queuedEvents.pop();
+    if (e.kind == EventKind::LifecycleTick && e.time == w.nextLifecycleAt)
+      hasLifecycleEvent = true;
+  }
+  if (!hasLifecycleEvent) {
+    w.nextLifecycleAt = -1;
+    w.ensureLifecycleTick();
   }
   w.validate();
   return w;

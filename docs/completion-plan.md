@@ -4,11 +4,11 @@
 
 A sequential plan for finishing the accepted game, not another unbounded list of possible improvements.
 
-Updated: **2026-11-26** · Plan revision: **1**
+Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M03.1** — Continue the browser family, pregnancy, birth and lifecycle behavior in native worlds, starting with the B06 and B07 parity scenarios.
+**M03.2** — Complete persistent family/guardian/dependent relationships and age-appropriate needs and choices, building on the active birth clocks and parent/partner records from M03.1.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **3 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -217,11 +217,14 @@ Gate 3 evidence: A no-stock trip redirects to another station with a visible rea
 
 ### M03 — Families, dependents and generational daily life
 
-**Status:** ready · **Depends on:** M02 · **Phase:** P1
+**Status:** in_progress · **Depends on:** M02 · **Phase:** P1
 
 **Tasks**
 
-- [ ] **M03.1** Continue the accepted browser family/pregnancy/birth/lifecycle behaviour natively, based on the M00 parity inventory.
+- [x] **M03.1** Continue the accepted browser family/pregnancy/birth/lifecycle behaviour natively, based on the M00 parity inventory.
+  - Evidence: docs/lifecycle.md; docs/evidence/lifecycle-verification.json: exact B06/B07 birth clocks, parents/partners, consent, fertility, actual native birth identities and old-import activation.
+  - Evidence: 29 lifecycle cases plus browser migration/reload and 30 physical cases: one zero-cash child at the saved deadline, stable parent/name IDs, 70-birth cohort, actual contact, safe maternal deferral, retirement commitments, death/departure and protected promises.
+  - Evidence: 30 native + 28 installed rendered suites, four memory suites, EN/FR/ZH hardware/software family captures, default-size/day save regressions and normal launcher pass. Saved-crowd station swap repaired without altering the fixture or bypassing contacts.
 - [ ] **M03.2** Implement persistent family/guardian/dependent relationships, ageing and age-appropriate needs and choices.
 - [ ] **M03.3** Connect dependent care to actual caregivers, food, housing, school, medical access and household finances.
 - [ ] **M03.4** Handle caregiver absence, separation, death, emigration and succession without abandoned references or invented care.
@@ -234,7 +237,7 @@ Gate 3 evidence: A no-stock trip redirects to another station with a visible rea
 
 **Requirement coverage:** R07, R08, R10, R11, R24, R28, R29
 
-**Starting references:** [src/households.cpp](../src/households.cpp), [src/social.cpp](../src/social.cpp), [src/education.cpp](../src/education.cpp), [src/medicine.cpp](../src/medicine.cpp), [src/estates.cpp](../src/estates.cpp)
+**Starting references:** [src/households.cpp](../src/households.cpp), [src/social.cpp](../src/social.cpp), [src/education.cpp](../src/education.cpp), [src/medicine.cpp](../src/medicine.cpp), [src/estates.cpp](../src/estates.cpp), [src/lifecycle.cpp](../src/lifecycle.cpp), [src/lifecycle_import.cpp](../src/lifecycle_import.cpp), [src/browser_import.cpp](../src/browser_import.cpp)
 
 <a id="m04"></a>
 
@@ -959,7 +962,6 @@ Baseline classifications describe existing foundations; they are not completion 
 
 ## Open defects
 
-- **D-M00-02 (P1)** Imported family, pregnancy and births remain archive-only and do not continue natively. — owner M03
 - **D-M00-03 (P1)** Interior edits cannot yet create arbitrary partial slab openings with shared support/navigation/rendering. — owner M04
 - **D-M00-04 (P2)** Vehicles lack the accepted fuller rolling/support/overturning and furniture contact model. — owner M09
 - **D-M00-05 (P1)** Video work scores clip ordering but has no actual trim/timeline workflow. — owner M13
@@ -985,3 +987,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-12** — Completed M02.2: coordinated food/medicine/clothing requests, one volunteer/real item reservation, private affordability and computer/fare budgets, actual shops/couriers/pantry/handovers, consent-based dependent care and automatic owned consumption, owner withdrawal/theft/departure/cancellation, saved claims and legacy defaults. 35 focused cases, all 56 final installed suites, memory checks, EN/FR/ZH hardware/software journeys and large/day save regressions pass. Scripted replay input is isolated from live desktop controls. M02 stays active; resume M02.3 independent trade/career/business planning.
 - **2026-11-26** — Completed M02.3: protected fees and resale commitments, retained usable spares, physical job and business/lease visits with revalidated terms, saved savings goals, localized visit controls, and a stocked-workplace water fix found by the saved-crowd replay. M02 remains active; resume M02.4 on coherent replanning and the milestone gate.
 - **2026-11-26** — Completed M02.4 and passed all three M02 acceptance scenarios: unattended bought-meal pantry journey, safe private claims and interrupted support/delivery, and saved localized reasons with quiet service retries. M02 is complete; resume M03.1 native continuation of accepted browser family and lifecycle behavior.
+- **2026-11-27** — Verified GitHub main and the clean relocated checkout at e611793, continuing after completed M02. Completed M03.1 active browser/native lifecycle, exact saved births and consent controls, with parallel audits and connected verification. Repaired promised-supply fallback and the saved-crowd station swap exposed by working-age rules. M03 remains in progress; next M03.2. The unavailable external-drive checkout was replaced by the existing /home/charlie/Documents/Codex/mega-dormitory checkout and the normal launcher cache was reconfigured; player saves and the browser prototype were preserved.

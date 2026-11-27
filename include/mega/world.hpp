@@ -154,7 +154,7 @@ struct Config {
   int bedsPerFloor = 256;
   int layoutVersion = 2;
   int floorWidth = 512, floorDepth = 512, lobbyWidth = 640, lobbyDepth = 640;
-  float supplies = 1, accidentRate = 1;
+  float supplies = 1, accidentRate = 1, fertility = 1;
   int wardensPerThousand = 4;
   void validate(bool generation = true) const;
 };
@@ -275,8 +275,23 @@ enum class DailyNeed {
 };
 enum class DailyState { Covered, Planned, Ready, Waiting, Active };
 enum class PlanChange {
-  None, Closed, Unstaffed, Unsafe, Broken, NoStock, FullQueue, Access, Funds, Savings,
-  Unreachable, QueueTimeout, Needs, Illness, JobLost, HouseholdChanged, CourierChanged
+  None,
+  Closed,
+  Unstaffed,
+  Unsafe,
+  Broken,
+  NoStock,
+  FullQueue,
+  Access,
+  Funds,
+  Savings,
+  Unreachable,
+  QueueTimeout,
+  Needs,
+  Illness,
+  JobLost,
+  HouseholdChanged,
+  CourierChanged
 };
 struct DailyStep {
   DailyNeed need = DailyNeed::Food;
@@ -332,6 +347,16 @@ struct SocialChoice {
   double time = 0;
   bool willing = false;
   std::string reason = "choice.unavailable";
+};
+struct LifeState {
+  double born = 0;
+  Id partner = none, mother = none, father = none;
+  double pregnantUntil = -1, nextBirthAttempt = 0;
+  Id pregnancyFather = none;
+  double nextConception = 0;
+  bool wantsChildren = true;
+  Id proposedBy = none;
+  double proposalUntil = 0;
 };
 struct Resident {
   Id id = none, account = none, home = 0, employer = none, jobSite = none;
@@ -839,7 +864,8 @@ enum class EventKind {
   Release,
   FacilityTick,
   PhysicsTick,
-  VehicleTick
+  VehicleTick,
+  LifecycleTick
 };
 struct Event {
   double time = 0;
@@ -904,6 +930,22 @@ public:
   std::vector<Account> accounts;
   std::vector<Transfer> ledger;
   std::vector<Resident> residents;
+  std::map<Id, LifeState> lives;
+  double nextLifecycleAt = -1, lastLifecycleDay = -1;
+  std::uint64_t births = 0, partnerships = 0;
+  void rebuildLifecycle();
+  void restoreBrowserLifecycle();
+  void ensureLifecycleTick();
+  void lifecycleTick();
+  void lifecycleUnavailable(Id actor);
+  void familySocial(Id a, Id b);
+  bool closeFamily(Id a, Id b) const;
+  void proposePartnership(Id actor, Id other);
+  void acceptPartnership(Id actor);
+  void endPartnership(Id actor);
+  void setFamilyPlanning(Id actor, bool willing);
+  Id deliverBirth(Id mother);
+  void validateLifecycle() const;
   std::vector<Facility> facilities;
   std::vector<LocalName> names;
   std::vector<HousingUnit> housing;

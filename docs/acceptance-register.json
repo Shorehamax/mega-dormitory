@@ -1006,5 +1006,19 @@
     "Evidence/search, structural integrity and smoke are bounded gameplay models; scientific fluid simulation, an entire court system and deformable car bodies are not additional release blockers.",
     "Preserve historical browser counters as labelled pre-conversion history; never replay their transactions into native balances.",
     "Platform claims require real validation. Linux is primary; Windows remains a recorded plan gate, not verified support."
+  ],
+  "continuation_updates": [
+    {
+      "date": "2026-11-27",
+      "milestone": "M03",
+      "task": "M03.1",
+      "parity": [
+        "B06",
+        "B07"
+      ],
+      "current_classification": "partial",
+      "change": "Native family birth clocks, parent/partner records, consent, fertility and scheduled births execute, including archived older imports. The original M00 rows remain the historical audit baseline. Guardian/dependent choices, complete newborn care and unavailable caregiver workflows remain M03.2–M03.4.",
+      "evidence": "docs/evidence/lifecycle-verification.json"
+    }
   ]
 }

@@ -343,6 +343,37 @@ int main() {
     }
     w.validate();
   });
+  test("Pedestrians swap nearby walking destinations without locking or penetrating", [] {
+    auto w = small();
+    Vec3 first{100, 0, 100}, second{100, 0, 100.8f};
+    place(w, 0, first);
+    place(w, 1, second);
+    require(w.layout(0).supported(first) && w.layout(0).supported(second),
+            "Swap fixture is not on supported open geometry");
+    w.focus(0);
+    w.travel(0, second, TaskKind::None, none);
+    w.travel(1, first, TaskKind::None, none);
+    constexpr double frame = 1. / 30;
+    double gameFrame = frame * (1440 / w.config.dayMinutes);
+    for (int n = 0; n < 600; ++n) {
+      Vec3 a = w.position(0), b = w.position(1);
+      w.moveCrowd(gameFrame);
+      w.advance(gameFrame);
+      require(length(w.position(0) - a) <= .2f && length(w.position(1) - b) <= .2f,
+              "Destination swap teleported a pedestrian");
+      require(length(w.position(0) - w.position(1)) >= .57f,
+              "Destination swap disabled person collision");
+      require(w.layout(0).supported(w.position(0)) && w.layout(0).supported(w.position(1)),
+              "Destination swap left supported geometry");
+      if (length(w.position(0) - second) <= .1f && length(w.position(1) - first) <= .1f &&
+          w.residents[0].route.empty() && w.residents[1].route.empty())
+        break;
+    }
+    require(length(w.position(0) - second) <= .1f && length(w.position(1) - first) <= .1f &&
+                w.residents[0].route.empty() && w.residents[1].route.empty(),
+            "Nearby moving destinations left two pedestrians permanently locked");
+    w.validate();
+  });
   test("A pedestrian waits at an occupied destination instead of orbiting its occupant", [] {
     auto w = small();
     place(w, 0, {50, 0, 50});

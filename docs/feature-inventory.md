@@ -2,6 +2,10 @@
 
 Audited 3 November 2026 against native code `714b444` (planning checkpoint `1c77959`). Existing implementation is retained. This register freezes the remaining accepted scope; future sessions resume the tracker rather than repeating this audit.
 
+## Continuation after the inventory
+
+The tables below retain the M00 audit baseline. M03.1 (27 November 2026) now executes B06/B07 birth clocks, parent/partner records, fertility and scheduled births, including older native imports. Those parity targets are **partial** rather than archive-only in current code: age-appropriate guardianship, complete newborn care and caregiver disruption remain M03.2–M03.4. See [lifecycle rules and evidence](lifecycle.md) and the authoritative tracker.
+
 ## Browser reference
 
 `outputs/mega-dormitory` is the latest preserved accepted browser reference. Its source and scripts match `work/facility-revision` byte for byte; only README differs in the wider comparison. `work/routines-revision` predates the added amenities, free camera, physical queues and amenity migration. [File hashes and locations](prototype-manifest.json) identify all three without changing any copy.

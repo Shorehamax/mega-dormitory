@@ -1,0 +1,65 @@
+Test project /home/charlie/.cache/mega-dormitory/native
+      Start  2: world_invariants
+      Start 10: flexible_construction
+      Start 30: household_provisioning_and_care
+      Start 26: social_information_channels
+ 1/30 Test #30: household_provisioning_and_care ........   Passed    0.18 sec
+      Start 28: private_social_history
+ 2/30 Test #28: private_social_history .................   Passed    0.21 sec
+      Start 29: daily_resident_plans
+ 3/30 Test #26: social_information_channels ............   Passed    0.42 sec
+      Start 11: vehicle_traffic
+ 4/30 Test #29: daily_resident_plans ...................   Passed    0.17 sec
+      Start 27: personality_and_social_choices
+ 5/30 Test #27: personality_and_social_choices .........   Passed    0.18 sec
+      Start  3: asset_import
+ 6/30 Test #11: vehicle_traffic ........................   Passed    0.51 sec
+      Start 13: evidence_and_custody
+ 7/30 Test #13: evidence_and_custody ...................   Passed    0.41 sec
+      Start 24: vertical_fire_smoke_and_cargo
+ 8/30 Test #24: vertical_fire_smoke_and_cargo ..........   Passed    0.18 sec
+      Start 25: social_encounter_memory
+ 9/30 Test  #3: asset_import ...........................   Passed    0.93 sec
+      Start 18: cooperative_construction_contracts
+10/30 Test #25: social_encounter_memory ................   Passed    0.15 sec
+      Start 20: personal_estates_and_inheritance
+11/30 Test #20: personal_estates_and_inheritance .......   Passed    0.11 sec
+      Start  9: resident_autonomy
+12/30 Test #18: cooperative_construction_contracts .....   Passed    0.16 sec
+      Start 22: native_audio_output
+13/30 Test #22: native_audio_output ....................   Passed    0.08 sec
+      Start  7: persistent_body_physics
+14/30 Test #10: flexible_construction ..................   Passed    1.94 sec
+      Start 12: company_capital_and_expansion
+15/30 Test #12: company_capital_and_expansion ..........   Passed    0.11 sec
+      Start 17: household_storage_and_property
+16/30 Test  #9: resident_autonomy ......................   Passed    0.25 sec
+      Start 14: queue_flow_and_departures
+17/30 Test  #7: persistent_body_physics ................   Passed    0.17 sec
+      Start 23: presentation_events_and_pickup
+18/30 Test #17: household_storage_and_property .........   Passed    0.08 sec
+      Start 21: audio_and_preferences
+19/30 Test #23: presentation_events_and_pickup .........   Passed    0.05 sec
+      Start 16: fire_spread_and_property
+20/30 Test #21: audio_and_preferences ..................   Passed    0.05 sec
+      Start 15: education_and_training
+21/30 Test #16: fire_spread_and_property ...............   Passed    0.06 sec
+      Start  8: communal_washing
+22/30 Test #15: education_and_training .................   Passed    0.06 sec
+      Start  5: browser_migration_and_personal_items
+23/30 Test #14: queue_flow_and_departures ..............   Passed    0.20 sec
+      Start  4: multilingual_ui
+24/30 Test  #8: communal_washing .......................   Passed    0.07 sec
+      Start  6: localization_catalogues
+25/30 Test  #6: localization_catalogues ................   Passed    0.04 sec
+      Start 19: relocatable_runtime_paths
+26/30 Test #19: relocatable_runtime_paths ..............   Passed    0.00 sec
+      Start  1: families_and_lifecycle
+27/30 Test  #4: multilingual_ui ........................   Passed    0.06 sec
+28/30 Test  #5: browser_migration_and_personal_items ...   Passed    0.11 sec
+29/30 Test  #1: families_and_lifecycle .................   Passed    0.25 sec
+30/30 Test  #2: world_invariants .......................   Passed   15.74 sec
+
+100% tests passed, 0 tests failed out of 30
+
+Total Test time (real) =  15.75 sec

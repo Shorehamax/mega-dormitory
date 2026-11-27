@@ -46,6 +46,7 @@ World small() {
     r.activity = Activity::Idle;
     r.task = TaskKind::None;
     r.age = 30;
+    w.lives[r.id].born = w.time - r.age * 31536000.;
     r.routine.workSince = -1;
   }
   w.crowd.clear();
@@ -119,6 +120,7 @@ int main() {
     rejects([&] { w.buyShares(2, o, 1000); });
     phone(w, 2);
     w.residents[2].age = 12;
+    w.lives[2].born = w.time - w.residents[2].age * 31536000.;
     rejects([&] { w.buyShares(2, o, 1000); });
   });
   test("A buyer's lack of funds leaves money, title and reservation intact", [] {
