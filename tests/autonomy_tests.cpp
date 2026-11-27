@@ -103,6 +103,10 @@ static void arm(World &w, Id id = 0) {
   p.nextCareer = p.nextBusiness = p.nextListing = w.time + 86400 * 3;
   p.day = int(w.time / 86400);
 }
+static void finishWalk(World &w, Id id) {
+  require(!w.residents[id].route.empty(), "Expected a physical journey");
+  w.advance(w.residents[id].route.back().time - w.time + .01, 100000);
+}
 static void courier(World &w, Id shop, Id id = 2) {
   auto &r = w.residents[id];
   r.automatic = true;
@@ -228,6 +232,42 @@ int main() {
             "Price hike bypassed agreement");
     conserved(w);
   });
+  test("A secondhand purchase honors the personal commitments made while walking", [] {
+    auto w = small();
+    place(w, 0, {50, 0, 60});
+    place(w, 1, {65, 0, 60});
+    Id item = add(w, 1, ItemKind::Food);
+    w.listItem(1, item, 400);
+    arm(w);
+    w.householdShopping(0);
+    w.residentPlans[0].spentToday = 19900;
+    auto before = w.accounts[w.residents[0].account].balance;
+    finishWalk(w, 0);
+    require(w.items[item].carrier == 1 && w.accounts[w.residents[0].account].balance == before,
+            "A stale quote exceeded the daily purchase commitment");
+    conserved(w);
+  });
+  test("Repeated automatic resale lists spares without listing the last useful copy", [] {
+    auto w = small();
+    disableDevices(w, 0);
+    Id first = add(w, 0, ItemKind::Phone), second = add(w, 0, ItemKind::Phone);
+    arm(w);
+    auto &plan = w.residentPlans[0];
+    plan.nextShopping = plan.nextStorage = plan.nextHousehold = w.time + 86400;
+    plan.nextListing = w.time;
+    w.autonomyDecision(0);
+    require(w.items[first].askingPrice > 0 && w.items[second].askingPrice == 0,
+            "First sale did not retain a real working copy");
+    plan.nextListing = w.time;
+    w.autonomyDecision(0);
+    require(w.items[second].askingPrice == 0, "An open ad counted as the retained copy");
+    place(w, 1, w.position(0) + Vec3{1, 0, 0});
+    w.buyItem(1, first);
+    require(w.items[first].carrier == 1 && w.items[second].carrier == 0 &&
+                plan.action == AutonomyAction::Sold,
+            "Physical sale did not transfer only the surplus");
+    conserved(w);
+  });
   test("Plans and pending physical trades survive native save/reload", [] {
     auto w = small();
     place(w, 0, {50, 0, 60});
@@ -282,6 +322,25 @@ int main() {
             "Occupied terminal charged customer");
     conserved(w);
   });
+  test("Computer fees are part of the budget and are rechecked at arrival", [] {
+    auto w = small();
+    Id shopId = shop(w);
+    courier(w, shopId);
+    disableDevices(w, 0);
+    w.pay(0, w.residents[0].account, 30000, "test-device-savings");
+    place(w, 0, w.facilities[shopId].pos + Vec3{5, 0, 5});
+    w.residents[0].hunger = .1f;
+    arm(w);
+    w.householdShopping(0);
+    require(w.residents[0].task == TaskKind::ShoppingTerminal, "No budgeted terminal visit");
+    w.facilities[w.residents[0].target].price = 2000;
+    Money before = w.accounts[w.residents[0].account].balance;
+    finishWalk(w, 0);
+    require(w.orders.empty() && w.residents[0].terminal == none &&
+                w.accounts[w.residents[0].account].balance == before,
+            "Terminal charged before checking the combined budget");
+    conserved(w);
+  });
   test("Job seekers choose an actual funded vacancy and receive its shift and wage", [] {
     auto w = small();
     Id f = shop(w);
@@ -295,6 +354,9 @@ int main() {
     arm(w);
     w.residentPlans[0].nextCareer = w.time;
     w.careerDecision(0);
+    require(w.residents[0].task == TaskKind::EconomicVisit && w.residents[0].jobSite == none,
+            "Accepted the vacancy remotely");
+    finishWalk(w, 0);
     require(w.residents[0].jobSite == f && w.residents[0].role == Role::Vendor &&
                 w.residents[0].hourlyWage == 2000 &&
                 w.residents[0].employer == w.operatingAccount(f),
@@ -317,6 +379,48 @@ int main() {
     require(w.residents[0].role == Role::Unemployed, "Unfunded job was accepted");
     conserved(w);
   });
+  test("The first applicant to arrive takes the last real office desk", [] {
+    auto w = small();
+    Id office = w.nearestAt({0, 0, 0}, FacilityKind::Office);
+    for (auto &site : w.facilities)
+      site.hiring = site.id == office;
+    auto &f = w.facilities[office];
+    f.stations = 1;
+    f.opensAt = 9;
+    f.openHours = 8;
+    w.pay(0, w.operatingAccount(office), 500000, "test-payroll");
+    for (Id id : {0, 1}) {
+      place(w, id, f.pos + Vec3{4.f + 4.f * id, 0, 5});
+      arm(w, id);
+      w.residentPlans[id].nextCareer = w.time;
+      w.careerDecision(id);
+      require(w.residents[id].task == TaskKind::EconomicVisit, "Applicant could not start travel");
+    }
+    finishWalk(w, 0);
+    finishWalk(w, 1);
+    require(w.residents[0].jobSite == office && w.residents[1].jobSite == none &&
+                w.residentPlans[1].action == AutonomyAction::VisitChanged,
+            "An occupied desk accepted another worker on the same shift");
+    conserved(w);
+  });
+  test("Urgent needs interrupt a market visit without accepting the vacancy", [] {
+    auto w = small();
+    Id f = shop(w);
+    for (auto &site : w.facilities)
+      site.hiring = site.id == f;
+    place(w, 0, w.facilities[f].pos + Vec3{4, 0, 5});
+    arm(w);
+    w.residentPlans[0].nextCareer = w.time;
+    w.careerDecision(0);
+    require(w.residents[0].task == TaskKind::EconomicVisit, "Expected a job visit");
+    w.residents[0].thirst = 1.15f;
+    w.decide(0);
+    require(w.residents[0].jobSite == none && w.residents[0].task == TaskKind::Service &&
+                w.facilities[w.residents[0].target].kind == FacilityKind::Water &&
+                w.residentPlans[0].economicVisit.facility == none,
+            "An optional job visit blocked essential care");
+    conserved(w);
+  });
   test("A wealthy resident buys an operating business and earns only real subsequent fees", [] {
     auto w = small();
     Id f = w.nearestAt({0, 0, 0}, FacilityKind::Water);
@@ -332,15 +436,64 @@ int main() {
     auto seller = w.accounts[original].balance;
     auto cash = w.accounts[w.residents[0].account].balance;
     w.businessDecision(0);
+    require(w.residents[0].task == TaskKind::EconomicVisit && w.facilities[f].owner == original &&
+                w.accounts[w.residents[0].account].balance == cash,
+            "Bought a business without visiting");
+    finishWalk(w, 0);
     require(w.facilities[f].owner == w.residents[0].account &&
-                w.accounts[original].balance == seller + 100000 &&
+                w.accounts[original].balance == seller + 101000 &&
                 w.accounts[w.residents[0].account].balance == cash - 100000,
-            "Investment invented ownership or profit");
+             "Investment invented ownership or profit");
+    place(w, 4, w.facilities[f].pos + Vec3{0, 0, 2.4f});
+    w.joinQueue(4, f);
     double until = w.facilities[f].serving[0].until;
     w.advance(until - w.time + .01, 100000);
     require(w.accounts[w.residents[0].account].balance == cash - 100000 + 1000,
             "Business did not earn the real customer's payment");
     conserved(w);
+  });
+  test("Business savings and the uncharged visit survive reload; stale sales do not close", [] {
+    auto w = small();
+    Id f = w.nearestAt({0, 0, 0}, FacilityKind::Water);
+    for (auto &site : w.facilities)
+      site.askingPrice = site.id == f ? 100000 : 0;
+    w.facilities[f].price = 1000;
+    w.facilities[f].duration = 1800;
+    place(w, 0, w.facilities[f].pos + Vec3{4, 0, 5});
+    place(w, 3, w.facilities[f].pos + Vec3{0, 0, 2.4f});
+    w.joinQueue(3, f);
+    Id owner = w.facilities[f].owner, buyer = w.residents[0].account;
+    w.pay(buyer, 0, w.accounts[buyer].balance, "test-reset-savings");
+    w.pay(0, buyer, w.householdReserve(0) + 129999, "test-savings");
+    arm(w);
+    auto &plan = w.residentPlans[0];
+    plan.nextBusiness = w.time;
+    w.businessDecision(0);
+    require(plan.savingsTarget == f && plan.savingsGoal == 130000 && w.residents[0].route.empty(),
+            "Savings goal excluded operating money or committed funds early");
+    auto path = std::filesystem::temp_directory_path() / "mega-autonomy-business.mdsave";
+    w.save(path);
+    w = World::load(path);
+    require(w.residentPlans[0].savingsTarget == f && w.residentPlans[0].savingsGoal == 130000,
+            "Savings goal was not restored");
+    w.pay(0, buyer, 1, "test-savings-top-up");
+    w.residentPlans[0].nextBusiness = w.time;
+    w.businessDecision(0);
+    w.save(path);
+    w = World::load(path);
+    require(w.residents[0].task == TaskKind::EconomicVisit &&
+                w.residentPlans[0].economicVisit.price == 100000,
+            "Walking visit or quoted amount was not restored");
+    w.facilities[f].askingPrice = 100001;
+    auto cash = w.accounts[buyer].balance;
+    finishWalk(w, 0);
+    require(w.accounts[buyer].balance == cash && w.facilities[f].owner == owner &&
+                w.residentPlans[0].action == AutonomyAction::VisitChanged,
+            "A stale quote spent the customer's savings");
+    conserved(w);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".bak");
+    std::filesystem::remove(path.string() + ".meta.json");
   });
   test("Trusted neighbors hand over a spare meal while retaining their own reserve", [] {
     auto w = small();
@@ -462,6 +615,7 @@ int main() {
     w.facilities[source].staffNeeded = 1;
     w.chooseJob(0, Role::Vendor, source);
     w.residents[0].hourlyWage = 1500;
+    w.residents[0].routine.shiftStart = 14;
     Id debtor = w.residents[0].employer;
     w.pay(debtor, 0, w.accounts[debtor].balance, "test-employer-insolvency");
     w.residents[0].routine.wageClaims[debtor] = 30000;
@@ -475,6 +629,7 @@ int main() {
     arm(w);
     w.residentPlans[0].nextCareer = w.time;
     w.careerDecision(0);
+    finishWalk(w, 0);
     require(w.residents[0].jobSite == target && w.residents[0].routine.wageClaims[debtor] == 30000,
             "Changing jobs erased unpaid wages or trapped the worker");
     conserved(w);
@@ -501,6 +656,7 @@ int main() {
     arm(w);
     w.residentPlans[0].nextCareer = w.time;
     w.careerDecision(0);
+    finishWalk(w, 0);
     require(w.residents[0].role == Role::Vendor && w.residents[0].routine.shiftStart == 22 &&
                 w.residents[0].routine.sleepStart == 8,
             "Night worker kept a daytime schedule");
@@ -517,6 +673,7 @@ int main() {
     arm(w);
     w.residentPlans[0].nextCareer = w.time;
     w.careerDecision(0);
+    finishWalk(w, 0);
     require(w.residents[0].role == Role::Firefighter && w.residents[0].jobSite == f,
             "Self-service equipment flag prevented firefighter employment");
     conserved(w);
@@ -795,6 +952,18 @@ int main() {
     Id landlord = w.facilities[office].owner;
     Money cash = w.accounts[landlord].balance;
     w.businessDecision(actor);
+    require(w.companies.size() == before && !w.leasedWorkspaces.contains(office),
+            "Office leased before visiting");
+    w.offerWorkspace(w.facilities[office].manager, office, 4000);
+    finishWalk(w, actor);
+    require(w.companies.size() == before && !w.leasedWorkspaces.contains(office) &&
+                w.accounts[landlord].balance == cash,
+            "A repriced lease created a company or charged rent");
+    w.offerWorkspace(w.facilities[office].manager, office, 3000);
+    place(w, actor, w.facilities[office].pos + Vec3{4, 0, 5});
+    w.residentPlans[actor].nextBusiness = w.time;
+    w.businessDecision(actor);
+    finishWalk(w, actor);
     require(w.companies.size() == before + 1 && w.leasedWorkspaces.contains(office),
             "Founder did not create a funded tenant company");
     require(w.accounts[landlord].balance == cash + 3000 &&

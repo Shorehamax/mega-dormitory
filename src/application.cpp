@@ -2572,6 +2572,42 @@ public:
                       money(std::max<Money>(0, w.accounts[r.account].balance - reserve)),
                   14, hex(0xa5bfc4)) +
           10;
+      auto plan = w.residentPlans.find(selected);
+      if (plan != w.residentPlans.end()) {
+        const auto &p = plan->second;
+        const auto &visit = p.economicVisit;
+        if (r.task == TaskKind::EconomicVisit && visit.facility != none) {
+          const auto &f = w.facilities[visit.facility];
+          std::string details = t(facilityKey(f.kind)) + " #" + std::to_string(f.id + 1) + " · " +
+                                t("status.floor") + " " + std::to_string(f.floor + 1);
+          if (visit.kind == EconomicVisitKind::Interview)
+            details += " · " + t(roleKey(visit.role));
+          const char *label = visit.kind == EconomicVisitKind::Interview ? "autonomy.visit_job"
+                              : visit.kind == EconomicVisitKind::Purchase ? "autonomy.visit_buy"
+                                                                           : "autonomy.visit_lease";
+          const char *terms = visit.kind == EconomicVisitKind::Interview ? "info.wage"
+                              : visit.kind == EconomicVisitKind::Purchase ? "ownership.price"
+                                                                           : "company.rent";
+          y = ui.wrap(x, y, width,
+                      t(label) + " · " + details + " · " + t(terms) + " " +
+                          preciseMoney(visit.price),
+                      13, hex(0xc1cbb7)) + 12;
+          if (selected == w.player || w.config.mode == Mode::Cheat) {
+            if (ui.button("cancelEconomicVisit", {x, y, width, 34}, t("autonomy.skip_visit")))
+              w.interruptEconomicErrand(selected);
+            y += 42;
+          }
+        }
+        if (p.savingsTarget != none) {
+          const auto &f = w.facilities[p.savingsTarget];
+          Money saved = std::clamp<Money>(w.accounts[r.account].balance - reserve, 0, p.savingsGoal);
+          y = ui.wrap(x, y, width,
+                      t("autonomy.savings_goal") + " · " + t(facilityKey(f.kind)) + " #" +
+                          std::to_string(f.id + 1) + " · " + preciseMoney(saved) + " / " +
+                          preciseMoney(p.savingsGoal),
+                      13, hex(0xa5cbb9)) + 12;
+        }
+      }
       const auto daily = w.dailyPlan(selected);
       y = ui.wrap(x, y, width, t("daily.title"), 15, hex(0xc1cbb7)) + 10;
       y = ui.wrap(x, y, width, t("daily.policy"), 12, hex(0x8da5aa)) + 12;
@@ -2589,7 +2625,6 @@ public:
         }
         y = ui.wrap(x, y, width, line, 12, hex(0xa5bfc4)) + 10;
       }
-      auto plan = w.residentPlans.find(selected);
       if (plan != w.residentPlans.end()) {
         y = ui.wrap(x, y, width, t(autonomyKey(plan->second.action)), 13, hex(0xc1cbb7)) + 12;
         y = ui.wrap(
@@ -2617,6 +2652,9 @@ public:
             r.automatic = !r.automatic;
             if (r.automatic)
               w.schedule(w.time + 1, EventKind::Decide, selected);
+            else if (r.task == TaskKind::EconomicVisit || r.task == TaskKind::TradeMeet ||
+                     r.task == TaskKind::ShoppingTerminal)
+              w.interruptEconomicErrand(selected);
           });
         y += 42;
       }
@@ -7528,7 +7566,8 @@ int runApplication(int argc, char **argv) {
     bool lifeCapture = false, rescueCapture = false;
     Vec3 lifePrior{};
     float lifeMaxStep = 0;
-    Id playCourier = none, constructionJob = none;
+    Id playCourier = none, playBusiness = none, constructionJob = none;
+    Money playInvestmentCash = 0, playInvestmentMoney = 0;
     Id capitalCompany = none, capitalOffice = none, capitalOffer = none, capitalOrder = none;
     int capitalStage = 0, capitalFinish = 0;
     Id lawCase = none, lawItem = none, lawJail = none, lawReceipt = none;
@@ -8969,6 +9008,7 @@ int runApplication(int argc, char **argv) {
         auto &plan = w.residentPlans[w.player];
         plan.nextShopping = w.time;
         plan.nextCareer = plan.nextBusiness = plan.nextListing = w.time + 3 * 86400;
+        plan.nextRecreation = w.time + 86400;
         w.crowd.clear();
         w.travel(w.player, w.facilities[shop].pos + Vec3{0, 0, 3}, TaskKind::None, none);
         app.setFirstPerson(false);
@@ -10149,6 +10189,49 @@ int runApplication(int argc, char **argv) {
             if (!capture.empty())
               frameCapture = capture.parent_path() / (capture.stem().string() + "-handover.ppm");
           }
+        auto &buyer = w.residents[w.player];
+        auto &plan = w.residentPlans[w.player];
+        if (playStage == 3 && frames >= playHandoverFrame + 20) {
+          playBusiness = w.nearestAt(w.position(w.player), FacilityKind::Water);
+          auto &business = w.facilities.at(playBusiness);
+          for (auto &f : w.facilities)
+            f.askingPrice = f.id == playBusiness ? 50000 : 0;
+          business.price = 800;
+          business.duration = 1800;
+          Id customer = 1;
+          w.leaveQueue(customer);
+          w.clockOut(customer);
+          auto &visitor = w.residents[customer];
+          visitor.automatic = false;
+          visitor.pos = w.accessible(business.pos + Vec3{0, 0, 2.4f});
+          visitor.route.clear();
+          ++visitor.routeVersion;
+          visitor.activity = Activity::Idle;
+          visitor.task = TaskKind::None;
+          w.crowd.erase(customer);
+          w.joinQueue(customer, playBusiness);
+          w.pay(0, buyer.account, 200000, "playtest-investment-savings");
+          playInvestmentCash = w.accounts[buyer.account].balance;
+          playInvestmentMoney = w.internalMoney();
+          plan.nextBusiness = w.time;
+          w.businessDecision(w.player);
+          if (buyer.task != TaskKind::EconomicVisit || buyer.target != playBusiness ||
+              business.owner == buyer.account || w.accounts[buyer.account].balance != playInvestmentCash)
+            throw std::runtime_error("Business visit did not start without a prepayment");
+          playStage = 4;
+          std::cout << "PLAYTEST: walking to inspect and buy an operating business\n";
+          if (!capture.empty())
+            frameCapture = capture.parent_path() / (capture.stem().string() + "-business-visit.ppm");
+        }
+        if (playStage == 4 && buyer.task != TaskKind::EconomicVisit) {
+          if (w.facilities[playBusiness].owner != buyer.account || plan.lastBusiness != playBusiness ||
+              w.accounts[buyer.account].balance != playInvestmentCash - 50000 ||
+              w.internalMoney() != playInvestmentMoney)
+            throw std::runtime_error("Business visit did not settle the advertised price");
+          playStage = 5;
+          playHandoverFrame = frames;
+          std::cout << "PLAYTEST: arrived and paid the owner; protected funds remain\n";
+        }
         Id focus = playStage == 2 ? playCourier : w.player;
         if (playStage == 2)
           for (const auto &o : w.orders)
@@ -10158,7 +10241,7 @@ int runApplication(int argc, char **argv) {
             }
         app.cameraFocus = w.position(focus);
         app.currentFloor = std::clamp(int(app.cameraFocus.y / 3), 0, w.config.floors - 1);
-        if (playStage == 3 && frames >= playHandoverFrame + 60) {
+        if (playStage == 5 && frames >= playHandoverFrame + 20) {
           if (!capture.empty())
             app.frame(dt, capture);
           break;
@@ -10365,7 +10448,7 @@ int runApplication(int argc, char **argv) {
     }
     if (playAutonomy) {
       app.world->validate();
-      if (playStage != 3) {
+      if (playStage != 5) {
         for (const auto &o : app.world->orders)
           if (o.buyer == app.world->player) {
             std::cout << "PLAYTEST TRACE order=" << o.id << " state=" << int(o.state)
@@ -10381,10 +10464,10 @@ int runApplication(int argc, char **argv) {
           }
         if (!capture.empty())
           app.world->save(capture.string() + ".mdsave");
-        throw std::runtime_error("Autonomy playthrough did not complete a real delivery");
+        throw std::runtime_error("Autonomy playthrough did not finish delivery and business visit");
       }
-      std::cout << "PLAYTEST PASS: walking, budgeted checkout, real courier delivery, live UI and "
-                   "conserved state\n";
+      std::cout << "PLAYTEST PASS: walking, budgeted checkout, real courier delivery, on-site "
+                   "business purchase, live UI and conserved state\n";
     }
     if (playQueueFlow) {
       app.world->validate();

@@ -215,6 +215,35 @@ int main() {
     require(w.accounts[r.account].balance == cash - price, "Meal was not paid exactly once");
     w.validate();
   });
+  test("Workers use nearby stocked workplace water but do not defer urgent thirst", [] {
+    for (auto [stock, thirst] : {std::pair{100, .93f}, std::pair{0, .93f},
+                                 std::pair{100, 1.05f}}) {
+      auto w = small();
+      Id shop = site(w, FacilityKind::Shop);
+      site(w, FacilityKind::Water);
+      auto &work = w.facilities[shop];
+      work.staffRole = Role::Vendor;
+      work.staffNeeded = 1;
+      work.hiring = true;
+      work.stock = stock;
+      w.chooseJob(40, Role::Vendor, shop);
+      auto &r = w.residents[40];
+      r.routine.shiftStart = 0;
+      r.routine.shiftHours = 24;
+      r.routine.daysOff = 0;
+      r.automatic = true;
+      r.thirst = thirst;
+      place(w, 40, w.accessible(work.pos + Vec3{4, 0, -6}));
+      w.decide(40, false);
+      if (stock > 0 && thirst < 1)
+        require(r.task == TaskKind::Work && r.target == shop,
+                "A nearby stocked workplace was ignored");
+      else
+        require(r.task == TaskKind::Service && w.facilities[r.target].kind == FacilityKind::Water,
+                "The worker skipped essential water without a viable alternative");
+      w.validate();
+    }
+  });
   test("Idle customers use separate clear waiting destinations", [] {
     auto w = small();
     Id f = site(w);

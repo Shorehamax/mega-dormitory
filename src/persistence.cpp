@@ -122,12 +122,15 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HouseholdSupply, id, household, 
                                                 item, order, kind, state, created, expires,
                                                 nextAttempt, budget, spent, where, attempts, reason)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Household, id, founder, members, invitations,
-                                                dependents)
+                                                 dependents)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(EconomicVisit, kind, facility, counterparty, role,
+                                                price, shiftStart, expires)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     ResidentPlan, nextDaily, nextRecreation, plannedLeisure, nextShopping, nextCareer, nextBusiness,
     nextListing, tradeDeadline, lastCareer, reserve, spentToday, tradePrice, day, tradeRetries,
     order, tradeItem, seller, lastBusiness, wanted, action, nextHousehold, helpDeadline, helpTarget,
-    helpRetries, supply, storageItem, storageDeadline, nextStorage, storageGroup, nextEstate)
+    helpRetries, supply, storageItem, storageDeadline, nextStorage, storageGroup, nextEstate,
+    economicVisit, savingsTarget, savingsGoal)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Information, id, kind, channel, subject, origin,
                                                 via, suspect, observedAt, learnedAt, where, price,
                                                 stock, waiting, detail, available, locationKnown)

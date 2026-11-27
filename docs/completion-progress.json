@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "plan_revision": 1,
-  "updated": "2026-11-12",
+  "updated": "2026-11-26",
   "title": "Mega Dormitory completion plan",
   "purpose": "A sequential plan for finishing the accepted game, not another unbounded list of possible improvements.",
   "baseline": {
@@ -25,8 +25,8 @@
   ],
   "current": {
     "milestone": "M02",
-    "task": "M02.3",
-    "next_action": "Finish independent buying, selling, career changes, saving and small-business investment using actual affordability and travel."
+    "task": "M02.4",
+    "next_action": "Finish replanning when stock, staffing, queues, deliveries, jobs, health or household membership change; then verify the three M02 acceptance criteria."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -786,8 +786,11 @@
         {
           "id": "M02.3",
           "title": "Finish independent buying, selling, career changes, saving and small-business investment using actual affordability and travel.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/independent-economy-verification.json: physical job/business visits, real competing offers, budgeted trades, business savings, pending-save continuity and rendered verification.",
+            "docs/autonomy.md: player controls and private budget, travel, quote, settlement and saving rules."
+          ]
         },
         {
           "id": "M02.4",
@@ -2586,6 +2589,10 @@
     {
       "date": "2026-11-12",
       "change": "Completed M02.2: coordinated food/medicine/clothing requests, one volunteer/real item reservation, private affordability and computer/fare budgets, actual shops/couriers/pantry/handovers, consent-based dependent care and automatic owned consumption, owner withdrawal/theft/departure/cancellation, saved claims and legacy defaults. 35 focused cases, all 56 final installed suites, memory checks, EN/FR/ZH hardware/software journeys and large/day save regressions pass. Scripted replay input is isolated from live desktop controls. M02 stays active; resume M02.3 independent trade/career/business planning."
+    },
+    {
+      "date": "2026-11-26",
+      "change": "Completed M02.3: protected fees and resale commitments, retained usable spares, physical job and business/lease visits with revalidated terms, saved savings goals, localized visit controls, and a stocked-workplace water fix found by the saved-crowd replay. M02 remains active; resume M02.4 on coherent replanning and the milestone gate."
     }
   ],
   "open_defects": [

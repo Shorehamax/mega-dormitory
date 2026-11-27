@@ -446,7 +446,10 @@ void World::travel(Id id, Vec3 dest, TaskKind task, Id target) {
                : facilities[target].pos + (facilities[target].kind == FacilityKind::School
                                                ? Vec3{-1.5f, 0, -.6f}
                                                : Vec3{0, 0, -1.6f});
-  if (task != TaskKind::LiftWait && planLift(id, dest, task, target)) {
+  // Personal market errands are priced for walking; unexpected fares must not use rent money.
+  if (task != TaskKind::LiftWait && task != TaskKind::TradeMeet &&
+      task != TaskKind::ShoppingTerminal && task != TaskKind::EconomicVisit &&
+      planLift(id, dest, task, target)) {
     stopPersonalUse(id);
     return;
   }
@@ -597,6 +600,17 @@ void World::decide(Id id, bool scheduleNext) {
   }
   if (r.activity == Activity::Queuing && random() < .0002f)
     opportunisticTheft(id);
+  if (r.activity == Activity::Walking &&
+      (r.task == TaskKind::EconomicVisit || r.task == TaskKind::TradeMeet ||
+       r.task == TaskKind::ShoppingTerminal)) {
+    auto plan = residentPlans.find(id);
+    bool expired = plan != residentPlans.end() &&
+                   ((r.task == TaskKind::EconomicVisit && time > plan->second.economicVisit.expires) ||
+                    (r.task == TaskKind::TradeMeet && time > plan->second.tradeDeadline));
+    if (expired || r.thirst > .9f || r.hunger > .95f || r.health < 65 || r.bladder > .95f ||
+        r.energy < .25f || onShift(id) || sleepTime(id))
+      interruptEconomicErrand(id);
+  }
   if (r.activity != Activity::Idle && r.activity != Activity::Working &&
       r.activity != Activity::Sleeping)
     return;
@@ -714,7 +728,22 @@ void World::decide(Id id, bool scheduleNext) {
   if (r.activity == Activity::Working && !workWindow)
     clockOut(id);
   FacilityKind kind = r.thirst > .65f ? FacilityKind::Water : FacilityKind::Food;
-  if (r.hunger > (workWindow ? .85f : .57f) || r.thirst > (workWindow ? .9f : .65f)) {
+  bool detourForWater = r.thirst > (workWindow ? .9f : .65f);
+  if (detourForWater && workWindow && r.thirst < 1 && r.activity == Activity::Idle &&
+      accounts[r.account].balance >= 30) {
+    const auto &work = facilities[r.jobSite];
+    if (work.open && !work.demolished && work.stock > 0) {
+      try {
+        auto commute = walkingRoute(id, position(id), work.pos);
+        // Staff can drink from stocked workplace supplies once they clock in.
+        // Allow time for the next decision and don't defer urgent thirst.
+        detourForWater = r.thirst + (commute.back().time - time + 300) * .065 / 3600 >= 1;
+      } catch (const std::runtime_error &) {
+        // Keep the public water plan if the workplace cannot be reached.
+      }
+    }
+  }
+  if (r.hunger > (workWindow ? .85f : .57f) || detourForWater) {
     Id f = serviceChoice(id, kind);
     if (f != none && accounts[r.account].balance >= facilities[f].price) {
       travel(id, facilities[f].pos, TaskKind::Service, f);
@@ -1235,9 +1264,12 @@ void World::dispatch(const Event &e) {
 }
 void World::arrive(Id id) {
   auto &r = residents.at(id);
-  float arrivalRadius = r.task == TaskKind::Investigate || r.task == TaskKind::HouseholdMeet ? 2.5f
-                        : r.task == TaskKind::Service || r.task == TaskKind::Work            ? .68f
-                                                                                             : .08f;
+  float arrivalRadius =
+      r.task == TaskKind::Investigate || r.task == TaskKind::HouseholdMeet ? 2.5f
+      : r.task == TaskKind::Service || r.task == TaskKind::Work ||
+              r.task == TaskKind::EconomicVisit || r.task == TaskKind::ShoppingTerminal
+          ? .68f
+          : .08f;
   if (r.task == TaskKind::None && !r.route.empty() && crowd.contains(id))
     for (Id other : nearbyResidents)
       if (other != id && residents[other].alive && residents[other].present &&
@@ -1297,18 +1329,11 @@ void World::arrive(Id id) {
     finishHouseholdVisit(id);
   else if (task == TaskKind::TradeMeet)
     finishAutonomyTrade(id);
-  else if (task == TaskKind::ShoppingTerminal) {
-    // Availability can change while walking. A busy computer is normal, not a failed task.
-    try {
-      useTerminal(id, target, 5);
-      residentPlans[id].nextShopping = time;
-      residentPlans[id].action = AutonomyAction::NeedConnection;
-      schedule(time + 1, EventKind::Decide, id);
-    } catch (const std::runtime_error &) {
-      residentPlans[id].nextShopping = time + 900;
-      residentPlans[id].action = AutonomyAction::NeedConnection;
-    }
-  } else if (task == TaskKind::FireResponse) {
+  else if (task == TaskKind::ShoppingTerminal)
+    finishShoppingTerminal(id, target);
+  else if (task == TaskKind::EconomicVisit)
+    finishEconomicVisit(id, target);
+  else if (task == TaskKind::FireResponse) {
     if (!fires.at(target).out && !fires[target].contained)
       beginExtinguish(id, target);
   } else if (task == TaskKind::MedicalReach)

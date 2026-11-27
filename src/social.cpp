@@ -216,6 +216,8 @@ void World::buyItem(Id buyer, Id id) {
   i.seller = none;
   i.askingPrice = 0;
   itemOffers.erase(id);
+  if (auto plan = residentPlans.find(seller.id); seller.automatic && plan != residentPlans.end())
+    plan->second.action = AutonomyAction::Sold;
   rememberEncounter(buyer, seller.id, EncounterKind::Trade, .025f, .025f);
   log("trade.completed", buyer, id);
 }

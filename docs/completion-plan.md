@@ -4,11 +4,11 @@
 
 A sequential plan for finishing the accepted game, not another unbounded list of possible improvements.
 
-Updated: **2026-11-12** · Plan revision: **1**
+Updated: **2026-11-26** · Plan revision: **1**
 
 ## Current work
 
-**M02.3** — Finish independent buying, selling, career changes, saving and small-business investment using actual affordability and travel.
+**M02.4** — Finish replanning when stock, staffing, queues, deliveries, jobs, health or household membership change; then verify the three M02 acceptance criteria.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **2 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -183,7 +183,9 @@ Gate 3 evidence: Offline delivery survives a save interruption. After device acc
 - [x] **M02.2** Coordinate household purchases, shared supplies and care without merging private ownership or spending funds twice.
   - Evidence: docs/evidence/household-support-verification.json: 35 focused cases, final 56 installed/native/rendered suites, unattended caregiver/child purchase-delivery-consumption, unique real item claims, private budgets, ownership/consent, new/older saves and localized hardware/software verification.
   - Evidence: docs/household-support.md: player/NPC controls, real service/resource rules, permission/financial limits and remaining scope.
-- [ ] **M02.3** Finish independent buying, selling, career changes, saving and small-business investment using actual affordability and travel.
+- [x] **M02.3** Finish independent buying, selling, career changes, saving and small-business investment using actual affordability and travel.
+  - Evidence: docs/evidence/independent-economy-verification.json: physical job/business visits, real competing offers, budgeted trades, business savings, pending-save continuity and rendered verification.
+  - Evidence: docs/autonomy.md: player controls and private budget, travel, quote, settlement and saving rules.
 - [ ] **M02.4** Handle unavailable stock/staff, queues, interrupted delivery, job loss, illness and changing household membership with coherent replanning.
 
 **Gate — all must pass**
@@ -966,3 +968,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-10** — Completed M01.4 and passed the three M01 acceptance criteria: private contact/relationship/decision controls, full retained conversation pages and original-date report recall; integrated actual friendship/aid, hidden crime, paid device delivery and death/reload replay. All installed/native/rendered/memory/localization/continuation checks pass. M01 is complete; resume M02.1 daily provisioning plans.
 - **2026-11-11** — Completed M02.1: daily provisioning forecasts and real food/water/care/sanitation/clothing/cleaning/recreation actions around day/night shifts, travel/queues and sleep; protected leisure funds at entry/admission/checkout; clean-spare departure fix, saved cooldowns and old-save defaults. 37 focused cases, all 54 installed/native/rendered suites, three focused memory suites, EN/FR/ZH hardware/software journeys and default-size/full-day continuation pass. M02 remains active; resume M02.2 coordinated household purchases, shared supplies and care.
 - **2026-11-12** — Completed M02.2: coordinated food/medicine/clothing requests, one volunteer/real item reservation, private affordability and computer/fare budgets, actual shops/couriers/pantry/handovers, consent-based dependent care and automatic owned consumption, owner withdrawal/theft/departure/cancellation, saved claims and legacy defaults. 35 focused cases, all 56 final installed suites, memory checks, EN/FR/ZH hardware/software journeys and large/day save regressions pass. Scripted replay input is isolated from live desktop controls. M02 stays active; resume M02.3 independent trade/career/business planning.
+- **2026-11-26** — Completed M02.3: protected fees and resale commitments, retained usable spares, physical job and business/lease visits with revalidated terms, saved savings goals, localized visit controls, and a stocked-workplace water fix found by the saved-crowd replay. M02 remains active; resume M02.4 on coherent replanning and the milestone gate.

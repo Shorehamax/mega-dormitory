@@ -618,9 +618,10 @@ void World::validate() const {
   if (!residentValid(dormOwner) || !accountValid(dormAccount))
     throw std::runtime_error("Invalid owner");
   for (const auto &r : residents) {
-    if (int(r.task) < 0 || int(r.task) > int(TaskKind::BelongingCollect) ||
+    if (int(r.task) < 0 || int(r.task) > int(TaskKind::EconomicVisit) ||
         ((r.task == TaskKind::Service || r.task == TaskKind::Work || r.task == TaskKind::Escort ||
-          r.task == TaskKind::ShoppingTerminal || r.task == TaskKind::LeaveService) &&
+          r.task == TaskKind::ShoppingTerminal || r.task == TaskKind::LeaveService ||
+          r.task == TaskKind::EconomicVisit) &&
          !facilityValid(r.target)) ||
         ((r.task == TaskKind::DeliveryPickup || r.task == TaskKind::DeliveryDrop) &&
          (r.target < 0 || std::size_t(r.target) >= orders.size())) ||
@@ -746,7 +747,7 @@ void World::validate() const {
   for (auto &[id, j] : liftJourneys)
     if (!residentValid(id) || j.lift < 0 || std::size_t(j.lift) >= lifts.size() ||
         !std::isfinite(j.goal.x) || !std::isfinite(j.goal.y) || !std::isfinite(j.goal.z) ||
-        int(j.task) < 0 || int(j.task) > int(TaskKind::BelongingCollect) ||
+        int(j.task) < 0 || int(j.task) > int(TaskKind::EconomicVisit) ||
         j.task == TaskKind::LiftWait)
       throw std::runtime_error("Invalid lift journey");
   for (auto &r : residents)

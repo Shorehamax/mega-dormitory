@@ -335,10 +335,8 @@ std::vector<Vec3> World::floorPath(Vec3 from, Vec3 to, bool avoidHazards, Id veh
   throw std::runtime_error("No navigable route to this destination");
 }
 
-void World::routeTo(Id id, Vec3 dest) {
-  auto &r = residents.at(id);
-  Vec3 p = position(id);
-  const Vec3 start = p;
+std::vector<Waypoint> World::walkingRoute(Id id, Vec3 p, Vec3 dest) const {
+  const auto &r = residents.at(id);
   std::vector<Waypoint> planned{{p, time}};
   double at = time;
   auto point = [&](Vec3 next) {
@@ -368,7 +366,13 @@ void World::routeTo(Id id, Vec3 dest) {
     point(l.landing(ladder, dest.y));
   }
   path(dest);
-  r.pos = start;
+  return planned;
+}
+
+void World::routeTo(Id id, Vec3 dest) {
+  auto &r = residents.at(id);
+  auto planned = walkingRoute(id, position(id), dest);
+  r.pos = planned.front().p;
   r.route = std::move(planned);
   ++r.routeVersion;
   if (auto it = crowd.find(id); it != crowd.end()) {

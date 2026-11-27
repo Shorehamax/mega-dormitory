@@ -136,7 +136,8 @@ enum class TaskKind {
   StorageDeposit,
   StorageRent,
   CrewWork,
-  BelongingCollect
+  BelongingCollect,
+  EconomicVisit
 };
 enum class CrimeKind { QueueCutting, Assault, ExcessiveForce, Murder, Theft, Escape, Obstruction };
 enum class ProjectState { Proposed, AwaitingConsent, Funded, Working, Completed, Disputed };
@@ -254,7 +255,10 @@ enum class AutonomyAction {
   Cancelled,
   ParcelLost,
   HouseholdErrand,
-  Founded
+  Founded,
+  Listed,
+  Sold,
+  VisitChanged
 };
 enum class DailyNeed {
   Food,
@@ -282,6 +286,14 @@ struct DailyPlan {
   double commitment = 0;
   std::vector<DailyStep> steps;
 };
+enum class EconomicVisitKind { None, Interview, Purchase, Lease };
+struct EconomicVisit {
+  EconomicVisitKind kind = EconomicVisitKind::None;
+  Id facility = none, counterparty = none;
+  Role role = Role::Unemployed;
+  Money price = 0; // hourly wage, asking price, or daily rent
+  double shiftStart = 0, expires = 0;
+};
 struct ResidentPlan {
   double nextDaily = 0, nextRecreation = 0;
   Id plannedLeisure = none;
@@ -297,6 +309,9 @@ struct ResidentPlan {
   int helpRetries = 0;
   Id storageItem = none, storageGroup = none;
   double storageDeadline = 0, nextStorage = 0, nextEstate = 0;
+  EconomicVisit economicVisit;
+  Id savingsTarget = none;
+  Money savingsGoal = 0;
 };
 struct Personality {
   float generosity = .5f, conscience = .65f, courage = .5f, sociability = .5f;
@@ -1000,6 +1015,9 @@ public:
   bool dailyServiceAllowed(Id resident, Id facility, Money price) const;
   bool autonomyDecision(Id resident);
   void finishAutonomyTrade(Id resident);
+  void finishShoppingTerminal(Id resident, Id facility);
+  void finishEconomicVisit(Id resident, Id facility);
+  void interruptEconomicErrand(Id resident);
   void householdShopping(Id resident);
   void careerDecision(Id resident);
   void businessDecision(Id resident);
@@ -1274,6 +1292,7 @@ public:
   bool clearPosition(Vec3, float radius = .29f) const;
   Vec3 accessible(Vec3) const;
   std::vector<Vec3> floorPath(Vec3, Vec3, bool avoidHazards = true, Id vehicle = none) const;
+  std::vector<Waypoint> walkingRoute(Id, Vec3 from, Vec3 to) const;
   void routeTo(Id, Vec3);
   float walkingSpeed(Id, bool running = false) const;
   void exercise(Id, double seconds, float intensity);

@@ -1,0 +1,37 @@
+{
+  "recorded": "2026-11-26",
+  "task": "M02.3",
+  "milestone": "M02",
+  "code_predecessor": "12e349156fbbde06a16e74d075e956f616becadd",
+  "installed_executable_sha256": "0cf0440176c66ca9b6c1384c8de9ab4360088214b51ae2094dabf983a4852d69",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^resident_autonomy$'",
+      "result": "46 focused cases pass. They cover terminal fees in the daily shopping budget, in-person resale with one retained spare, purchased stock and courier escrow, last-desk competition, actual night shifts and unpaid claims, an urgent interruption, funded business and lease visits, changed quotes, and save/reload of savings and in-flight visits."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^(resident_autonomy|daily_resident_plans|household_provisioning_and_care|queue_flow_and_departures)$'",
+      "result": "4/4 suites pass with address, undefined-behavior and leak checks."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "result": "56/56 native and rendered suites pass with MEGA_VULKAN_TESTS=ON. The unchanged saved-crowd replay passes after checking that a stocked, reachable workplace satisfies moderately thirsty workers without deferring urgent thirst or relying on empty supplies."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --playtest-autonomy --lang <en|fr|zh> --width 1000 --height 720 --capture <path>",
+      "result": "The installed app passes in English and French on NVIDIA Vulkan and in Chinese with --software (llvmpipe). The replay observes the courier handover, a physically walked business visit and payment of the exact asking price on arrival. The captured visit panels show the correct floor, asking price and cancel action in all three languages. Relocated runtime verification, an ordinary installed startup and run.sh pass with isolated saves."
+    },
+    {
+      "command": "mega_dormitory --headless --mode cheat --autoplay --seconds 3600 --save <large-save>; mega_dormitory --headless --load <large-save> --seconds 60",
+      "result": "100,000 residents across 2,000 floors complete one hour, save, reload and run another minute; the internal balance remains 8,575,164,689 cents."
+    },
+    {
+      "command": "mega_dormitory --headless --mode cheat --autoplay --population 600 --floors 20 --seconds 86400 --save <day-save>; mega_dormitory --headless --load <day-save> --seconds 3600",
+      "result": "The 600-start world completes a day with 95 delivered orders, then reloads and continues for an hour. The earlier autonomy-final-verified-day save also loads and runs for an hour."
+    }
+  ],
+  "limits": [
+    "Investment projections summarize observed local demand and do not promise a return. Income is earned through existing services.",
+    "M02.4 remains open for coherent replanning across supply, staffing, delivery, jobs, illness and household changes. The combined M02 gate is not yet closed."
+  ]
+}
