@@ -452,6 +452,7 @@ void World::travel(Id id, Vec3 dest, TaskKind task, Id target) {
   if (task != TaskKind::LiftWait && task != TaskKind::TradeMeet &&
        task != TaskKind::ShoppingTerminal && task != TaskKind::EconomicVisit &&
        task != TaskKind::DependentVisit && task != TaskKind::DependentWalk &&
+       task != TaskKind::GuardianSuccession &&
        planLift(id, dest, task, target)) {
     stopPersonalUse(id);
     return;
@@ -518,6 +519,8 @@ void World::decide(Id id, bool scheduleNext) {
   if (scheduleNext)
     schedule(time + 180 + random() * 120, EventKind::Decide, id);
   if (r.age < 18) {
+    if (lives.at(id).formerGuardian != none)
+      successionDecision(id);
     if (lives.at(id).careEscort != none)
       advanceDependentVisit(id);
     else if (!r.automatic)
@@ -555,6 +558,9 @@ void World::decide(Id id, bool scheduleNext) {
     if (r.task == TaskKind::DependentVisit)
       return;
   }
+  if (r.task == TaskKind::GuardianSuccession &&
+      (r.thirst > .95f || r.hunger > 1.05f || r.health < 65))
+    cancelSuccession(r.target);
   bool illness = r.health < 65 && r.hunger < .95f && r.thirst < .95f;
   Id clinic = illness ? serviceChoice(id, FacilityKind::Infirmary) : none;
   if (r.leaving) {
@@ -1388,6 +1394,12 @@ void World::arrive(Id id) {
       : r.task == TaskKind::DeliveryPickup ? near(id, items[orders[r.target].item].pos)
       : r.task == TaskKind::DeliveryDrop   ? canHandOverDelivery(id, orders[r.target].buyer)
                                            : false;
+  if (r.task == TaskKind::GuardianSuccession ||
+      (r.task == TaskKind::DependentVisit && !lives.at(r.target).careStarted)) {
+    Vec3 child = position(r.target);
+    closeHandover = near(id, child, 2.f) &&
+                    lineOfSight(position(id) + Vec3{0, 1.4f, 0}, child + Vec3{0, .8f, 0});
+  }
   if (!closeHandover && !r.route.empty() &&
       (r.route.back().time > time + .01 ||
        (crowd.contains(id) && length(position(id) - r.route.back().p) > arrivalRadius))) {
@@ -1407,6 +1419,17 @@ void World::arrive(Id id) {
     advanceDependentVisit(target);
   } else if (task == TaskKind::DependentWalk) {
     advanceDependentVisit(id);
+  } else if (task == TaskKind::GuardianSuccession) {
+    if (lives.at(target).successor == id) {
+      if (r.automatic) {
+        try {
+          assumeGuardianship(id, target);
+        } catch (const std::runtime_error &) {
+          cancelSuccession(target);
+        }
+      } else
+        cancelSuccession(target);
+    }
   } else if (task == TaskKind::Service) {
     auto &f = facilities[target];
     auto problem = r.automatic ? serviceProblem(id, target, true) : PlanChange::None;

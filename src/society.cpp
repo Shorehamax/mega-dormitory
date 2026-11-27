@@ -623,7 +623,7 @@ void World::validate() const {
   if (!residentValid(dormOwner) || !accountValid(dormAccount))
     throw std::runtime_error("Invalid owner");
   for (const auto &r : residents) {
-    if (int(r.task) < 0 || int(r.task) > int(TaskKind::DependentWalk) ||
+    if (int(r.task) < 0 || int(r.task) > int(TaskKind::GuardianSuccession) ||
         ((r.task == TaskKind::Service || r.task == TaskKind::Work || r.task == TaskKind::Escort ||
           r.task == TaskKind::ShoppingTerminal || r.task == TaskKind::LeaveService ||
           r.task == TaskKind::EconomicVisit) &&
@@ -645,7 +645,8 @@ void World::validate() const {
         (r.task == TaskKind::Investigate &&
          (r.target < 0 || std::size_t(r.target) >= incidents.size())))
       throw std::runtime_error("Invalid resident task");
-    if ((r.task == TaskKind::DependentVisit || r.task == TaskKind::DependentWalk) &&
+    if ((r.task == TaskKind::DependentVisit || r.task == TaskKind::DependentWalk ||
+         r.task == TaskKind::GuardianSuccession) &&
         (!residentValid(r.target) || r.target == r.id))
       throw std::runtime_error("Invalid dependent care task");
     if (r.task == TaskKind::BelongingCollect && !itemValid(r.target))

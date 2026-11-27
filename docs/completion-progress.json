@@ -24,9 +24,9 @@
     "Creative mode (superseded by Survival, Manager and Cheat)"
   ],
   "current": {
-    "milestone": "M03",
-    "task": "M03.4",
-    "next_action": "Keep private care and dependent needs consistent through absence, family or household separation, death and emigration; allow a qualified adult to take over in person and verify the complete M03 gate."
+    "milestone": "M04",
+    "task": "M04.1",
+    "next_action": "Finish placement and editing of rooms, walls and doorways, beds, storage, facilities and work areas on supported footprints, preserving occupancy, real access and existing construction agreements."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -825,7 +825,7 @@
       "id": "M03",
       "phase": "P1",
       "title": "Families, dependents and generational daily life",
-      "status": "in_progress",
+      "status": "complete",
       "depends_on": [
         "M02"
       ],
@@ -845,6 +845,7 @@
         "src/medicine.cpp",
         "src/estates.cpp",
         "src/lifecycle.cpp",
+        "src/dependent_care.cpp",
         "src/lifecycle_import.cpp",
         "src/browser_import.cpp"
       ],
@@ -880,8 +881,11 @@
         {
           "id": "M03.4",
           "title": "Handle caregiver absence, separation, death, emigration and succession without abandoned references or invented care.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/m03-completion-verification.json: interrupted escorted care, kept private guardianship through separation, a lost household agreement, released sponsored services at death, and persistent in-person succession after emigration.",
+            "docs/lifecycle.md: localized vacancy, availability and succession controls, old-save normalization, and physical live replay."
+          ]
         }
       ],
       "acceptance": [
@@ -889,16 +893,23 @@
         "Birth, ageing and death continue through saves and migrated browser fixtures with consistent identities and names.",
         "Family features satisfy the retained prototype scenarios instead of merely retaining their data in an archive."
       ],
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/m03-completion-verification.json: complete M03 gate and connected household, clinic, school, save, migration and rendering checks.",
+        "docs/evidence/lifecycle-verification.json, docs/evidence/guardianship-verification.json and docs/evidence/dependent-care-verification.json: earlier lifecycle checkpoints."
+      ],
       "blocker": null,
-      "acceptance_evidence": [],
-      "completed_on": null
+      "acceptance_evidence": [
+        "The rendered family visit purchases and consumes one real staffed meal. Focused cases exercise clinical treatment, leases, schooling, interrupted care and deprivation; see docs/evidence/m03-completion-verification.json acceptance[0].",
+        "Birth clocks, ageing, death, names and kinship survive native reload and browser activation without duplicate births; see docs/evidence/m03-completion-verification.json acceptance[1].",
+        "B06/B07 execute in the native scheduler and provide actual care and successor visits instead of archived records alone; see docs/evidence/m03-completion-verification.json acceptance[2]."
+      ],
+      "completed_on": "2026-11-27"
     },
     {
       "id": "M04",
       "phase": "P2",
       "title": "Arbitrary supported interior layouts and partial floor edits",
-      "status": "pending",
+      "status": "ready",
       "depends_on": [
         "M03"
       ],
@@ -2634,6 +2645,10 @@
     {
       "date": "2026-11-27",
       "change": "Completed M03.3: physical dependent care, staffed lessons and treatment, reachable bed leases, and permission to spend above the guardian's protected reserve. Verified real checkout, reload, interruption and deprivation. Next M03.4 handles unavailable caregivers and succession."
+    },
+    {
+      "date": "2026-11-27",
+      "change": "Completed M03.4 and the M03 acceptance gate: unavailable caregivers stop visits, deaths and emigration vacate guardianship, and successors must meet the child. Care, save/browser lifecycle and localized rendered succession passed. M04.1 now starts supported interior placement and editing."
     }
   ],
   "open_defects": [

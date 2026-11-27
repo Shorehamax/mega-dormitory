@@ -293,10 +293,14 @@ bool World::dependentCareDecision(Id child) {
 }
 
 std::string World::dependentCareStatus(Id child) const {
+  const auto &life = lives.at(child);
+  if (life.formerGuardian != none)
+    return life.successor == none ? "family.guardianship_vacant" : "family.successor_en_route";
   Id guardian = guardianOf(child);
   if (guardian == none)
-    return "family.no_guardian";
-  const auto &life = lives.at(child);
+    return life.guardian == none ? "family.no_guardian" : "family.guardian_unavailable";
+  if (!canAttend(*this, guardian))
+    return "family.guardian_unavailable";
   if (life.careEscort != none)
     return life.careBed ? "family.care_bed_trip" : "family.care_service_trip";
   if (residentHomes[child] == none)

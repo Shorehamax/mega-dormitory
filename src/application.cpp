@@ -2613,10 +2613,13 @@ public:
         Id guardian = w.guardianOf(selected);
         y = ui.wrap(x, y, width,
                     t("family.guardian") + " · " +
-                        (guardian == none ? t("family.no_guardian") : familyName(guardian)),
+                        (guardian != none ? familyName(guardian)
+                         : life.guardian != none ? familyName(life.guardian)
+                                                 : t("family.no_guardian")),
                     13, hex(0xc1cbb7)) + 8;
-        if (guardian != none)
-          y = ui.wrap(x, y, width, t(w.dependentCareStatus(selected)), 12, hex(0x8da5aa)) + 8;
+        auto status = w.dependentCareStatus(selected);
+        if (status != "family.no_guardian")
+          y = ui.wrap(x, y, width, t(status), 12, hex(0x8da5aa)) + 8;
       }
       if (life.pregnantUntil >= 0)
         y = ui.wrap(x, y, width,
@@ -2678,7 +2681,9 @@ public:
           std::vector<Id> relatives;
           for (const auto &[id, record] : w.lives)
             if (record.mother == selected || record.father == selected ||
-                record.guardianCandidate == selected || w.guardianOf(id) == selected)
+                record.guardianCandidate == selected || w.guardianOf(id) == selected ||
+                (familyControl && record.formerGuardian != none &&
+                 w.canAssumeGuardianship(selected, id)))
               relatives.push_back(id);
           if (relatives.empty())
             y = ui.wrap(x, y, width, t("family.no_children"), 12, hex(0x8da5aa)) + 10;
@@ -2694,7 +2699,15 @@ public:
                         13, hex(0xa5bfc4)) + 8;
             if (!familyControl || !r.alive || !r.present)
               continue;
-            if (record.guardianCandidate == selected && record.guardianOfferUntil >= w.time) {
+            if (record.formerGuardian != none && w.canAssumeGuardianship(selected, child)) {
+              y = ui.wrap(x, y, width, t(w.dependentCareStatus(child)), 12, hex(0x8da5aa)) + 8;
+              if (w.near(selected, w.position(child), 2.5f)) {
+                if (ui.button("familySuccessor" + std::to_string(child), {x, y, width, 32},
+                              t("family.guardianship_assume")))
+                  act([&] { w.assumeGuardianship(selected, child); });
+                y += 40;
+              }
+            } else if (record.guardianCandidate == selected && record.guardianOfferUntil >= w.time) {
               if (ui.button("familyGuardianAccept" + std::to_string(child), {x, y, width, 32},
                             t("family.guardian_accept")))
                 act([&] { w.acceptGuardianship(selected, child); });
@@ -7724,6 +7737,7 @@ int runApplication(int argc, char **argv) {
     Id familyChild = none;
     Id familyKitchen = none;
     int familyKitchenStock = 0;
+    bool familyCareFinished = false;
     int familyFinished = -1;
     Money familyMoney = 0, familyMotherCash = 0, familyFatherCash = 0;
     double familyDue = 0;
@@ -9865,7 +9879,7 @@ int runApplication(int argc, char **argv) {
           app.drawerOpen = app.householdOpen = true;
           app.drawerSlide = 1;
           app.tab = 0;
-          app.scrollOffset = 850;
+          app.scrollOffset = 825;
           app.cameraFocus = app.world->position(familyChild);
           app.currentFloor = app.world->facilities[familyKitchen].floor;
           app.distance = 20;
@@ -9881,7 +9895,24 @@ int runApplication(int argc, char **argv) {
             frameCapture = capture.parent_path() / (capture.stem().string() + "-newborn.ppm");
         } else if (familyChild != none && familyFinished < 0) {
           app.cameraFocus = w.position(familyChild);
-          if (w.residents[familyChild].hunger < .4f && w.lives.at(familyChild).careEscort == none) {
+          if (!familyCareFinished && w.residents[familyChild].hunger < .4f &&
+              w.lives.at(familyChild).careEscort == none) {
+            const auto &kitchen = w.facilities[familyKitchen];
+            if (w.accounts[w.residents[0].account].balance != familyMotherCash ||
+                w.accounts[w.residents[1].account].balance != familyFatherCash - kitchen.price ||
+                kitchen.stock != familyKitchenStock - 1 || w.internalMoney() != familyMoney)
+              throw std::runtime_error("Family replay meal did not settle exactly once");
+            familyCareFinished = true;
+            w.kill(1);
+            if (w.guardianOf(familyChild) != none || w.lives.at(familyChild).formerGuardian != 1)
+              throw std::runtime_error("Family replay kept a dead guardian");
+            if (!capture.empty())
+              frameCapture = capture.parent_path() / (capture.stem().string() + "-vacant.ppm");
+            Vec3 meeting = w.accessible(w.position(familyChild) + Vec3{1.1f, 0, 0});
+            w.travel(0, meeting, TaskKind::None, none);
+          } else if (familyCareFinished && w.residents[0].route.empty() &&
+                     w.near(0, w.position(familyChild), 2.5f)) {
+            w.assumeGuardianship(0, familyChild);
             familyFinished = frames;
             app.paused = true;
             w.validate();
@@ -10679,10 +10710,8 @@ int runApplication(int argc, char **argv) {
       auto &w = *app.world;
       if (familyFinished < 0 || familyChild == none || w.residents.size() != 41 ||
           w.births != familyBirths + 1 || w.internalMoney() != familyMoney ||
-          w.accounts[w.residents[0].account].balance != familyMotherCash ||
-          w.accounts[w.residents[1].account].balance !=
-              familyFatherCash - w.facilities[familyKitchen].price ||
-          w.facilities[familyKitchen].stock != familyKitchenStock - 1 ||
+          w.guardianOf(familyChild) != 0 || w.residents[1].alive ||
+          w.lives.at(familyChild).mother != 0 || w.lives.at(familyChild).father != 1 ||
           w.accounts[w.residents[familyChild].account].balance != 0)
         throw std::runtime_error(
             "Family lifecycle failed: finished=" + std::to_string(familyFinished) + " child=" +
@@ -10693,7 +10722,8 @@ int runApplication(int argc, char **argv) {
             " money_delta=" + std::to_string(w.internalMoney() - familyMoney));
       std::cout << "FAMILY PLAYTEST PASS: physical consent; scheduled newborn with parents and "
                     "localized names; save/reload without duplicate birth; a guardian walked with "
-                    "the child to a staffed kitchen and paid for one meal; family panels\n";
+                    "the child to a staffed kitchen and paid for one meal; death vacated "
+                    "guardianship and the other parent accepted in person; family panels\n";
     }
     if (playCoord) {
       auto &w = *app.world;

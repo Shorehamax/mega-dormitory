@@ -22,15 +22,23 @@ void clearGuardianOffer(LifeState &life) {
   life.guardianOfferedBy = life.guardianCandidate = none;
   life.guardianOfferUntil = 0;
 }
-bool guardianMeeting(const World &w, Id guardian, Id child, Id candidate) {
+bool meetsChild(const World &w, Id adult, Id child) {
   const auto &dependent = w.residents.at(child);
-  return meeting(w, guardian, candidate) && dependent.alive && dependent.present &&
+  return available(w, adult) && dependent.alive && dependent.present &&
          !dependent.leaving && dependent.lift == none && dependent.vehicle == none &&
          dependent.ambulance == none && dependent.carriedBy == none &&
-         !w.looseBodies.contains(child) && w.near(guardian, w.position(child), 2.5f) &&
-         w.near(candidate, w.position(child), 2.5f) &&
-         w.lineOfSight(w.position(candidate) + Vec3{0, 1.3f, 0},
+         !w.inCustody(child) && !w.looseBodies.contains(child) &&
+         w.near(adult, w.position(child), 2.5f) &&
+         w.lineOfSight(w.position(adult) + Vec3{0, 1.3f, 0},
                        w.position(child) + Vec3{0, .7f, 0});
+}
+bool guardianMeeting(const World &w, Id guardian, Id child, Id candidate) {
+  return meeting(w, guardian, candidate) && w.near(guardian, w.position(child), 2.5f) &&
+         meetsChild(w, candidate, child);
+}
+bool livingAdult(const World &w, Id id) {
+  return id >= 0 && std::size_t(id) < w.residents.size() && w.residents[id].age >= 18 &&
+         w.residents[id].alive && w.residents[id].present;
 }
 } // namespace
 NeedRates needRates(int age) {
@@ -52,11 +60,10 @@ Id World::guardianOf(Id child) const {
   const auto &r = residents.at(child);
   if (r.age >= 18 || !r.alive || !r.present || r.leaving)
     return none;
-  auto eligible = [&](Id id) {
-    return id >= 0 && std::size_t(id) < residents.size() && residents[id].age >= 18 &&
-           residents[id].alive && residents[id].present && !residents[id].leaving;
-  };
+  auto eligible = [&](Id id) { return livingAdult(*this, id) && !residents[id].leaving; };
   auto life = lives.find(child);
+  if (life != lives.end() && life->second.formerGuardian != none)
+    return none;
   if (life != lives.end() && life->second.guardian != none)
     return eligible(life->second.guardian) ? life->second.guardian : none;
   Id group = householdOf(child);
@@ -70,6 +77,129 @@ Id World::guardianOf(Id child) const {
       if (eligible(parent))
         return parent;
   return none;
+}
+
+void World::cancelSuccession(Id child) {
+  auto &life = lives.at(child);
+  Id adult = life.successor;
+  life.successor = none;
+  if (adult != none && residents[adult].task == TaskKind::GuardianSuccession &&
+      residents[adult].target == child)
+    stopWalking(adult);
+}
+
+void World::vacateGuardianship(Id child, Id guardian) {
+  auto &life = lives.at(child);
+  const auto &r = residents[child];
+  if (r.age >= 18 || !r.alive || !r.present || life.formerGuardian != none ||
+      (life.guardian != none && life.guardian != guardian))
+    return;
+  endDependentVisit(child);
+  if (r.queuedAt != none &&
+      std::any_of(facilities[r.queuedAt].serving.begin(), facilities[r.queuedAt].serving.end(),
+                  [&](const Service &service) {
+                    return service.resident == child && service.sponsor == guardian;
+                  }))
+    leaveQueue(child);
+  life.guardian = life.careSponsor = none;
+  life.formerGuardian = guardian;
+  life.careRetryAt = time;
+  clearGuardianOffer(life);
+  Id group = householdOf(child);
+  if (group != none) {
+    auto &agreements = households[group].dependents;
+    if (auto care = agreements.find(child); care != agreements.end() && care->second == guardian)
+      agreements.erase(care);
+  }
+  log("family.guardianship_vacant", child, guardian);
+}
+
+bool World::canAssumeGuardianship(Id adult, Id child) const {
+  const auto &life = lives.at(child);
+  const auto &r = residents[child];
+  if (life.formerGuardian == none || adult == life.formerGuardian || r.age >= 18 || !r.alive ||
+      !r.present || r.leaving || !livingAdult(*this, adult) || residents[adult].leaving)
+    return false;
+  if (adult == life.mother || adult == life.father)
+    return true;
+  // A historical bond can qualify an adult, but they still have to come
+  // to the child and explicitly consent. An unrelated passerby cannot claim a ward.
+  return trust(life.formerGuardian, adult) >= .65f && trust(adult, life.formerGuardian) >= .65f;
+}
+
+void World::assumeGuardianship(Id adult, Id child) {
+  if (!canAssumeGuardianship(adult, child) || !meetsChild(*this, adult, child) ||
+      dangerAt(position(child)) > .02f || dangerAt(position(adult)) > .02f)
+    throw std::runtime_error("family.error.succession");
+  auto &life = lives.at(child);
+  cancelSuccession(child);
+  life.guardian = adult;
+  life.formerGuardian = life.careSponsor = none;
+  life.careRetryAt = time;
+  Id group = householdOf(child);
+  if (group != none) {
+    auto &agreements = households[group].dependents;
+    if (householdOf(adult) == group)
+      agreements[child] = adult;
+    else
+      agreements.erase(child);
+  }
+  log("family.guardianship_assumed", child, adult);
+}
+
+void World::successionDecision(Id child) {
+  auto &life = lives.at(child);
+  if (life.formerGuardian == none)
+    return;
+  if (Id adult = life.successor; adult != none) {
+    const auto &candidate = residents[adult];
+    if (canAssumeGuardianship(adult, child) && available(*this, adult) &&
+        candidate.task == TaskKind::GuardianSuccession && candidate.target == child &&
+        !candidate.route.empty() && time <= candidate.route.back().time + 900)
+      return;
+    cancelSuccession(child);
+  }
+  const auto &r = residents[child];
+  if (time < life.careRetryAt || !r.alive || !r.present || r.leaving || r.age >= 18 ||
+      r.vehicle != none || r.lift != none || r.ambulance != none || r.carriedBy != none ||
+      inCustody(child) || looseBodies.contains(child) || dangerAt(position(child)) > .02f)
+    return;
+  life.careRetryAt = time + 900;
+  std::vector<Id> candidates;
+  for (Id parent : {life.mother, life.father})
+    if (parent != none)
+      candidates.push_back(parent);
+  Id group = householdOf(child);
+  if (group != none)
+    for (Id member : households[group].members)
+      if (member != life.mother && member != life.father)
+        candidates.push_back(member);
+  for (Id adult : candidates) {
+    if (!canAssumeGuardianship(adult, child))
+      continue;
+    const auto &candidate = residents[adult];
+    bool parent = adult == life.mother || adult == life.father;
+    if (!candidate.automatic || !available(*this, adult) || candidate.activity != Activity::Idle ||
+        !candidate.route.empty() || candidate.task != TaskKind::None || candidate.queuedAt != none ||
+        candidate.carrying != none || candidate.bodyCarrying != none ||
+        candidate.medicalDuty != none || personalUses.contains(adult) || onShift(adult) ||
+        sleepTime(adult) || candidate.hunger > .85f || candidate.thirst > .75f ||
+        candidate.health < 65 || (!parent && (candidate.personality.generosity < .6f ||
+                                              !considerChoice(adult, child, ChoiceKind::Help).willing)))
+      continue;
+    try {
+      if (meetsChild(*this, adult, child)) {
+        assumeGuardianship(adult, child);
+      } else if (length(position(child) - position(adult)) <= 140.f) {
+        travel(adult, position(child), TaskKind::GuardianSuccession, child);
+        life.successor = adult;
+      } else {
+        continue;
+      }
+      return;
+    } catch (const std::runtime_error &) {
+    }
+  }
 }
 void World::offerGuardianship(Id guardian, Id child, Id candidate) {
   if (guardian == candidate || guardianOf(child) != guardian ||
@@ -246,6 +376,9 @@ void World::lifecycleUnavailable(Id actor) {
   life.proposedBy = none;
   life.proposalUntil = 0;
   clearGuardianOffer(life);
+  endDependentVisit(actor);
+  cancelSuccession(actor);
+  life.guardian = life.formerGuardian = life.careSponsor = none;
   for (auto &[id, pending] : lives) {
     if (pending.proposedBy == actor) {
       pending.proposedBy = none;
@@ -253,7 +386,30 @@ void World::lifecycleUnavailable(Id actor) {
     }
     if (pending.guardianOfferedBy == actor || pending.guardianCandidate == actor)
       clearGuardianOffer(pending);
+    if (pending.successor == actor)
+      cancelSuccession(id);
+    if (residents[id].age >= 18 || id == actor || pending.formerGuardian != none)
+      continue;
+    Id group = householdOf(id);
+    Id householdCaregiver = none;
+    if (group != none) {
+      auto &agreements = households[group].dependents;
+      auto entry = agreements.find(id);
+      if (entry != agreements.end())
+        householdCaregiver = entry->second;
+      if (householdCaregiver == actor)
+        agreements.erase(entry);
+    }
+    bool formerParent = pending.mother == actor ||
+                        (pending.father == actor && !livingAdult(*this, pending.mother));
+    if (pending.guardian == actor || pending.careSponsor == actor || pending.careEscort == actor ||
+        (pending.guardian == none &&
+         (householdCaregiver == actor ||
+          (householdCaregiver == none && formerParent))))
+      vacateGuardianship(id, actor);
   }
+  if (householdOf(actor) != none)
+    leaveHousehold(actor);
 }
 Id World::deliverBirth(Id mother) {
   auto &life = lives.at(mother);
@@ -373,6 +529,8 @@ void World::lifecycleTick() {
         lifecycleUnavailable(actor);
       continue;
     }
+    if (r.age < 18 && life.guardian != none && !livingAdult(*this, life.guardian))
+      vacateGuardianship(actor, life.guardian);
     if (life.proposedBy != none && life.proposalUntil < time) {
       life.proposedBy = none;
       life.proposalUntil = 0;
@@ -398,9 +556,10 @@ void World::lifecycleTick() {
       if ((age >= 6 && !life.careBed) || age >= 18)
         endDependentVisit(actor);
       if (age >= 18) {
+        cancelSuccession(actor);
         life.guardian = none;
         clearGuardianOffer(life);
-        life.careSponsor = none;
+        life.careSponsor = life.formerGuardian = none;
         Id group = householdOf(actor);
         if (group != none)
           households[group].dependents.erase(actor);
@@ -486,7 +645,7 @@ void World::validateLifecycle() const {
       throw std::runtime_error("family.error.state");
     for (Id ref : {life.partner, life.mother, life.father, life.pregnancyFather, life.proposedBy,
                     life.guardian, life.guardianOfferedBy, life.guardianCandidate, life.careSponsor,
-                    life.careEscort})
+                    life.careEscort, life.formerGuardian, life.successor})
       if (ref != none && (!valid(ref) || ref == actor))
         throw std::runtime_error("family.error.state");
     if (!std::isfinite(life.guardianOfferUntil) || life.guardianOfferUntil < 0 ||
@@ -497,6 +656,13 @@ void World::validateLifecycle() const {
         (life.guardian != none && residents[life.guardian].age < 18))
       throw std::runtime_error("family.error.state");
     const bool visiting = life.careEscort != none;
+    if ((life.formerGuardian != none &&
+         (life.guardian != none || life.careSponsor != none || visiting ||
+          residents[life.formerGuardian].age < 18)) ||
+        (life.successor != none &&
+         (life.formerGuardian == none || life.formerGuardian == life.successor ||
+          residents[life.successor].age < 18)))
+      throw std::runtime_error("family.error.state");
     if (!std::isfinite(life.careRetryAt) || life.careRetryAt < 0 ||
         life.careRetryAt > time + 3600 || !std::isfinite(life.careUntil) ||
         life.careUntil < 0 || life.careUntil > time + 6 * 3600 ||

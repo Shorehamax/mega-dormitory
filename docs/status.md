@@ -4,6 +4,10 @@
 
 This is a development build, not a declaration that the complete accepted design has shipped. The reference-image fidelity and production polish have not been achieved. The former island/city and Creative mode are superseded by the dormitory-focused requirements in `requirements.md`.
 
+## Dependent care and caregiver succession (27 November 2026)
+
+**M03 is complete. Next: M04.1.** Guardians accompany children to stocked, staffed services, arrange actual bed leases, and can sponsor medical care and lessons above their protected household reserve. Temporary absence interrupts visits; death or emigration opens a vacancy that a qualifying adult must accept in person. Care and succession persist through saves. See [lifecycle rules](lifecycle.md) and [acceptance evidence](evidence/m03-completion-verification.json).
+
 ## Active families and native lifecycle (27 November 2026)
 
 **M03.1 is complete. M03 remains in progress; next M03.2.** The current starting commit was `e611793`, already completing M02. Source now lives at `/home/charlie/Documents/Codex/mega-dormitory`; the external-drive path was unavailable on this host. The normal launcher cache was reconfigured for this checkout without changing player save slots or the preserved browser prototype.

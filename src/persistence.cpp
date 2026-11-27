@@ -52,7 +52,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LifeState, born, partner, mother
                                                 guardian, guardianOfferedBy, guardianCandidate,
                                                  guardianOfferUntil, careSponsor, careEscort,
                                                  careDestination, careUntil, careRetryAt, careBed,
-                                                 careStarted)
+                                                careStarted, formerGuardian, successor)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Ambulance, id, provider, patient, medic, pilot,
                                                 guard, state, tier, pos, landing, route, readyAt)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Remains, resident, carrier, storage, worker,
@@ -707,6 +707,11 @@ static World readSave(const std::filesystem::path &path) {
     w.ensureLifecycleTick();
   }
   w.validate();
+  // Older native saves could retain an explicit guardian after death or departure.
+  for (const auto &[id, life] : w.lives)
+    if (life.guardian != none &&
+        (!w.residents[life.guardian].alive || !w.residents[life.guardian].present))
+      w.vacateGuardianship(id, life.guardian);
   return w;
 }
 World World::loadBackup(const std::filesystem::path &path) {

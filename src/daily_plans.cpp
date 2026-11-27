@@ -71,14 +71,17 @@ DailyPlan World::dailyPlan(Id id) const {
   Window busy = shiftNext ? shift : sleep;
   plan.commitment = std::max(time, busy.start);
   if (r.age < 6) {
-    const bool hasGuardian = guardianOf(id) != none;
+    auto care = dependentCareStatus(id);
+    if (care != "family.no_guardian" && care != "family.guardian_unavailable" &&
+        care != "family.guardianship_vacant" && care != "family.successor_en_route")
+      care = "family.waiting_care";
     for (int index = 0; index <= int(DailyNeed::Sleep); ++index) {
       auto need = static_cast<DailyNeed>(index);
       DailyStep s;
       s.need = need;
       if (need != DailyNeed::Work && need != DailyNeed::Recreation) {
         s.state = DailyState::Waiting;
-        s.reason = hasGuardian ? "family.waiting_care" : "family.no_guardian";
+        s.reason = care;
       }
       if (need == DailyNeed::Sleep && r.activity == Activity::Sleeping) {
         s.state = DailyState::Active;

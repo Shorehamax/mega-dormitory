@@ -1,0 +1,44 @@
+{
+  "recorded": "2026-11-27",
+  "milestone": "M03",
+  "task": "M03.4",
+  "code_predecessor": "20c01eaaaeea4d01cd392ab612dad53ff1a2a070",
+  "installed_executable_sha256": "fb524e8d5882917dc25d627f53d1654cece1c7827b5a3a030d94ef8ca6b8d186",
+  "acceptance": [
+    {
+      "criterion": "A dependent receives actual care/resources from available actors; missing care has visible, causal consequences.",
+      "evidence": "The family replay escorts a newborn to a staffed kitchen, consumes one unit of stock and charges one real private wallet. Native cases cover medical treatment, cancellation and stock return, walking to a leased bed, rent and arrears, and payment for an attended school lesson. Temporary incapacity stops an escorted visit; lack of water and care causes thirst and health loss. The family and daily plan panels show the vacancy or unavailable guardian."
+    },
+    {
+      "criterion": "Birth, ageing and death continue through saves and migrated browser fixtures with consistent identities and names.",
+      "evidence": "Native fixtures and the rendered replay retain birth times, both parent IDs and names through birth, reload and guardian death. The scheduled school-age and adult transitions change routines and end dependency when appropriate. Browser fixtures retain birth clocks, reciprocal partners, dead historical parent IDs and native due births; previously paid service for a young child finishes without a second charge."
+    },
+    {
+      "criterion": "Family features satisfy the retained prototype scenarios instead of merely retaining their data in an archive.",
+      "evidence": "B06 (ageing, partners, parents and dependents) and B07 (fertility, pregnancy, birth and newborn care) run in the native scheduler. Real queues, budgets, beds and caregiver activity connect those records to gameplay. Partnership separation leaves private guardianship intact; death, emigration and the end of a household-only agreement can vacate it. A saved automatic successor must walk to the child before taking responsibility."
+    }
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R 'families_and_lifecycle|browser_migration_and_personal_items|household_provisioning_and_care|personal_estates_and_inheritance|education_and_training'",
+      "coverage": "40 lifecycle cases pass, including temporary incapacity and recovery, partnership versus household separation, death with pending school funding, historical saves with a dead guardian, and emigration with a saved successor in transit."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --playtest-family-lifecycle --width 1000 --height 720",
+      "coverage": "The installed build runs the scheduled birth, consensual guardianship, reload, paid meal, guardian death, visible vacancy and an in-person succession. Inspected the localized vacancy panel in English and French on hardware Vulkan and Chinese on software Vulkan. Installed resources and normal startup pass."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "coverage": "58/58 suites pass with Vulkan playthroughs enabled. The lifecycle and rendered family suites also pass after the final change to release a stalled succession route."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R 'families_and_lifecycle|browser_migration_and_personal_items|household_provisioning_and_care|personal_estates_and_inheritance'",
+      "coverage": "4/4 memory-instrumented suites pass on the final build."
+    },
+    {
+      "command": "mega_dormitory --headless --mode cheat --autoplay --population 600 --floors 20 --seconds 86400 --save <slot>; mega_dormitory --headless --load <slot> --seconds 3600",
+      "coverage": "The installed build runs for one game day with one birth and 103 delivered orders, then reloads all 601 residents and continues for another hour. This checks general world continuity; the seeded scenarios establish actual care and succession behavior."
+    }
+  ],
+  "next": "M04.1 — placement and editing of supported rooms, walls, doorways, beds, storage, facilities and work areas."
+}

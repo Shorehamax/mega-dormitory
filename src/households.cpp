@@ -76,6 +76,11 @@ void World::leaveHousehold(Id actor) {
     return;
   auto &h = households[group];
   auto dependents = h.dependents;
+  if (auto care = dependents.find(actor); care != dependents.end()) {
+    const auto &life = lives.at(actor);
+    if (life.guardian == none && care->second != life.mother && care->second != life.father)
+      vacateGuardianship(actor, care->second);
+  }
   h.dependents.erase(actor);
   for (const auto &[child, carer] : dependents)
     if (carer == actor && child != actor)

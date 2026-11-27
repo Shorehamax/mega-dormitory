@@ -111,6 +111,7 @@ void World::addHouseholdDependent(Id actor, Id child) {
   Id guardian = guardianOf(child);
   if (group == none || a.age < 18 || child == actor || b.age >= 18 || !b.automatic ||
       (guardian != none && guardian != actor) ||
+      lives.at(child).formerGuardian != none ||
       householdOf(child) != none ||
       households[group].members.size() + households[group].invitations.size() >= 6 ||
       !contact(*this, actor, child) || trust(actor, child) < .5f || trust(child, actor) < .5f ||

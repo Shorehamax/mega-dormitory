@@ -747,6 +747,146 @@ int main() {
             "An unattended child got invisible water or independently travelled");
     conserved(w);
   });
+  test("Partnership separation keeps private guardianship, while a household-only agreement can end",
+       [] {
+         auto w = small();
+         pregnant(w);
+         Id child = w.deliverBirth(0);
+         w.setDependentFunding(0, child, true);
+         w.endPartnership(1);
+         require(w.guardianOf(child) == 0 && w.lives.at(child).careSponsor == 0 &&
+                     w.lives.at(child).father == 1,
+                 "Separation revoked guardianship or parentage");
+
+         Id ward = 4;
+         w.residents[ward].age = 5;
+         w.residents[ward].automatic = true;
+         w.lives.at(ward).born = w.time - 5 * year;
+         w.relationships[4] = {0, 4, .8f, -3600, 0};
+         place(w, ward, {100, 0, 101.5f});
+         auto groupId = w.createHousehold(0);
+         w.addHouseholdDependent(0, ward);
+         require(w.guardianOf(ward) == 0 && w.householdOf(ward) == groupId,
+                 "Household did not establish its agreed caregiver");
+         w.leaveHousehold(0);
+         require(w.guardianOf(ward) == none && w.lives.at(ward).formerGuardian == 0 &&
+                     w.householdOf(ward) == none && w.guardianOf(child) == 0,
+                 "Loss of the agreement leaked household permission or revoked private guardianship");
+         rejects([&] { w.assumeGuardianship(0, ward); });
+         rejects([&] { w.assumeGuardianship(2, ward); });
+         w.assumeGuardianship(1, ward);
+         require(w.guardianOf(ward) == 1 && w.lives.at(ward).mother == none,
+                 "Trusted successor did not accept in person or acquired fictional parentage");
+         conserved(w);
+       });
+  test("Temporary absence interrupts escorted treatment without opening up guardianship", [] {
+    auto w = small();
+    pregnant(w);
+    Id child = w.deliverBirth(0);
+    Id clinic = localCareFacility(w, FacilityKind::Infirmary);
+    place(w, child, w.accessible(w.serviceApproach(clinic) + Vec3{0, 0, 3}));
+    place(w, 0, w.accessible(w.position(child) + Vec3{1.2f, 0, 0}));
+    w.residents[child].health = 55;
+    w.setDependentFunding(0, child, true);
+    Id wallet = w.residents[0].account;
+    Money cash = w.accounts[wallet].balance;
+    w.startDependentVisit(0, child);
+    for (int n = 0; n < 60 && w.residents[child].queuedAt == none; ++n)
+      w.advance(5);
+    require(w.residents[child].queuedAt == clinic && w.facilities[clinic].stock == 9,
+            "Clinic did not admit the child before interruption");
+    w.residents[0].activity = Activity::Restrained;
+    w.decide(child, false);
+    require(w.guardianOf(child) == 0 && w.lives.at(child).careEscort == none &&
+                w.lives.at(child).formerGuardian == none && w.facilities[clinic].stock == 10 &&
+                w.dependentCareStatus(child) == "family.guardian_unavailable" &&
+                w.accounts[wallet].balance == cash,
+            "Temporary absence did not release the visit or wrongly ended guardianship");
+    rejects([&] { w.assumeGuardianship(1, child); });
+    w.residents[0].activity = Activity::Idle;
+    w.startDependentVisit(0, child);
+    w.advance(1200);
+    require(w.residents[child].health >= 84 && w.accounts[wallet].balance == cash - 500,
+            "Returning guardian did not resume paid care with their existing authorization");
+    conserved(w);
+  });
+  test("A guardian's death releases sponsored school; succession preserves kinship and requires consent",
+       [] {
+         auto w = small();
+         pregnant(w);
+         Id child = w.deliverBirth(0);
+         auto &r = w.residents[child];
+         r.age = 9;
+         w.lives.at(child).born = w.time - 9 * year;
+         auto name = r.name;
+         Id school = localCareFacility(w, FacilityKind::School);
+         place(w, child, w.serviceApproach(school));
+         w.setDependentFunding(0, child, true);
+         w.enrollLesson(child, school, 0);
+         w.advance(120);
+         require(r.queuedAt == school && w.facilities[school].stock == 9,
+                 "The lesson had no live reservation to interrupt");
+         w.kill(0);
+         w.advance(1900);
+         require(w.guardianOf(child) == none && w.lives.at(child).formerGuardian == 0 &&
+                     w.lives.at(child).careSponsor == none && r.queuedAt == none &&
+                     w.facilities[school].stock == 10 && w.education.at(child).lastDay == -1,
+                 "Death let a funded obligation remain active or invented a lesson");
+         auto path = slot("mega-guardian-vacancy.mdsave");
+         w.save(path);
+         auto loaded = World::load(path);
+         require(loaded.guardianOf(child) == none && loaded.lives.at(child).formerGuardian == 0 &&
+                     loaded.residents[child].name == name,
+                 "Reload filled the vacancy or lost the permanent identity");
+         // M03.3 saves could leave the dead adult in the active appointment.
+         w.lives.at(child).formerGuardian = none;
+         w.lives.at(child).guardian = 0;
+         w.save(path);
+         auto legacy = World::load(path);
+         require(legacy.guardianOf(child) == none && legacy.lives.at(child).guardian == none &&
+                     legacy.lives.at(child).formerGuardian == 0,
+                 "Legacy reload retained a dead guardian as an active appointment");
+         rejects([&] { loaded.assumeGuardianship(1, child); });
+         place(loaded, 1, loaded.accessible(loaded.position(child) + Vec3{1.2f, 0, 0}));
+         loaded.assumeGuardianship(1, child);
+         require(loaded.guardianOf(child) == 1 && loaded.lives.at(child).mother == 0 &&
+                     loaded.lives.at(child).father == 1 &&
+                     loaded.accounts[loaded.residents[child].account].balance == 0 &&
+                     loaded.dependentFunds(1, child) < 0,
+                 "Succession changed parentage, transferred property, or copied funding consent");
+         conserved(loaded);
+         std::filesystem::remove(path);
+         std::filesystem::remove(path.string() + ".meta.json");
+       });
+  test("After emigration an automatic parent walks to the child and accepts after reload", [] {
+    auto w = small();
+    pregnant(w);
+    Id child = w.deliverBirth(0);
+    place(w, 0, w.layout(0).entrance());
+    w.depart(0);
+    require(!w.residents[0].present && w.guardianOf(child) == none &&
+                w.lives.at(child).formerGuardian == 0,
+            "Emigration left an active guardian or invented a successor");
+    Vec3 before = w.position(child);
+    place(w, 1, w.accessible(before + Vec3{12, 0, 0}));
+    w.residents[1].automatic = true;
+    setAgeSleepSchedule(w.residents[1]);
+    w.successionDecision(child);
+    require(w.lives.at(child).successor == 1 && w.guardianOf(child) == none &&
+                w.residents[1].task == TaskKind::GuardianSuccession,
+            "The parent did not begin a physical visit or claimed care remotely");
+    auto path = slot("mega-guardian-successor.mdsave");
+    w.save(path);
+    auto loaded = World::load(path);
+    loaded.advance(240);
+    require(loaded.guardianOf(child) == 1 && loaded.lives.at(child).successor == none &&
+                loaded.lives.at(child).mother == 0 && loaded.lives.at(child).father == 1 &&
+                loaded.near(1, before, 2.5f),
+            "Saved prospective guardian did not continue their actual meeting");
+    conserved(loaded);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+  });
   test("Retirement at seventy stops employment without deleting unpaid wages", [] {
     auto w = small();
     auto &r = w.residents[2];

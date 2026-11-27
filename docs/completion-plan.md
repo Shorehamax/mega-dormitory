@@ -8,9 +8,9 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M03.4** — Keep private care and dependent needs consistent through absence, family or household separation, death and emigration; allow a qualified adult to take over in person and verify the complete M03 gate.
+**M04.1** — Finish placement and editing of rooms, walls and doorways, beds, storage, facilities and work areas on supported footprints, preserving occupancy, real access and existing construction agreements.
 
-This register contains **33 milestones / 132 tasks** for remaining work. **3 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
+This register contains **33 milestones / 132 tasks** for remaining work. **4 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
 The JSON [progress tracker](completion-progress.json) is authoritative. To update this document, edit that tracker and run `python3 tools/render_completion_plan.py` from the project root; use `--check` to check for drift. Root [AGENTS.md](../AGENTS.md) tells implementation sessions to resume this pointer.
 
@@ -217,7 +217,7 @@ Gate 3 evidence: A no-stock trip redirects to another station with a visible rea
 
 ### M03 — Families, dependents and generational daily life
 
-**Status:** in_progress · **Depends on:** M02 · **Phase:** P1
+**Status:** complete · **Depends on:** M02 · **Phase:** P1
 
 **Tasks**
 
@@ -231,7 +231,9 @@ Gate 3 evidence: A no-stock trip redirects to another station with a visible rea
 - [x] **M03.3** Connect dependent care to actual caregivers, food, housing, school, medical access and household finances.
   - Evidence: docs/evidence/dependent-care-verification.json: escorted staffed meal and clinic visits, a physically reached bed and funded rent, staffed school, reserve rechecks, lost care, browser services and the existing household supply chain.
   - Evidence: docs/lifecycle.md: player/NPC care, funding and interruption rules; 58 native/rendered suites and four sanitizer suites pass.
-- [ ] **M03.4** Handle caregiver absence, separation, death, emigration and succession without abandoned references or invented care.
+- [x] **M03.4** Handle caregiver absence, separation, death, emigration and succession without abandoned references or invented care.
+  - Evidence: docs/evidence/m03-completion-verification.json: interrupted escorted care, kept private guardianship through separation, a lost household agreement, released sponsored services at death, and persistent in-person succession after emigration.
+  - Evidence: docs/lifecycle.md: localized vacancy, availability and succession controls, old-save normalization, and physical live replay.
 
 **Gate — all must pass**
 
@@ -241,13 +243,24 @@ Gate 3 evidence: A no-stock trip redirects to another station with a visible rea
 
 **Requirement coverage:** R07, R08, R10, R11, R24, R28, R29
 
-**Starting references:** [src/households.cpp](../src/households.cpp), [src/social.cpp](../src/social.cpp), [src/education.cpp](../src/education.cpp), [src/medicine.cpp](../src/medicine.cpp), [src/estates.cpp](../src/estates.cpp), [src/lifecycle.cpp](../src/lifecycle.cpp), [src/lifecycle_import.cpp](../src/lifecycle_import.cpp), [src/browser_import.cpp](../src/browser_import.cpp)
+**Starting references:** [src/households.cpp](../src/households.cpp), [src/social.cpp](../src/social.cpp), [src/education.cpp](../src/education.cpp), [src/medicine.cpp](../src/medicine.cpp), [src/estates.cpp](../src/estates.cpp), [src/lifecycle.cpp](../src/lifecycle.cpp), [src/dependent_care.cpp](../src/dependent_care.cpp), [src/lifecycle_import.cpp](../src/lifecycle_import.cpp), [src/browser_import.cpp](../src/browser_import.cpp)
+
+**Recorded milestone evidence:**
+
+- docs/evidence/m03-completion-verification.json: complete M03 gate and connected household, clinic, school, save, migration and rendering checks.
+- docs/evidence/lifecycle-verification.json, docs/evidence/guardianship-verification.json and docs/evidence/dependent-care-verification.json: earlier lifecycle checkpoints.
+
+Gate 1 evidence: The rendered family visit purchases and consumes one real staffed meal. Focused cases exercise clinical treatment, leases, schooling, interrupted care and deprivation; see docs/evidence/m03-completion-verification.json acceptance[0].
+
+Gate 2 evidence: Birth clocks, ageing, death, names and kinship survive native reload and browser activation without duplicate births; see docs/evidence/m03-completion-verification.json acceptance[1].
+
+Gate 3 evidence: B06/B07 execute in the native scheduler and provide actual care and successor visits instead of archived records alone; see docs/evidence/m03-completion-verification.json acceptance[2].
 
 <a id="m04"></a>
 
 ### M04 — Arbitrary supported interior layouts and partial floor edits
 
-**Status:** pending · **Depends on:** M03 · **Phase:** P2
+**Status:** ready · **Depends on:** M03 · **Phase:** P2
 
 **Tasks**
 
@@ -994,3 +1007,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-27** — Verified GitHub main and the clean relocated checkout at e611793, continuing after completed M02. Completed M03.1 active browser/native lifecycle, exact saved births and consent controls, with parallel audits and connected verification. Repaired promised-supply fallback and the saved-crowd station swap exposed by working-age rules. M03 remains in progress; next M03.2. The unavailable external-drive checkout was replaced by the existing /home/charlie/Documents/Codex/mega-dormitory checkout and the normal launcher cache was reconfigured; player saves and the browser prototype were preserved.
 - **2026-11-27** — Continued from the other session's published M03.1 checkpoint (83d29f2). Completed M03.2: persistent guardian appointments and consent, real age-specific care needs and routines, birth-clock transitions, and localized family controls with save/migration evidence. M03 remains active; next M03.3 connects care to physical resources and services.
 - **2026-11-27** — Completed M03.3: physical dependent care, staffed lessons and treatment, reachable bed leases, and permission to spend above the guardian's protected reserve. Verified real checkout, reload, interruption and deprivation. Next M03.4 handles unavailable caregivers and succession.
+- **2026-11-27** — Completed M03.4 and the M03 acceptance gate: unavailable caregivers stop visits, deaths and emigration vacate guardianship, and successors must meet the child. Care, save/browser lifecycle and localized rendered succession passed. M04.1 now starts supported interior placement and editing.

@@ -140,7 +140,8 @@ enum class TaskKind {
   EconomicVisit,
   HouseholdSupplyErrand,
   DependentVisit,
-  DependentWalk
+  DependentWalk,
+  GuardianSuccession
 };
 enum class CrimeKind { QueueCutting, Assault, ExcessiveForce, Murder, Theft, Escape, Obstruction };
 enum class ProjectState { Proposed, AwaitingConsent, Funded, Working, Completed, Disputed };
@@ -364,6 +365,7 @@ struct LifeState {
   Id careSponsor = none, careEscort = none, careDestination = none;
   double careUntil = 0, careRetryAt = 0;
   bool careBed = false, careStarted = false;
+  Id formerGuardian = none, successor = none;
 };
 struct NeedRates {
   float hunger = .045f, thirst = .065f, energy = .035f, hygiene = .035f, bladder = .13f;
@@ -971,6 +973,11 @@ public:
   void advanceDependentVisit(Id child);
   void endDependentVisit(Id child);
   std::string dependentCareStatus(Id child) const;
+  void vacateGuardianship(Id child, Id guardian);
+  bool canAssumeGuardianship(Id adult, Id child) const;
+  void assumeGuardianship(Id adult, Id child);
+  void successionDecision(Id child);
+  void cancelSuccession(Id child);
   std::vector<Facility> facilities;
   std::vector<LocalName> names;
   std::vector<HousingUnit> housing;
