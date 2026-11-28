@@ -1,0 +1,17 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.2",
+  "code_predecessor": "8456621d2771179eecb33d99f74b309576d30b73",
+  "installed_executable_sha256": "011640211df8c5ad903d2061f6ffaf90d1e338ae1c7a8b9426b377062e654611",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(flexible_construction|vehicle_traffic|cooperative_construction_contracts|vulkan_construction_playthrough|vulkan_partial_slab|vulkan_angled_construction|vulkan_cooperative_crew|multilingual_ui|localization_catalogues)$'",
+      "coverage": "9/9 suites pass. Crew slots have separate supported space, reject attendance at a coworker's location, and avoid the future installation footprint as well as existing obstacles. Foremen must attend their assigned position or perform the lead's work to contribute the supervision bonus."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-angled-construction --lang en --width 1000 --height 720 --capture <path>",
+      "coverage": "Installed resources verify; paid crews complete the angled wall and a subsequent doorway edit with physical arrival, materials and work."
+    }
+  ],
+  "next": "M05.2 remains active: foreman scheduling and worker tool availability."
+}

@@ -190,14 +190,17 @@ Vec3 World::crewContractDestination(Id worker, Id id) const {
   auto j = job(*this, c.kind, c.work, c.workshop);
   if (worker == j.lead)
     return j.site;
-  int index = 0;
+  std::size_t index = 0;
   for (Id member : t.members) {
     if (member == worker)
       break;
-    ++index;
+    if (member != j.lead)
+      ++index;
   }
-  float angle = float(index) * .7853981634f;
-  return accessible(j.site + Vec3{std::cos(angle) * 2.2f, 0, std::sin(angle) * 2.2f});
+  auto places = constructionStandingPlaces(j.site, index + 1, false);
+  if (index >= places.size())
+    throw std::runtime_error("structure.error.standing_space");
+  return places[index];
 }
 void World::beginCrewContractWork(Id worker, Id id) {
   auto &c = crewContracts.at(id);
@@ -307,11 +310,17 @@ void World::crewContractTick() {
       j = job(*this, c.kind, c.work, c.workshop);
     }
     std::map<Id, double> labor;
+    auto places = constructionStandingPlaces(j.site, t.members.size() - t.members.count(j.lead),
+                                              false);
+    std::size_t index = 0;
     for (Id worker : t.members) {
       auto &r = residents[worker];
-      if (worker == j.lead || !free(*this, worker) || !onShift(worker) ||
+      if (worker == j.lead)
+        continue;
+      std::size_t slot = index++;
+      if (!free(*this, worker) || !onShift(worker) ||
           r.activity != Activity::Working || r.task != TaskKind::CrewWork || r.target != c.id ||
-          !near(worker, crewContractDestination(worker, c.id), .85f)) {
+          slot >= places.size() || !near(worker, places[slot], .85f)) {
         c.attendance.erase(worker);
         continue;
       }
@@ -323,8 +332,10 @@ void World::crewContractTick() {
     }
     if (labor.empty())
       continue;
-    bool supervision = t.foreman != none && residents[t.foreman].activity == Activity::Working &&
-                       onShift(t.foreman) && near(t.foreman, j.site, 4);
+    bool supervision = labor.contains(t.foreman) ||
+                       (t.foreman != none && t.foreman == j.lead && free(*this, t.foreman) &&
+                        residents[t.foreman].activity == Activity::Working && onShift(t.foreman) &&
+                        near(t.foreman, j.site, 2));
     double bonus = supervision ? 1.1 : 1;
     double total = std::accumulate(labor.begin(), labor.end(), 0.0,
                                    [](double n, const auto &v) { return n + v.second; });

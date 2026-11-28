@@ -39,6 +39,8 @@ Automatic idle foremen can accept a funded local contract. Existing staffed, sup
 
 Expansion work pauses if its progress payment and the contractor’s available funds cannot cover the builder’s wage. Repairs hold their specialist’s completion wage before advancing. Housing construction pays the assigned builder’s agreed hourly rate.
 
+Structural crews and helpers are assigned separate supported positions near the work, with clear room between them. Before a wall or slab edit, those positions also leave room for the installation itself. Occupying another worker’s position does not count as attendance. Foremen contribute supervision only while attending their own position or performing the lead’s on-site work.
+
 New footprint extensions require a paid material shipment from their contracted workshop. The lead collects the crate, carries it to the edge worksite and unloads it before work starts. Interruption or death leaves recoverable cargo; replacement builders must collect the original shipment. Supply cost is part of the existing funded contract, not extra money. Earlier saved extension contracts keep their original supplied status and payment terms.
 
 Workshop purchases for new businesses, housing, floor extensions, structural jobs and repairs all draw from the contract escrow and workshop stock. A worker must reach the workshop during their shift with their hands free. Recovering an existing crate does not make a new purchase, and unloading transfers the same crate to the worksite.

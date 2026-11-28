@@ -210,17 +210,23 @@ int main() {
     supply(w, p);
     place(w, 2, {150, 0, 100});
     auto &j = w.structuralWorks[p];
+    Vec3 foreman = w.structuralDestination(2, p), helper = w.structuralDestination(3, p);
+    require(length(foreman - helper) >= 1.9f && w.clearPosition(foreman) &&
+                w.clearPosition(helper),
+            "Workers were assigned overlapping or unsupported standing space");
+    place(w, 3, foreman);
+    rejects([&] { w.beginStructuralWork(3, p); });
     auto left = j.remaining;
     w.time += 60;
     w.structuralTick();
     require(j.remaining == left, "Remote work credited");
-    place(w, 3, w.structuralDestination(3, p));
+    place(w, 3, helper);
     w.beginStructuralWork(3, p);
     w.structuralTick();
     w.time += 60;
     w.structuralTick();
     require(std::abs(left - j.remaining - 60) < .01, "Absent foreman granted supervision");
-    place(w, 2, w.structuralDestination(2, p));
+    place(w, 2, foreman);
     w.beginStructuralWork(2, p);
     w.structuralTick();
     left = j.remaining;
@@ -916,6 +922,13 @@ int main() {
     w.fundStructuralWork(w.dormOwner, p);
     w.assignStructuralTeam(w.dormOwner, p, team);
     supply(w, p);
+    auto wall = w.wallSegments(w.interiorWalls[w.structuralWorks[p].wall]);
+    for (Id worker : w.constructionTeams[team].members) {
+      Vec3 stand = w.structuralDestination(worker, p);
+      require(std::none_of(wall.begin(), wall.end(),
+                           [&](const Obstacle &segment) { return overlaps(stand, segment, 1.1f); }),
+              "An assigned position obstructs installation of the planned wall");
+    }
     finish(w, p);
     require(!w.clearPosition({72, 0, 102}), "Diagonal wall has no collision");
     require(w.clearPosition({70.5f, 0, 107}), "Diagonal wall blocks its whole enclosing rectangle");

@@ -549,6 +549,22 @@ void World::assignStructuralTeam(Id actor, Id id, Id team) {
   p.state = StructuralState::Working;
   p.workedAt = time;
 }
+namespace {
+std::vector<Vec3> structuralStandingPlaces(const World &w, const StructuralWork &p,
+                                           std::size_t count) {
+  std::vector<Obstacle> installation;
+  if (p.kind == StructuralKind::Partition)
+    installation = w.wallSegments(w.interiorWalls[p.wall]);
+  else if (p.kind == StructuralKind::CutSlab || p.kind == StructuralKind::FillSlab) {
+    const auto &cut = p.opening;
+    float y = p.floor * 3.f;
+    installation.push_back({{cut.x0 - .12f, y, cut.z0 - .12f},
+                            {cut.x1 + .12f, y + 2.7f, cut.z1 + .12f}});
+  }
+  return w.constructionStandingPlaces(p.site, count, true, installation);
+}
+} // namespace
+
 Vec3 World::structuralDestination(Id worker, Id id) const {
   const auto &p = structuralWorks.at(id);
   if (!p.supplied && p.hauler == worker) {
@@ -558,14 +574,14 @@ Vec3 World::structuralDestination(Id worker, Id id) const {
       return items[p.material].pos;
     return p.site;
   }
-  int index = 0;
-  if (p.team != none)
-    for (Id id : constructionTeams[p.team].members) {
-      if (id == worker)
-        break;
-      ++index;
-    }
-  return accessible(p.site + Vec3{float(index % 4) * .8f, 0, float(index / 4) * .8f});
+  if (p.team == none || !constructionTeams[p.team].members.contains(worker))
+    throw std::runtime_error("structure.error.crew");
+  const auto &members = constructionTeams[p.team].members;
+  std::size_t index = std::distance(members.begin(), members.find(worker));
+  auto places = structuralStandingPlaces(*this, p, index + 1);
+  if (index >= places.size())
+    throw std::runtime_error("structure.error.standing_space");
+  return places[index];
 }
 bool World::structuralDecision(Id worker) {
   for (auto &t : constructionTeams)
@@ -746,13 +762,13 @@ void World::structuralTick() {
     }
     std::map<Id, double> work;
     double effort = 0;
-    bool supervised = t.foreman != none && onShift(t.foreman) && freeWorker(*this, t.foreman) &&
-                      residents[t.foreman].activity == Activity::Working &&
-                      near(t.foreman, p.site, 5);
+    auto places = structuralStandingPlaces(*this, p, t.members.size());
+    std::size_t index = 0;
     for (Id worker : t.members) {
+      std::size_t slot = index++;
       const auto &r = residents[worker];
       if (freeWorker(*this, worker) && onShift(worker) && r.activity == Activity::Working &&
-          near(worker, structuralDestination(worker, p.id), .8f)) {
+          slot < places.size() && near(worker, places[slot], .8f)) {
         double dt =
             p.attendance.contains(worker) ? std::clamp(time - p.attendance[worker], 0., 60.) : 0;
         p.attendance[worker] = time;
@@ -762,9 +778,11 @@ void World::structuralTick() {
         p.attendance.erase(worker);
     }
     if (!effort) {
-      p.blocked = "structure.error.attend";
+      p.blocked = places.size() < t.members.size() ? "structure.error.standing_space"
+                                                  : "structure.error.attend";
       continue;
     }
+    bool supervised = work.contains(t.foreman);
     double productivity = supervised ? 1.15 : 1;
     double scale = std::min(1., p.remaining / (effort * productivity));
     Money wages = 0;

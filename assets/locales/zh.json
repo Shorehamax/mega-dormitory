@@ -880,6 +880,7 @@
   "structure.error.crew": "需要空闲且同意接单的施工队。",
   "structure.error.route": "施工队暂时无法抵达当前工作地点。",
   "structure.error.attend": "队员必须在当班时间实际到场施工。",
+  "structure.error.standing_space": "工地没有可供该工人使用的独立、有支撑的站位。",
   "structure.error.materials": "正在等待工人、工坊库存或实际材料运输。",
   "structure.error.occupied": "有人位于计划施工区域内。",
   "structure.error.changed": "产权或租住关系已变化；请重新报价并取得同意。",

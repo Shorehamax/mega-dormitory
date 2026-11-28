@@ -1419,6 +1419,9 @@ public:
                               int units, Money cost, const char *reason);
   bool recoverConstructionMaterials(Id worker, Id material);
   bool unloadConstructionMaterials(Id worker, Id material, Vec3 site);
+  std::vector<Vec3> constructionStandingPlaces(Vec3 site, std::size_t count,
+                                                bool includeSite,
+                                                const std::vector<Obstacle> &installation = {}) const;
   Id commissionExpansion(Id actor, int floor, int width, int depth,
                          const ConstructionQuote *expected = nullptr);
   void assignExpansion(Id worker, Id expansion);

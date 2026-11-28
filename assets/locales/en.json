@@ -880,6 +880,7 @@
   "structure.error.crew": "A free, consenting construction crew is required.",
   "structure.error.route": "The crew cannot reach its current work destination.",
   "structure.error.attend": "Crew members must attend the worksite during their shift.",
+  "structure.error.standing_space": "There is no separate supported space for this worker at the site.",
   "structure.error.materials": "Waiting for a worker, stocked workshop or actual materials delivery.",
   "structure.error.occupied": "Someone is in the planned work area.",
   "structure.error.changed": "Ownership or occupancy changed; renew the offer and obtain fresh consent.",

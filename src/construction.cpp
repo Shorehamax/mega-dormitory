@@ -42,6 +42,32 @@ bool World::unloadConstructionMaterials(Id worker, Id material, Vec3 site) {
   r.carrying = none;
   return true;
 }
+std::vector<Vec3> World::constructionStandingPlaces(Vec3 site, std::size_t count,
+                                                    bool includeSite,
+                                                    const std::vector<Obstacle> &installation) const {
+  std::vector<Vec3> places;
+  if (count == 0)
+    return places;
+  places.reserve(count);
+  auto clear = [&](Vec3 point) {
+    // The full attendance radius needs to stay clear of the completed work.
+    return clearPosition(point) &&
+           std::none_of(installation.begin(), installation.end(),
+                        [&](const Obstacle &plot) { return overlaps(point, plot, 1.13f); });
+  };
+  if (includeSite && clear(site))
+    places.push_back(site);
+  for (float radius : {2.5f, 4.5f, 6.5f})
+    for (int direction = 0; direction < 8 && places.size() < count; ++direction) {
+      float angle = float(direction) * .7853981634f;
+      Vec3 point = site + Vec3{std::cos(angle) * radius, 0, std::sin(angle) * radius};
+      if (clear(point) &&
+          std::none_of(places.begin(), places.end(),
+                       [&](Vec3 other) { return length(point - other) < 1.9f; }))
+        places.push_back(point);
+    }
+  return places;
+}
 Money World::expansionQuote(int floor, int width, int depth) const {
   if (config.layoutVersion < 2 || floor < 0 || floor >= config.floors || width < 96 || depth < 72 ||
       width > 2048 || depth > 2048)
