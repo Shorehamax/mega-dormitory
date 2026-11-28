@@ -469,6 +469,8 @@
   "repair.parts": "去车间领取零件",
   "repair.condition": "设施状况",
   "repair.commission": "委托维修 · ¥240",
+  "repair.survey": "查看维修报价",
+  "repair.error.survey": "此设施目前不需要获授权的维修。",
   "housing.build_bed": "在 X / Z 坐标建造床位 · ¥1,800",
   "housing.add_floor": "委托增建顶层",
   "housing.remove": "提出拆除床位和安置计划",

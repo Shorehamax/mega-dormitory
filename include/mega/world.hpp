@@ -1330,6 +1330,7 @@ public:
   Id proposePartitionRemoval(Id actor, Id wall);
   Id proposeFloorChange(Id actor, int floor, bool restore);
   void fundStructuralWork(Id actor, Id work);
+  ConstructionQuote structuralWorkQuote(Id work) const;
   void planFloorClearance(Id actor, Id work);
   void collectStructuralSalvage(Id worker, Id work);
   void returnStructuralSalvage(Id worker, Id work);
@@ -1590,7 +1591,8 @@ public:
   void goByLift(Id resident, Id lift, int destination);
   void cancelLift(Id resident);
   void liftTick();
-  Id requestRepair(Id actor, Id facility);
+  ConstructionQuote surveyRepair(Id actor, Id facility) const;
+  Id requestRepair(Id actor, Id facility, const ConstructionQuote *expected = nullptr);
   void assignRepair(Id worker, Id repair);
   void repairTick();
   void economyTick();

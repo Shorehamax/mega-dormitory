@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M05.1** — Use the common quote and funding review for repairs and saved structural proposals. Verify the combined M05.1 survey-to-execution workflows.
+**M05.2** — Verify wages before crediting work; reconcile foreman scheduling, worker tool availability, distinct work positions, attendance and final lead inspection.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **5 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -306,11 +306,12 @@ Gate 3 evidence: Residents physically reach original destinations around the new
 
 **Tasks**
 
-- [ ] **M05.1** Unify surveying, quotes, permits, funded contracts, procurement, deliveries and attended execution for all project types.
+- [x] **M05.1** Unify surveying, quotes, permits, funded contracts, procurement, deliveries and attended execution for all project types.
   - Evidence: docs/evidence/facility-survey-verification.json: read-only facility surveys, itemized permits, stale quotes, company escrow and installed rendered crew playback.
   - Evidence: docs/evidence/housing-survey-verification.json: shared funding review, surveyed bed placements, top-floor additions and footprint expansion; same-area quote checks and installed bed preview.
   - Evidence: docs/evidence/construction-materials-verification.json: shared workshop purchasing and cargo handling, off-shift refusal without stock or escrow changes, recovery and installed paid crew work.
   - Evidence: docs/evidence/renovation-attendance-verification.json: workshop delivery, actual on-shift progress, lead inspection, saved funding and legacy renovations.
+  - Evidence: docs/evidence/m05-survey-execution-verification.json: common repair and structural reviews, final integrated checks and installed playback.
 - [ ] **M05.2** Finish foreman/team scheduling, tool requirements, separate work positions, progress, inspection and real wages.
 - [ ] **M05.3** Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.
 - [ ] **M05.4** Complete playable planner, foreman and worker actions with physical tasks and ownership transfer to the payer.
@@ -1035,3 +1036,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-27** — Completed M04.2: rectangular slab work uses persistent funded plans, real crew work, clearance and exact cut/fill geometry. Footprint expansion shows a perimeter preview and quote for independent dimensions. M04.3 continues with live route, queue, visibility and transport reconciliation.
 - **2026-11-27** — Completed M04.3: edited geometry replans active pedestrian and vehicle paths without moving their bodies, protects reservation timing, and uses rendered slab geometry for sight. M04.4 now owns clearer plan impact and the full M04 gate.
 - **2026-11-27** — Completed M04.4 and the M04 gate: proposals show property, tenants, contents, access and live clearance before funding; completed wall and slab edits preserve physical routes and reroute active journeys. M05.1 starts common construction surveys, quotes and contract execution.
+- **2026-11-28** — Completed M05.1: common construction quotes and funding review, paid physical workshop shipments, and attended execution including renovation, demolition and repair. M05.2 continues with crew tools, scheduling and wages.

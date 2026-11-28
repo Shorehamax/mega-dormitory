@@ -469,6 +469,8 @@
   "repair.parts": "Récupérer les pièces à l’atelier",
   "repair.condition": "État",
   "repair.commission": "Commander la réparation · ¥240",
+  "repair.survey": "Consulter le devis de réparation",
+  "repair.error.survey": "Aucune réparation autorisée n’est nécessaire pour cet établissement.",
   "housing.build_bed": "Construire un lit à X / Z · ¥1 800",
   "housing.add_floor": "Commander un nouvel étage supérieur",
   "housing.remove": "Proposer le retrait du lit et le relogement",

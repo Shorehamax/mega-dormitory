@@ -2247,7 +2247,17 @@ int main() {
     w.facilities[site].manager = 0;
     w.facilities[site].condition = .05f;
     require(!w.operational(site), "Broken facility remained usable");
-    Id job = w.requestRepair(0, site);
+    auto accounts = w.accounts.size(), ledger = w.ledger.size();
+    auto quote = w.surveyRepair(0, site);
+    w.facilities[site].pos.x += .5f;
+    rejects([&] { w.requestRepair(0, site, &quote); });
+    w.facilities[site].pos = quote.site;
+    require(w.repairs.empty() && w.accounts.size() == accounts && w.ledger.size() == ledger,
+            "A survey or stale repair quote charged a business");
+    Id job = w.requestRepair(0, site, &quote);
+    require(w.accounts[w.repairs[job].escrow].balance == quote.budget &&
+                w.repairs[job].workshop == quote.workshop && quote.materials == 1,
+            "Repair funding changed the workshop or budget");
     w.chooseJob(2, Role::Repairer, shop);
     auto &r = w.residents[2];
     r.routine.shiftStart = 0;

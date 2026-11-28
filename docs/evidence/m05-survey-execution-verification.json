@@ -1,0 +1,27 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.1",
+  "code_predecessor": "f72a9cd8a0bd96c3fc732e8ca96e8dc78011fe11",
+  "installed_executable_sha256": "9cf2c5f649ecddd7de0061cb7a240ea1809f3be5587a67952edef6571a36da49",
+  "related_evidence": [
+    "docs/evidence/facility-survey-verification.json",
+    "docs/evidence/housing-survey-verification.json",
+    "docs/evidence/construction-materials-verification.json",
+    "docs/evidence/renovation-attendance-verification.json"
+  ],
+  "coverage": [
+    "Facilities, beds, new floors, expansions and repairs expose the validated funding quote before reserving property or spending money. Structural proposals and renovations show their saved terms before funding; plot permit and consent costs are itemized where applicable.",
+    "Workshop-funded shipments use stock, escrow and a physical cargo object. Funded jobs advance through actual worker attendance and inspection; demolition and older renovations do not acquire a new shipment requirement after loading."
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(world_invariants|flexible_construction|cooperative_construction_contracts|company_capital_and_expansion|vulkan_partial_slab|vulkan_angled_construction|vulkan_cooperative_crew|localization_catalogues|multilingual_ui)$'",
+      "coverage": "9/9 suites pass; stale repair site quotes leave stock and funds untouched, repairs finish with the funded shop and physical parts, and all three structural and facility crew replays pass."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-crew --lang fr --width 1000 --height 720 --capture <path>",
+      "coverage": "Installed resources verify and the paid facility work replay passes. Inspected the separate localized repair review with payer, ¥240 total, no plot charge, one material unit and the supplying workshop."
+    }
+  ],
+  "next": "M05.2 — foreman and team scheduling, tools, separate work positions, attendance and wages."
+}

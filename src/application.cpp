@@ -243,6 +243,11 @@ public:
     ConstructionQuote quote;
   };
   std::optional<HousingDraft> housingDraft;
+  struct RepairDraft {
+    Id actor, facility;
+    ConstructionQuote quote;
+  };
+  std::optional<RepairDraft> repairDraft;
   bool structuralOpen = false, wallDoor = true;
   std::string wallAngle = "0", wallLength = "8", relocationCounter = "50000";
   std::string doorWidth = "1.6", doorOffset = "0";
@@ -812,6 +817,7 @@ public:
     structurePlanPage = structureImpactPage = 0;
     facilityDraft.reset();
     housingDraft.reset();
+    repairDraft.reset();
     audioPositions.clear();
     smokeMasks.clear();
     feedbackSerial = world->newsSequence;
@@ -4423,12 +4429,14 @@ public:
     if (showStructureImpact)
       return structuralImpactPanel(x, y, width, job.id);
     if (job.state == StructuralState::Proposed && job.actor == w.player) {
+      y = constructionQuoteSummary(x, y, width, w.structuralWorkQuote(job.id));
       if (job.kind == StructuralKind::RemoveFloor) {
         if (ui.button("prepareClearance" + id, {x, y, width, 32}, t("structure.prepare_clearance")))
           act([&] { w.planFloorClearance(w.player, job.id); });
         y += 38;
       }
-      if (ui.button("fundStructure" + id, {x, y, width, 32}, t("build.fund")))
+      if (ui.button("fundStructure" + id, {x, y, width, 32},
+                    t("build.fund_quote") + " · " + money(job.budget)))
         act([&] { w.fundStructuralWork(w.player, job.id); });
       y += 38;
     }
@@ -4938,6 +4946,28 @@ public:
       return structuresPanel(x, y, width);
     if (housingDraft && housingDraft->actor == w.player)
       return housingConstructionPanel(x, y, width);
+    if (repairDraft && repairDraft->actor != w.player)
+      repairDraft.reset();
+    if (repairDraft) {
+      const auto &draft = *repairDraft;
+      const auto &facility = w.facilities[draft.facility];
+      y = ui.wrap(x, y, width,
+                  t("repair.survey") + " · " + t(facilityKey(facility.kind)) + " #" +
+                      std::to_string(facility.id + 1) + " · " + t("status.floor") + " " +
+                      std::to_string(facility.floor + 1),
+                  16, hex(0xc5d2ce)) + 12;
+      y = constructionQuoteSummary(x, y, width, draft.quote);
+      if (ui.button("fundRepairQuote", {x, y, width, 36},
+                    t("build.fund_quote") + " · " + money(draft.quote.budget), true))
+        act([&] {
+          w.requestRepair(draft.actor, draft.facility, &draft.quote);
+          repairDraft.reset();
+        });
+      y += 44;
+      if (ui.button("closeRepairQuote", {x, y, width, 32}, t("action.close")))
+        repairDraft.reset();
+      return y + 42;
+    }
     ui.text(x, y, t("manage.title"), 22, hex(0xe4e8e0));
     y += 45;
     if (w.config.layoutVersion > 1) {
@@ -5200,9 +5230,12 @@ public:
           ui.text(x, y, t("repair.condition") + " " + std::to_string(int(f.condition * 100)) + "%",
                   13, hex(0xa9c2b5));
           y += 27;
-          if (f.condition < .99f && ui.button("repairOrder" + std::to_string(f.id),
-                                              {x, y, width, 30}, t("repair.commission")))
-            act([&] { w.requestRepair(w.player, f.id); });
+           if (f.condition < .99f && ui.button("repairOrder" + std::to_string(f.id),
+                                               {x, y, width, 30}, t("repair.survey")))
+             act([&] {
+               repairDraft = RepairDraft{w.player, f.id, w.surveyRepair(w.player, f.id)};
+               scrollOffset = 0;
+             });
           y += 38;
           ui.text(x, y,
                   t("business.stock") + " " + std::to_string(f.stock) + " · " +
@@ -10753,8 +10786,20 @@ int runApplication(int argc, char **argv) {
         app.cameraFocus = w.position(3);
         app.currentFloor = int(app.cameraFocus.y / 3);
         if (crewFinish >= 0 && frames >= crewFinish + 30) {
-          if (!capture.empty())
+          if (!capture.empty()) {
             app.frame(dt, capture);
+            auto &facility = w.facilities[w.projects[crewJob].facility];
+            float oldCondition = facility.condition;
+            facility.condition = .62f;
+            app.repairDraft = Application::RepairDraft{w.player, facility.id,
+                                                       w.surveyRepair(w.player, facility.id)};
+            app.drawerOpen = true;
+            app.drawerSlide = 1;
+            app.tab = 4;
+            app.scrollOffset = 0;
+            app.frame(0, capture.parent_path() / (capture.stem().string() + "-repair-quote.ppm"));
+            facility.condition = oldCondition;
+          }
           break;
         }
       }

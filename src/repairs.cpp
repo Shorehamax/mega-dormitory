@@ -1,28 +1,34 @@
 #include "mega/world.hpp"
 #include <algorithm>
 namespace mega {
-Id World::requestRepair(Id actor, Id fid) {
-  auto &f = facilities.at(fid);
+ConstructionQuote World::surveyRepair(Id actor, Id fid) const {
+  const auto &f = facilities.at(fid);
   const auto &r = residents.at(actor);
   if (!r.alive || !r.present || activeFires.contains(fid) || !f.open || f.condition >= .99f ||
       !(f.manager == actor || operatingAccount(fid) == r.account ||
         directsCompany(actor, companyForAccount(operatingAccount(fid))) ||
         (actor == dormOwner && f.owner == dormAccount)))
-    throw std::runtime_error("No authorized repair is needed here");
-  for (const auto &p : repairs)
-    if (p.facility == fid && !p.complete)
-      throw std::runtime_error("Repair already commissioned");
+    throw std::runtime_error("repair.error.survey");
+  if (std::any_of(repairs.begin(), repairs.end(),
+                  [&](const Repair &p) { return p.facility == fid && !p.complete; }))
+    throw std::runtime_error("structure.error.busy");
   Id workshop = nearestAt(f.pos, FacilityKind::Workshop);
   if (workshop == none)
-    throw std::runtime_error("No repair workshop available");
+    throw std::runtime_error("structure.error.workshop");
+  const Repair terms;
+  return {operatingAccount(fid), workshop, terms.budget, 0, 1, terms.remaining, f.pos};
+}
+Id World::requestRepair(Id actor, Id fid, const ConstructionQuote *expected) {
+  const auto quote = surveyRepair(actor, fid);
+  checkConstructionFunding(quote, expected);
   Repair p;
   p.id = Id(repairs.size());
   p.facility = fid;
-  p.workshop = workshop;
-  if (accounts[operatingAccount(fid)].balance < p.budget)
-    throw std::runtime_error("Business cannot fund repair");
+  p.workshop = quote.workshop;
+  p.budget = quote.budget;
+  p.remaining = quote.work;
   p.escrow = account("Maintenance contract");
-  pay(operatingAccount(fid), p.escrow, p.budget, "repair-escrow");
+  pay(quote.payer, p.escrow, p.budget, "repair-escrow");
   repairs.push_back(p);
   return p.id;
 }

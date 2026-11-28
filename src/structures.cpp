@@ -399,6 +399,10 @@ void World::returnStructuralSalvage(Id worker, Id id) {
   item.pos = shop.pos;
   r.carrying = none;
 }
+ConstructionQuote World::structuralWorkQuote(Id id) const {
+  const auto &p = structuralWorks.at(id);
+  return {p.payer, p.workshop, p.budget, 0, 4, p.total, p.site};
+}
 void World::fundStructuralWork(Id actor, Id id) {
   auto &p = structuralWorks.at(id);
   if (!adult(*this, actor) || actor != p.actor || p.state != StructuralState::Proposed)
@@ -415,10 +419,10 @@ void World::fundStructuralWork(Id actor, Id id) {
   if ((p.kind == StructuralKind::RemoveFloor || p.kind == StructuralKind::RestoreFloor) &&
       !floorCleared(p.floor, p.id))
     throw std::runtime_error("structure.error.clearance");
-  if (accounts[p.payer].balance < p.budget)
-    throw std::runtime_error("structure.error.funds");
+  const auto quote = structuralWorkQuote(id);
+  checkConstructionFunding(quote, nullptr);
   p.escrow = account("Structural construction escrow");
-  pay(p.payer, p.escrow, p.budget, "structural-work-funding");
+  pay(quote.payer, p.escrow, quote.budget, "structural-work-funding");
   p.state = StructuralState::Funded;
   if (p.transport != none)
     for (int f = roads[p.transport].from; f <= roads[p.transport].to; ++f)
@@ -715,17 +719,19 @@ void World::structuralTick() {
           p.blocked = "structure.error.materials";
           continue;
         }
-        if (accounts[p.escrow].balance < 80000) {
+        const auto quote = structuralWorkQuote(p.id);
+        Money cost = Money(quote.materials) * 20000;
+        if (accounts[p.escrow].balance < cost) {
           p.blocked = "structure.error.funds";
           continue;
         }
-        p.material = buyConstructionMaterials(r.id, shop.id, p.payer, p.escrow, shop.id,
-                                              4, 80000, "structural-materials");
+        p.material = buyConstructionMaterials(r.id, shop.id, quote.payer, p.escrow, shop.id,
+                                              quote.materials, cost, "structural-materials");
         if (p.material == none) {
           p.blocked = "structure.error.materials";
           continue;
         }
-        p.spent += 80000;
+        p.spent += cost;
       } else {
         if (!onShift(r.id) ||
             (items[p.material].carrier != r.id && !recoverConstructionMaterials(r.id, p.material)))

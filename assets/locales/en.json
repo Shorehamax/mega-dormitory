@@ -469,6 +469,8 @@
   "repair.parts": "Collect parts at the workshop",
   "repair.condition": "Condition",
   "repair.commission": "Commission repair · ¥240",
+  "repair.survey": "Review repair quote",
+  "repair.error.survey": "This business does not need an authorized repair right now.",
   "housing.build_bed": "Build bed at X / Z · ¥1,800",
   "housing.add_floor": "Commission a new top floor",
   "housing.remove": "Propose bed removal and relocation",
