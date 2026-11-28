@@ -1195,7 +1195,15 @@ int main() {
     require(!w.facilities[w.projects[id].facility].open, "Facility built without materials");
     auto source = w.projects[id].source;
     auto stock = w.facilities[source].stock;
+    auto shipmentCount = w.items.size();
+    Money escrow = w.accounts[w.projects[id].escrow].balance;
     place(w, 2, w.facilities[source].pos + Vec3{0, 0, 1.6f});
+    r.routine.shiftHours = 0;
+    rejects([&] { w.collectMaterials(2, id); });
+    require(w.items.size() == shipmentCount && w.facilities[source].stock == stock &&
+                w.accounts[w.projects[id].escrow].balance == escrow,
+            "An off-shift worker changed material stock or escrow");
+    r.routine.shiftHours = 24;
     w.collectMaterials(2, id);
     auto item = w.projects[id].materialItem;
     require(r.carrying == item && w.items[item].carrier == 2 &&
@@ -1232,6 +1240,9 @@ int main() {
     for (Id id : {2, 3}) {
       w.residents[id].role = Role::Builder;
       w.residents[id].jobSite = w.nearest(id, FacilityKind::Workshop);
+      w.residents[id].routine.shiftStart = 0;
+      w.residents[id].routine.shiftHours = 24;
+      w.residents[id].routine.daysOff = 0;
     }
     w.assignBuilder(p, 2);
     place(w, 2, w.facilities[w.projects[p].source].pos + Vec3{0, 0, 1.6f});
@@ -1258,6 +1269,9 @@ int main() {
     auto &r = w.residents[2];
     r.role = Role::Builder;
     r.jobSite = w.nearest(2, FacilityKind::Workshop);
+    r.routine.shiftStart = 0;
+    r.routine.shiftHours = 24;
+    r.routine.daysOff = 0;
     Id p = w.commissionFacility(0, FacilityKind::Water, 2, {54, 6, 0}, 1);
     w.assignBuilder(p, 2);
     place(w, 2, w.facilities[w.projects[p].source].pos + Vec3{0, 0, 1.6f});

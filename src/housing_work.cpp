@@ -334,39 +334,25 @@ void World::housingWorkTick() {
       }
       if (!p.supplied) {
         if (p.material == none) {
-          auto &shop = facilities[p.workshop];
-          if (!near(r.id, shop.pos) || !operational(shop.id) || shop.stock < housingMaterialUnits ||
-              r.carrying != none)
+          if (!near(r.id, facilities[p.workshop].pos))
             continue;
-          Item item;
-          item.id = Id(items.size());
-          item.kind = ItemKind::Materials;
-          item.owner = p.payer;
-          item.carrier = r.id;
-          item.pos = position(r.id);
-          item.reservedAt = p.workshop;
-          pay(p.escrow, shop.owner, Money(housingMaterialUnits) * 20000, "housing-building-materials");
-          shop.stock -= housingMaterialUnits;
-          p.material = item.id;
-          items.push_back(item);
-          r.carrying = item.id;
+          p.material = buyConstructionMaterials(r.id, p.workshop, p.payer, p.escrow, p.workshop,
+                                                housingMaterialUnits,
+                                                Money(housingMaterialUnits) * 20000,
+                                                "housing-building-materials");
+          if (p.material == none)
+            continue;
           travel(r.id, housingWorkDestination(p.id), TaskKind::None, none);
           continue;
         }
-        auto &item = items[p.material];
-        if (item.carrier != r.id) {
-          if (item.carrier != none || r.carrying != none || !near(r.id, item.pos))
+        if (items[p.material].carrier != r.id) {
+          if (!recoverConstructionMaterials(r.id, p.material))
             continue;
-          item.carrier = r.id;
-          r.carrying = item.id;
           travel(r.id, housingWorkDestination(p.id), TaskKind::None, none);
           continue;
         }
-        if (!near(r.id, p.site, 2))
+        if (!near(r.id, p.site, 2) || !unloadConstructionMaterials(r.id, p.material, p.site))
           continue;
-        item.carrier = none;
-        item.pos = p.site;
-        r.carrying = none;
         p.supplied = true;
       }
       if (r.activity != Activity::Working || !near(r.id, p.site, 2)) {

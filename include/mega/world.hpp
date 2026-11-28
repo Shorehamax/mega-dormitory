@@ -1410,6 +1410,10 @@ public:
   ConstructionQuote surveyExpansion(Id actor, int floor, int width, int depth) const;
   void checkConstructionFunding(const ConstructionQuote &quote,
                                 const ConstructionQuote *expected) const;
+  Id buyConstructionMaterials(Id worker, Id workshop, Id payer, Id escrow, Id reservation,
+                              int units, Money cost, const char *reason);
+  bool recoverConstructionMaterials(Id worker, Id material);
+  bool unloadConstructionMaterials(Id worker, Id material, Vec3 site);
   Id commissionExpansion(Id actor, int floor, int width, int depth,
                          const ConstructionQuote *expected = nullptr);
   void assignExpansion(Id worker, Id expansion);

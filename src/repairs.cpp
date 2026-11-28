@@ -60,8 +60,12 @@ void World::repairTick() {
         continue;
       }
       if (!p.parts) {
-        auto &shop = facilities[p.workshop];
-        if (!near(r.id, shop.pos, 3) || !operational(shop.id) || shop.stock < 1)
+        if (!near(r.id, facilities[p.workshop].pos, 3))
+          continue;
+        p.partItem = buyConstructionMaterials(r.id, p.workshop, facilities[p.facility].owner,
+                                              p.escrow, p.facility, 1, 6000,
+                                              "repair-parts-and-tools");
+        if (p.partItem == none)
           continue;
         bool tools = false;
         for (Id item : r.items)
@@ -77,28 +81,14 @@ void World::repairTick() {
           items.push_back(tool);
           r.items.push_back(tool.id);
         }
-        pay(p.escrow, shop.owner, 6000, "repair-parts-and-tools");
-        --shop.stock;
         p.parts = true;
-        Item part;
-        part.id = Id(items.size());
-        part.kind = ItemKind::Materials;
-        part.owner = facilities[p.facility].owner;
-        part.carrier = r.id;
-        part.pos = position(r.id);
-        part.reservedAt = p.facility;
-        p.partItem = part.id;
-        items.push_back(part);
-        r.carrying = part.id;
         travel(r.id, facilities[p.facility].pos, TaskKind::None, none);
         continue;
       }
       auto &part = items[p.partItem];
       if (part.carrier != r.id) {
-        if (part.carrier != none || r.carrying != none || !near(r.id, part.pos))
+        if (!recoverConstructionMaterials(r.id, p.partItem))
           continue;
-        part.carrier = r.id;
-        r.carrying = part.id;
         travel(r.id, facilities[p.facility].pos, TaskKind::None, none);
         continue;
       }

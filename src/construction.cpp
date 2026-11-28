@@ -1,6 +1,47 @@
 #include "mega/world.hpp"
 #include <algorithm>
 namespace mega {
+Id World::buyConstructionMaterials(Id worker, Id workshop, Id payer, Id escrow, Id reservation,
+                                    int units, Money cost, const char *reason) {
+  auto &r = residents[worker];
+  auto &source = facilities[workshop];
+  if (!r.alive || !r.present || r.carrying != none || !onShift(worker) || inCustody(worker) ||
+      !operational(workshop) || source.stock < units || accounts[escrow].balance < cost)
+    return none;
+  Item shipment;
+  shipment.id = Id(items.size());
+  shipment.kind = ItemKind::Materials;
+  shipment.owner = payer;
+  shipment.carrier = worker;
+  shipment.pos = position(worker);
+  shipment.reservedAt = reservation;
+  pay(escrow, operatingAccount(workshop), cost, reason);
+  source.stock -= units;
+  items.push_back(shipment);
+  r.carrying = shipment.id;
+  return shipment.id;
+}
+bool World::recoverConstructionMaterials(Id worker, Id material) {
+  auto &r = residents[worker];
+  auto &shipment = items[material];
+  if (!r.alive || !r.present || inCustody(worker) || shipment.consumed ||
+      shipment.carrier != none || r.carrying != none ||
+      !near(worker, shipment.pos))
+    return false;
+  shipment.carrier = worker;
+  r.carrying = material;
+  return true;
+}
+bool World::unloadConstructionMaterials(Id worker, Id material, Vec3 site) {
+  auto &r = residents[worker];
+  auto &shipment = items[material];
+  if (shipment.consumed || shipment.carrier != worker || r.carrying != material)
+    return false;
+  shipment.pos = site;
+  shipment.carrier = none;
+  r.carrying = none;
+  return true;
+}
 Money World::expansionQuote(int floor, int width, int depth) const {
   if (config.layoutVersion < 2 || floor < 0 || floor >= config.floors || width < 96 || depth < 72 ||
       width > 2048 || depth > 2048)
@@ -108,37 +149,18 @@ void World::workExpansion(Id id, double seconds) {
   if (!p.supplied) {
     p.workAt = -1;
     if (p.material == none) {
-      auto &source = facilities.at(p.workshop);
       Money cost = Money(p.materials) * 20000;
-      if (!operational(source.id) || source.stock < p.materials || r.carrying != none ||
-          accounts[p.escrow].balance < cost)
+      p.material = buyConstructionMaterials(r.id, p.workshop, p.owner, p.escrow, p.workshop,
+                                            p.materials, cost, "expansion-materials");
+      if (p.material == none)
         return;
-      pay(p.escrow, source.owner, cost, "expansion-materials");
       p.paid += cost;
-      source.stock -= p.materials;
-      Item material;
-      material.id = Id(items.size());
-      material.kind = ItemKind::Materials;
-      material.owner = p.owner;
-      material.carrier = r.id;
-      material.pos = position(r.id);
-      material.reservedAt = p.workshop;
-      p.material = material.id;
-      items.push_back(material);
-      r.carrying = material.id;
       travel(r.id, p.site, TaskKind::None, none);
     } else if (items[p.material].carrier != r.id) {
-      auto &material = items[p.material];
-      if (material.consumed || material.carrier != none || r.carrying != none)
+      if (!recoverConstructionMaterials(r.id, p.material))
         return;
-      material.carrier = r.id;
-      r.carrying = material.id;
       travel(r.id, p.site, TaskKind::None, none);
-    } else if (near(r.id, p.site, 2)) {
-      auto &material = items[p.material];
-      material.pos = p.site;
-      material.carrier = none;
-      r.carrying = none;
+    } else if (near(r.id, p.site, 2) && unloadConstructionMaterials(r.id, p.material, p.site)) {
       p.supplied = true;
       p.workAt = time;
     }
@@ -397,45 +419,30 @@ void World::collectMaterials(Id worker, Id id) {
   auto &p = projects.at(id);
   auto &r = residents.at(worker);
   if (!p.newConstruction || p.state != ProjectState::Working || p.worker != worker ||
-      p.materialsDelivered || !r.alive || !r.present || r.carrying != none)
-    throw std::runtime_error("Construction materials cannot be collected");
+      p.materialsDelivered || r.role != Role::Builder || !r.alive || !r.present ||
+      r.carrying != none || !onShift(worker))
+    throw std::runtime_error("structure.error.materials");
   if (p.materialItem == none) {
-    auto &source = facilities.at(p.source);
-    if (!operational(source.id) || !near(worker, source.pos) || source.stock < p.materials)
-      throw std::runtime_error("Reach a stocked construction workshop");
+    if (!near(worker, facilities[p.source].pos))
+      throw std::runtime_error("structure.error.materials");
     Money cost = Money(p.materials) * 20000;
-    pay(p.escrow, source.owner, cost, "construction-materials");
+    p.materialItem = buyConstructionMaterials(worker, p.source, facilities[p.facility].owner,
+                                              p.escrow, p.facility, p.materials, cost,
+                                              "construction-materials");
+    if (p.materialItem == none)
+      throw std::runtime_error("structure.error.materials");
     p.spent += cost;
-    source.stock -= p.materials;
-    Item item;
-    item.id = Id(items.size());
-    item.kind = ItemKind::Materials;
-    item.owner = facilities[p.facility].owner;
-    item.pos = position(worker);
-    item.carrier = worker;
-    item.reservedAt = p.facility;
-    p.materialItem = item.id;
-    items.push_back(item);
-  } else {
-    auto &item = items.at(p.materialItem);
-    if (item.carrier != none || item.consumed || !near(worker, item.pos))
-      throw std::runtime_error("Reach the dropped construction materials");
-    item.carrier = worker;
-  }
-  r.carrying = p.materialItem;
+  } else if (!recoverConstructionMaterials(worker, p.materialItem))
+    throw std::runtime_error("structure.error.materials");
   travel(worker, facilities[p.facility].pos + Vec3{0, 0, 1.6f}, TaskKind::ConstructionDrop, id);
 }
 void World::deliverMaterials(Id worker, Id id) {
   auto &p = projects.at(id);
   auto &r = residents.at(worker);
   if (!p.newConstruction || p.worker != worker || p.materialItem == none ||
-      r.carrying != p.materialItem || items[p.materialItem].carrier != worker ||
-      !near(worker, facilities[p.facility].pos))
+      !near(worker, facilities[p.facility].pos) ||
+      !unloadConstructionMaterials(worker, p.materialItem, facilities[p.facility].pos))
     throw std::runtime_error("Carry the materials to the actual construction site");
-  auto &item = items[p.materialItem];
-  item.carrier = none;
-  item.pos = facilities[p.facility].pos;
-  r.carrying = none;
   p.materialsDelivered = true;
   // Finishing a physical delivery after clock-off does not start an unpaid work shift.
   if (onShift(worker))

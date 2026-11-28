@@ -39,6 +39,8 @@ Automatic idle foremen can accept a funded local contract. Existing staffed, sup
 
 New footprint extensions require a paid material shipment from their contracted workshop. The lead collects the crate, carries it to the edge worksite and unloads it before work starts. Interruption or death leaves recoverable cargo; replacement builders must collect the original shipment. Supply cost is part of the existing funded contract, not extra money. Earlier saved extension contracts keep their original supplied status and payment terms.
 
+Workshop purchases for new businesses, housing, floor extensions, structural jobs and repairs all draw from the contract escrow and workshop stock. A worker must reach the workshop during their shift with their hands free. Recovering an existing crate does not make a new purchase, and unloading transfers the same crate to the worksite.
+
 ## Intermediate floors
 
 Use **Partial floor work** on a level above the entrance to propose a rectangular opening. Enter its lower X/Z coordinates and its width and depth, each between 2 and 32 metres. The job shows the selected coordinates, dimensions and quote, and outlines the actual footprint in the scene before funding. The crew stages on solid flooring beside the work and uses the usual paid workshop materials. Each partial opening can be selected for a separate rebuild contract.

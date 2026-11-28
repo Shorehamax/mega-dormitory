@@ -711,41 +711,27 @@ void World::structuralTick() {
       if (!freeWorker(*this, r.id, p.material) || r.activity != Activity::Working)
         continue;
       if (p.material == none) {
-        if (!onShift(r.id) || !near(r.id, shop.pos) || !operational(shop.id) || shop.stock < 4 ||
-            r.carrying != none) {
+        if (!near(r.id, shop.pos)) {
           p.blocked = "structure.error.materials";
           continue;
         }
-        Item item;
-        item.id = Id(items.size());
-        item.kind = ItemKind::Materials;
-        item.owner = p.payer;
-        item.carrier = r.id;
-        item.pos = position(r.id);
-        item.reservedAt = p.workshop;
         if (accounts[p.escrow].balance < 80000) {
           p.blocked = "structure.error.funds";
           continue;
         }
-        pay(p.escrow, operatingAccount(shop.id), 80000, "structural-materials");
-        p.spent += 80000;
-        shop.stock -= 4;
-        p.material = item.id;
-        items.push_back(item);
-        r.carrying = item.id;
-      } else {
-        auto &item = items[p.material];
-        if (item.carrier != r.id) {
-          if (item.carrier != none || !onShift(r.id) || r.carrying != none || !near(r.id, item.pos))
-            continue;
-          item.carrier = r.id;
-          r.carrying = item.id;
-        }
-        if (!onShift(r.id) || !near(r.id, p.site, .8f))
+        p.material = buyConstructionMaterials(r.id, shop.id, p.payer, p.escrow, shop.id,
+                                              4, 80000, "structural-materials");
+        if (p.material == none) {
+          p.blocked = "structure.error.materials";
           continue;
-        item.pos = p.site;
-        item.carrier = none;
-        r.carrying = none;
+        }
+        p.spent += 80000;
+      } else {
+        if (!onShift(r.id) ||
+            (items[p.material].carrier != r.id && !recoverConstructionMaterials(r.id, p.material)))
+          continue;
+        if (!near(r.id, p.site, .8f) || !unloadConstructionMaterials(r.id, p.material, p.site))
+          continue;
         p.supplied = true;
       }
       p.attendance.clear();
