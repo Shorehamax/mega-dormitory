@@ -365,7 +365,7 @@ void World::housingWorkTick() {
       }
       double dt = std::min({60.0, p.remaining, std::max(0.0, time - p.workedAt)});
       p.workedAt = time;
-      Money wage = Money(dt / 3600 * 1200);
+      Money wage = Money(std::ceil(dt / 3600 * r.hourlyWage));
       if (accounts[p.escrow].balance < wage)
         continue;
       pay(p.escrow, r.account, wage, "housing-construction-wage");

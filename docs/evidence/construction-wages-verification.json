@@ -1,0 +1,13 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.2",
+  "code_predecessor": "295b36d5908f47e3754b90db03f088b10789b2a9",
+  "installed_executable_sha256": "ebeabdc695f27a2031d114ba2e3be7eb0ade9fb97784f4985c31f3b68285170f",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(world_invariants|flexible_construction|cooperative_construction_contracts|company_capital_and_expansion|vulkan_cooperative_crew|vulkan_company_playthrough)$'",
+      "coverage": "6/6 focused suites pass. An insolvent expansion contractor and an underfunded repair escrow leave progress, wages and outstanding materials intact. Funding restored later resumes work without back-crediting blocked time. Existing housing and cooperative payroll still conserve money. Installed resources verify."
+    }
+  ],
+  "next": "M05.2 remains active: separate usable work positions, foreman scheduling, and tool availability."
+}

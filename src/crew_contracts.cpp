@@ -335,7 +335,7 @@ void World::crewContractTick() {
       wages[id] = Money(std::ceil(dt * scale / 3600 * residents[id].hourlyWage));
       cost += wages[id];
     }
-    Money reserve = c.kind == CrewContractKind::Repair ? 6000 : 1;
+    Money reserve = c.kind == CrewContractKind::Repair ? Repair::completionWage : 1;
     Money available = accounts[j.escrow].balance;
     if (c.kind == CrewContractKind::Expansion) {
       auto &p = expansions[c.work];

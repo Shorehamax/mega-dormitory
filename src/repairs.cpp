@@ -98,7 +98,9 @@ void World::repairTick() {
         travel(r.id, facilities[p.facility].pos, TaskKind::None, none);
         continue;
       }
-      if (!near(r.id, facilities[p.facility].pos, 3) || r.activity != Activity::Working) {
+      if (!near(r.id, facilities[p.facility].pos, 3) || r.activity != Activity::Working ||
+          part.consumed || r.carrying != p.partItem ||
+          accounts[p.escrow].balance < Repair::completionWage) {
         p.workedAt = -1;
         continue;
       }
@@ -116,7 +118,7 @@ void World::repairTick() {
         part.reservedAt = none;
         r.carrying = none;
         facilities[p.facility].condition = 1;
-        pay(p.escrow, r.account, 6000, "repair-completed-wage");
+        pay(p.escrow, r.account, Repair::completionWage, "repair-completed-wage");
         pay(p.escrow, facilities[p.workshop].owner, accounts[p.escrow].balance,
             "repair-company-profit");
         r.activity = Activity::Idle;

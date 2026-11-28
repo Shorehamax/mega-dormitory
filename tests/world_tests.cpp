@@ -1184,6 +1184,17 @@ int main() {
     place(w, 0, extension.site);
     w.beginExpansionWork(0, id);w.workExpansion(id,60);
     require(extension.supplied && w.items[extension.material].carrier==none,"Expansion shipment not delivered");
+    Money contractorFunds = w.accounts[extension.contractor].balance;
+    Money workerCash = w.accounts[w.residents[0].account].balance;
+    Money expansionEscrow = w.accounts[extension.escrow].balance;
+    w.pay(extension.contractor, 0, contractorFunds, "test-spent-contractor-funds");
+    w.time += 60;
+    w.workExpansion(id, 60);
+    require(extension.remaining == extension.totalWork &&
+                w.accounts[extension.escrow].balance == expansionEscrow &&
+                w.accounts[w.residents[0].account].balance == workerCash,
+            "Expansion produced unpaid work or spent escrow without paying the builder");
+    w.pay(0, extension.contractor, contractorFunds, "test-restored-contractor-funds");
     w.time += 10;
     w.workExpansion(id, 3600);
     require(w.expansions[id].totalWork - w.expansions[id].remaining == 10,
@@ -2276,6 +2287,16 @@ int main() {
     place(w, 2, w.facilities[site].pos + Vec3{0, 0, 1.6f});
     r.activity = Activity::Working;
     Money cash = w.accounts[r.account].balance;
+    auto &repair = w.repairs[job];
+    double remaining = repair.remaining;
+    Money reserve = w.accounts[repair.escrow].balance;
+    w.pay(repair.escrow, 0, reserve, "test-missing-repair-reserve");
+    w.time += 60;
+    w.repairTick();
+    require(repair.remaining == remaining && !w.items[item].consumed &&
+                w.accounts[r.account].balance == cash,
+            "An unfunded repair progressed or spent its parts");
+    w.pay(0, repair.escrow, reserve, "test-restored-repair-reserve");
     for (int n = 0; n < 62; ++n) {
       w.time += 60;
       w.repairTick();

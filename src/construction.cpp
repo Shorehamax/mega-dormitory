@@ -170,15 +170,18 @@ void World::workExpansion(Id id, double seconds) {
     p.workAt = time;
     return;
   }
-  seconds = std::min(seconds, std::max(0.0, time - p.workAt));
+  seconds = std::min({seconds, p.remaining, std::max(0.0, time - p.workAt)});
   p.workAt = time;
-  p.remaining = std::max(0.0, p.remaining - seconds);
-  Money earned = p.remaining == 0 ? p.budget : Money(p.budget * (1 - p.remaining / p.totalWork));
+  double remaining = p.remaining - seconds;
+  Money earned = remaining == 0 ? p.budget : Money(p.budget * (1 - remaining / p.totalWork));
   Money payout = std::max(Money(0), earned - p.paid);
+  Money wage = Money(std::ceil(seconds / 3600 * r.hourlyWage));
+  if (payout > accounts[p.escrow].balance || wage - payout > accounts[p.contractor].balance)
+    return;
   pay(p.escrow, p.contractor, payout, "construction-progress");
   p.paid += payout;
-  Money wage = std::min(accounts[p.contractor].balance, Money(seconds / 3600 * r.hourlyWage));
   pay(p.contractor, r.account, wage, "construction-wage");
+  p.remaining = remaining;
   if (p.remaining == 0) {
     floorPlans.at(p.floor).width = p.width;
     floorPlans.at(p.floor).depth = p.depth;

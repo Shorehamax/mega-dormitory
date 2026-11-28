@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M05.2** — Verify wages before crediting work; reconcile foreman scheduling, worker tool availability, distinct work positions, attendance and final lead inspection.
+**M05.2** — Allocate distinct supported crew positions; reconcile foreman scheduling, worker tool availability, attendance and final lead inspection.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **5 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -313,6 +313,7 @@ Gate 3 evidence: Residents physically reach original destinations around the new
   - Evidence: docs/evidence/renovation-attendance-verification.json: workshop delivery, actual on-shift progress, lead inspection, saved funding and legacy renovations.
   - Evidence: docs/evidence/m05-survey-execution-verification.json: common repair and structural reviews, final integrated checks and installed playback.
 - [ ] **M05.2** Finish foreman/team scheduling, tool requirements, separate work positions, progress, inspection and real wages.
+  - Evidence: docs/evidence/construction-wages-verification.json: no expansion or repair progress without wage coverage, and housing follows the assigned builder's hourly rate.
 - [ ] **M05.3** Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.
 - [ ] **M05.4** Complete playable planner, foreman and worker actions with physical tasks and ownership transfer to the payer.
 

@@ -647,6 +647,7 @@ struct LiftJourney {
   Id target = none;
 };
 struct Repair {
+  static constexpr Money completionWage = 6000;
   Id id = none, facility = none, worker = none, escrow = none, workshop = none, partItem = none;
   Money budget = 24000;
   double remaining = 3600, workedAt = -1;
