@@ -198,6 +198,13 @@ struct StructuralWork {
   std::string blocked;
   DeckCut opening;
 };
+struct ConstructionQuote {
+  Id payer = none, workshop = none;
+  Money budget = 0, permit = 0;
+  int materials = 0;
+  double work = 0;
+  bool operator==(const ConstructionQuote &) const = default;
+};
 enum class ClearanceKind {
   Bed, Facility, Wall, Resident, Belonging, Remains, Vehicle, Walking, Exit, Ladder, Lift, Road,
   LiftTrip, Workspace, Locker, HousingWork, FacilityWork, Expansion, StructuralWork
@@ -1347,7 +1354,7 @@ public:
   Obstacle facilityPlot(Vec3 pos) const;
   std::vector<Obstacle> facilityFixtures(const Facility &facility) const;
   void checkBedPlacement(int floor, Vec3 pos, Id work = none) const;
-  void checkFacilityPlacement(int floor, Vec3 pos, Id work = none);
+  void checkFacilityPlacement(int floor, Vec3 pos, Id work = none) const;
   bool floorCleared(int floor, Id except = none) const;
   bool structuralFloorLocked(int floor) const;
   Id proposeSlabWork(Id actor, int floor, DeckCut opening, bool fill);
@@ -1511,8 +1518,10 @@ public:
   Id commissionVideo(Id, Id, Id, Money);
   float scoreVideo(const std::vector<int> &) const;
   void submitVideo(Id, const std::vector<int> &);
+  ConstructionQuote surveyFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, int stations,
+                                   Id company = none) const;
   Id commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, int stations,
-                        Id company = none);
+                        Id company = none, const ConstructionQuote *expected = nullptr);
   void collectMaterials(Id worker, Id project);
   void deliverMaterials(Id worker, Id project);
   void beginProjectWork(Id worker, Id project);

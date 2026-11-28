@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M05.1** — Connect read-only site surveys and itemized quotes to funding, then reconcile workshop procurement, physical delivery and attended execution across construction project types.
+**M05.1** — Extend the verified facility survey and quote to beds, new floors and floor expansion; then reconcile procurement, delivery and attended execution across project types.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **5 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -307,6 +307,7 @@ Gate 3 evidence: Residents physically reach original destinations around the new
 **Tasks**
 
 - [ ] **M05.1** Unify surveying, quotes, permits, funded contracts, procurement, deliveries and attended execution for all project types.
+  - Evidence: docs/evidence/facility-survey-verification.json: read-only facility surveys, itemized permits, stale quotes, company escrow and installed rendered crew playback.
 - [ ] **M05.2** Finish foreman/team scheduling, tool requirements, separate work positions, progress, inspection and real wages.
 - [ ] **M05.3** Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.
 - [ ] **M05.4** Complete playable planner, foreman and worker actions with physical tasks and ownership transfer to the payer.

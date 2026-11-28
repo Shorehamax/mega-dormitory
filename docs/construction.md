@@ -21,6 +21,8 @@ Placement protects bed footprints, work and queue space, the lobby exit, ladder 
 
 Beds and facilities (including lockers, offices and workshops) use their existing funded construction/removal contracts and accept clear X/Z plots. A site needs continuous floor support across its footprint. New plots cannot overlap funded walls, pending beds or another facility's working and queue area. Beds and facilities recheck their sites before activation and show the reason for any hold. Clearing the site lets the same job finish without another material purchase or charge for work already finished. An existing leased facility still requires its own consent and demolition process; its contents are not moved by commissioning another site.
 
+Under **Construct a business**, choose **Survey site and get a quote**. Review the payer, contract amount, plot permit, workshop and materials before funding. A company can fund its own office from its treasury. The site and quote are checked again at funding, and the facility stays closed until delivery and construction are complete.
+
 ## Crews and foremen
 
 **Work as foreman** joins a hiring construction workshop as a builder and forms a crew. Recruit available builders from that workshop or voluntarily join another crew. A workshop owner or foreman manages membership, appoints a replacement foreman and assigns structural work. Crews have at most eight consenting builders; manual residents cannot be conscripted. A resident cannot hold two physical construction assignments.

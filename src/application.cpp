@@ -228,6 +228,14 @@ public:
   std::string companyName;
   Id lethalConfirm = none;
   std::string buildX = "54", buildZ = "0", buildStations = "1";
+  struct FacilityDraft {
+    Id actor, company;
+    FacilityKind kind;
+    int floor, stations;
+    Vec3 site;
+    ConstructionQuote quote;
+  };
+  std::optional<FacilityDraft> facilityDraft;
   bool structuralOpen = false, wallDoor = true;
   std::string wallAngle = "0", wallLength = "8", relocationCounter = "50000";
   std::string doorWidth = "1.6", doorOffset = "0";
@@ -794,6 +802,7 @@ public:
     world = std::make_unique<World>(std::move(w));
     inspectedStructure = none;
     structurePlanPage = structureImpactPage = 0;
+    facilityDraft.reset();
     audioPositions.clear();
     smokeMasks.clear();
     feedbackSerial = world->newsSequence;
@@ -4771,6 +4780,93 @@ public:
       }
     return y + 12;
   }
+  float facilityConstructionPanel(float x, float y, float width) {
+    auto &w = *world;
+    ui.text(x, y, t("build.new_facility"), 18, hex(0xa5cbb9));
+    y += 32;
+    if (facilityDraft && facilityDraft->actor != w.player)
+      facilityDraft.reset();
+    if (facilityDraft) {
+      const auto &draft = *facilityDraft;
+      const auto &quote = draft.quote;
+      auto payer = quote.payer == w.dormAccount ? t("manage.treasury") :
+                                                 shareholderName(quote.payer);
+      y = ui.wrap(x, y, width,
+                  t(facilityKey(draft.kind)) + " · " + t("status.floor") + " " +
+                      std::to_string(draft.floor + 1) + " · X/Z " +
+                      plotNumber(draft.site.x) + " / " + plotNumber(draft.site.z) + " · " +
+                      std::to_string(draft.stations) + " " + t("build.station_count"),
+                  14, hex(0xc5d2ce)) + 8;
+      y = ui.wrap(x, y, width, t("build.payer") + ": " + payer, 13, hex(0xa5cbb9)) + 8;
+      y = ui.wrap(x, y, width,
+                  t("build.contract_amount") + ": " + money(quote.budget) + " · " +
+                      t("build.plot_permit") + ": " + money(quote.permit),
+                  14, hex(0xc5d2ce)) + 8;
+      y = ui.wrap(x, y, width,
+                  t("facility.workshop") + " #" + std::to_string(quote.workshop + 1) + " · " +
+                      t("build.material_units") + ": " + std::to_string(quote.materials),
+                  13, hex(0x9fb4b7)) + 10;
+      if (ui.button("buildCommission", {x, y, width, 36},
+                    t("build.fund_quote") + " · " + money(quote.budget + quote.permit), true))
+        act([&] {
+          w.commissionFacility(draft.actor, draft.kind, draft.floor, draft.site, draft.stations,
+                               draft.company, &quote);
+          facilityDraft.reset();
+          notify(t("build.facility_commissioned"));
+        });
+      y += 44;
+      if (ui.button("editFacilitySurvey", {x, y, width, 32}, t("build.edit_survey")))
+        facilityDraft.reset();
+      return y + 42;
+    }
+    if (ui.button("buildKindPrev", {x, y, 32, 34}, "←"))
+      buildKind = buildKind == int(FacilityKind::Locker) ? int(FacilityKind::Washbasin)
+                  : buildKind == 0                       ? int(FacilityKind::Locker)
+                                                         : buildKind - 1;
+    ui.text(x + 42, y + 9, t(facilityKey(FacilityKind(buildKind))), 13, hex(0xd3dfda));
+    if (ui.button("buildKindNext", {x + width - 32, y, 32, 34}, "→"))
+      buildKind = buildKind == int(FacilityKind::Washbasin) ? int(FacilityKind::Locker)
+                  : buildKind == int(FacilityKind::Locker)  ? 0
+                                                            : buildKind + 1;
+    y += 48;
+    ui.text(x, y, "X / Z (m)", 13, hex(0x9fb4b7));
+    y += 22;
+    ui.input("buildX", {x, y, width / 2 - 6, 34}, buildX, true);
+    ui.input("buildZ", {x + width / 2 + 6, y, width / 2 - 6, 34}, buildZ, true);
+    y += 46;
+    ui.text(x, y, t("build.stations"), 13, hex(0x9fb4b7));
+    y += 24;
+    ui.input("buildStations", {x, y, 70, 34}, buildStations, true);
+    y += 46;
+    bool companyEligible = buildKind == int(FacilityKind::Office) &&
+                           w.directsCompany(w.player, selectedCompany, true);
+    if (companyEligible) {
+      if (ui.button("companyConstruction", {x, y, width, 32},
+                    t("company.fund_build") + " · " + w.companies[selectedCompany].name,
+                    companyConstruction))
+        companyConstruction = !companyConstruction;
+      y += 42;
+    }
+    if (ui.button("surveyFacility", {x, y, width, 36}, t("build.survey")))
+      act([&] {
+        Id company = companyConstruction && companyEligible ? selectedCompany : none;
+        auto kind = FacilityKind(buildKind);
+        Vec3 site;
+        int stations;
+        try {
+          site = {std::stof(buildX), currentFloor * 3.f, std::stof(buildZ)};
+          std::size_t end = 0;
+          stations = std::stoi(buildStations, &end);
+          if (end != buildStations.size())
+            throw std::invalid_argument("station count");
+        } catch (const std::logic_error &) {
+          throw std::runtime_error("build.error.survey");
+        }
+        auto quote = w.surveyFacility(w.player, kind, currentFloor, site, stations, company);
+        facilityDraft = FacilityDraft{w.player, company, kind, currentFloor, stations, site, quote};
+      });
+    return y + 46;
+  }
   float managementPanel(float x, float y, float width) {
     auto &w = *world;
     if (reviewingStructure())
@@ -4779,48 +4875,7 @@ public:
     y += 45;
     if (w.config.layoutVersion > 1) {
       y = structuresPanel(x, y, width);
-      ui.text(x, y, t("build.new_facility"), 18, hex(0xa5cbb9));
-      y += 32;
-      if (ui.button("buildKindPrev", {x, y, 32, 34}, "←"))
-        buildKind = buildKind == int(FacilityKind::Locker) ? int(FacilityKind::Washbasin)
-                    : buildKind == 0                       ? int(FacilityKind::Locker)
-                                                           : buildKind - 1;
-      ui.text(x + 42, y + 9, t(facilityKey(FacilityKind(buildKind))), 13, hex(0xd3dfda));
-      if (ui.button("buildKindNext", {x + width - 32, y, 32, 34}, "→"))
-        buildKind = buildKind == int(FacilityKind::Washbasin) ? int(FacilityKind::Locker)
-                    : buildKind == int(FacilityKind::Locker)  ? 0
-                                                              : buildKind + 1;
-      y += 48;
-      ui.text(x, y, "X / Z (m)", 13, hex(0x9fb4b7));
-      y += 22;
-      ui.input("buildX", {x, y, width / 2 - 6, 34}, buildX, true);
-      ui.input("buildZ", {x + width / 2 + 6, y, width / 2 - 6, 34}, buildZ, true);
-      y += 46;
-      ui.text(x, y, t("build.stations"), 13, hex(0x9fb4b7));
-      y += 24;
-      ui.input("buildStations", {x, y, 70, 34}, buildStations, true);
-      ui.text(x + 82, y + 9, t("build.price"), 12, hex(0xa5cbb9));
-      y += 46;
-      if (buildKind == int(FacilityKind::Office) &&
-          w.directsCompany(w.player, selectedCompany, true)) {
-        if (ui.button("companyConstruction", {x, y, width, 32},
-                      t("company.fund_build") + " · " + w.companies[selectedCompany].name,
-                      companyConstruction))
-          companyConstruction = !companyConstruction;
-        y += 42;
-      }
-      if (ui.button("buildCommission", {x, y, width, 36}, t("build.commission"), true))
-        act([&] {
-          w.commissionFacility(w.player, FacilityKind(buildKind), currentFloor,
-                               {std::stof(buildX), currentFloor * 3.f, std::stof(buildZ)},
-                               std::stoi(buildStations),
-                               companyConstruction && buildKind == int(FacilityKind::Office) &&
-                                       w.directsCompany(w.player, selectedCompany, true)
-                                   ? selectedCompany
-                                   : none);
-          notify(t("build.facility_commissioned"));
-        });
-      y += 46;
+      y = facilityConstructionPanel(x, y, width);
       if (ui.button("buildBed", {x, y, width, 34}, t("housing.build_bed")))
         act([&] {
           w.commissionBed(w.player, currentFloor,
@@ -8906,7 +8961,23 @@ int runApplication(int argc, char **argv) {
         }
         w.crowd.clear();
         w.pay(0, w.residents[0].account, 1000000, "playtest-capital");
-        crewJob = w.commissionFacility(0, FacilityKind::Toilet, 0, {70, 0, 160}, 1);
+        constexpr Vec3 site{70, 0, 160};
+        auto quote = w.surveyFacility(0, FacilityKind::Toilet, 0, site, 1);
+        if (!capture.empty()) {
+          app.facilityDraft = Application::FacilityDraft{0, none, FacilityKind::Toilet, 0, 1, site,
+                                                         quote};
+          app.currentFloor = 0;
+          app.drawerOpen = true;
+          app.drawerSlide = 1;
+          app.tab = 4;
+          app.setFirstPerson(false);
+          app.cameraFocus = site;
+          app.distance = 22;
+          app.pitch = .5f;
+          app.frame(0, capture.parent_path() / (capture.stem().string() + "-quote.ppm"));
+          app.facilityDraft.reset();
+        }
+        crewJob = w.commissionFacility(0, FacilityKind::Toilet, 0, site, 1, none, &quote);
         auto &job = w.projects[crewJob];
         for (Id worker : {2, 3, 4}) {
           w.chooseJob(worker, worker == 4 ? Role::Repairer : Role::Builder, job.source);

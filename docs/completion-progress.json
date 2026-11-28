@@ -26,7 +26,7 @@
   "current": {
     "milestone": "M05",
     "task": "M05.1",
-    "next_action": "Connect read-only site surveys and itemized quotes to funding, then reconcile workshop procurement, physical delivery and attended execution across construction project types."
+    "next_action": "Extend the verified facility survey and quote to beds, new floors and floor expansion; then reconcile procurement, delivery and attended execution across project types."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1010,7 +1010,9 @@
           "id": "M05.1",
           "title": "Unify surveying, quotes, permits, funded contracts, procurement, deliveries and attended execution for all project types.",
           "done": false,
-          "evidence": []
+          "evidence": [
+            "docs/evidence/facility-survey-verification.json: read-only facility surveys, itemized permits, stale quotes, company escrow and installed rendered crew playback."
+          ]
         },
         {
           "id": "M05.2",

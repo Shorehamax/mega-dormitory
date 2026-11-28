@@ -277,7 +277,7 @@ void World::checkBedPlacement(int floor, Vec3 pos, Id work) const {
                       job->material, true);
   checkInteriorEgress(floor, pos + Vec3{1.25f, 0, 0});
 }
-void World::checkFacilityPlacement(int floor, Vec3 pos, Id work) {
+void World::checkFacilityPlacement(int floor, Vec3 pos, Id work) const {
   const Project *job = work == none ? nullptr : &projects.at(work);
   const Facility *site = job ? &facilities.at(job->facility) : nullptr;
   if (site && site->demolished)
@@ -291,15 +291,15 @@ void World::checkFacilityPlacement(int floor, Vec3 pos, Id work) {
   checkInteriorEgress(floor, pos + Vec3{0, 0, -1.6f});
   checkInteriorEgress(floor, pos + Vec3{0, 0, 3.2f});
 }
-Id World::commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, int stations,
-                             Id company) {
-  auto &r = residents.at(owner);
+ConstructionQuote World::surveyFacility(Id owner, FacilityKind kind, int floor, Vec3 pos,
+                                        int stations, Id company) const {
+  const auto &r = residents.at(owner);
   if (!r.alive || !r.present || floor < 0 || floor >= config.floors || stations < 1 ||
       stations > 16 || kind < FacilityKind::Food ||
       (kind > FacilityKind::Washbasin && kind != FacilityKind::Locker))
-    throw std::runtime_error("Invalid facility construction plan");
+    throw std::runtime_error("build.error.survey");
   if (!std::isfinite(pos.x) || !std::isfinite(pos.z))
-    throw std::runtime_error("Invalid construction location");
+    throw std::runtime_error("build.error.survey");
   if (!floorPlans[floor].deck || structuralFloorLocked(floor))
     throw std::runtime_error("structure.error.floor");
   if (kind == FacilityKind::Parking && stations > 2)
@@ -308,19 +308,27 @@ Id World::commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, i
   checkFacilityPlacement(floor, pos);
   Id source = nearestAt(pos, FacilityKind::Workshop);
   if (source == none)
-    throw std::runtime_error("A construction workshop is required");
-  Money budget = 300000 + stations * 100000, permit = 40000;
+    throw std::runtime_error("structure.error.workshop");
   if (company != none && (!directsCompany(owner, company, true) || kind != FacilityKind::Office))
-    throw std::runtime_error("Only the company owner may fund its office construction");
+    throw std::runtime_error("build.error.company");
   Id payer = company != none      ? companies[company].account
              : owner == dormOwner ? dormAccount
                                   : r.account;
-  if (accounts[payer].balance < budget + permit)
-    throw std::runtime_error("Cannot fund the construction and plot permit");
+  return {payer, source, 300000 + stations * 100000, payer == dormAccount ? 0 : 40000, 3 + stations,
+          6 * 3600. + stations * 1800};
+}
+Id World::commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, int stations,
+                             Id company, const ConstructionQuote *expected) {
+  const auto quote = surveyFacility(owner, kind, floor, pos, stations, company);
+  if (expected && *expected != quote)
+    throw std::runtime_error("build.error.quote_changed");
+  if (accounts[quote.payer].balance < quote.budget + quote.permit)
+    throw std::runtime_error("build.error.funding");
+  pos.y = floor * 3.f;
   Facility f;
   f.id = Id(facilities.size());
   f.kind = kind;
-  f.owner = payer;
+  f.owner = quote.payer;
   f.manager = owner;
   f.floor = floor;
   f.pos = pos;
@@ -359,16 +367,16 @@ Id World::commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, i
   p.id = Id(projects.size());
   p.owner = owner;
   p.facility = f.id;
-  p.budget = budget;
+  p.budget = quote.budget;
   p.state = ProjectState::Funded;
   p.newConstruction = true;
-  p.source = source;
-  p.contractor = facilities[source].owner;
-  p.materials = 3 + stations;
-  p.remaining = 6 * 3600 + stations * 1800;
+  p.source = quote.workshop;
+  p.contractor = facilities[quote.workshop].owner;
+  p.materials = quote.materials;
+  p.remaining = quote.work;
   p.escrow = account("New facility construction escrow");
-  pay(payer, p.escrow, budget, "new-facility-construction");
-  pay(payer, dormAccount, permit, "business-plot-permit");
+  pay(quote.payer, p.escrow, quote.budget, "new-facility-construction");
+  pay(quote.payer, dormAccount, quote.permit, "business-plot-permit");
   facilities.push_back(f);
   floorFacilities[floor].push_back(f.id);
   projects.push_back(p);

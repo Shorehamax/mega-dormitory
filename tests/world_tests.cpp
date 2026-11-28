@@ -3145,18 +3145,31 @@ int main() {
          cfg.floors = 10;
          cfg.mode = Mode::Cheat;
          auto w = World::generate(cfg);
-         w.pay(0, w.residents[0].account, 1000000, "test-investment");
-         Id cid = w.foundCompany(0, "Builders client", 700000);
-         Money personal = w.accounts[w.residents[0].account].balance;
-         Id project = w.commissionFacility(0, FacilityKind::Office, 1, {54, 3, 0}, 2, cid);
-         const auto &p = w.projects[project];
-         const auto &f = w.facilities[p.facility];
-         require(
-             f.owner == w.companies[cid].account && !f.open && p.newConstruction &&
-                 w.accounts[p.escrow].balance == 500000 &&
-                 w.accounts[w.companies[cid].account].balance == 160000 &&
-                 w.accounts[w.residents[0].account].balance == personal,
-             "Company construction used personal funds, opened early or assigned the wrong owner");
+          w.pay(0, w.residents[0].account, 1000000, "test-investment");
+          Id cid = w.foundCompany(0, "Builders client", 700000);
+          Money personal = w.accounts[w.residents[0].account].balance;
+          constexpr Vec3 site{54, 3, 0};
+          auto projectsBefore = w.projects.size(), accountsBefore = w.accounts.size();
+          auto ledgerBefore = w.ledger.size(), facilitiesBefore = w.facilities.size();
+          Money treasury = w.accounts[w.dormAccount].balance;
+          auto quote = w.surveyFacility(0, FacilityKind::Office, 1, site, 2, cid);
+          rejects([&] { w.commissionFacility(0, FacilityKind::Office, 1, site, 1, cid, &quote); });
+          require(quote.budget == 500000 && quote.permit == 40000 && quote.materials == 5 &&
+                      w.projects.size() == projectsBefore && w.accounts.size() == accountsBefore &&
+                      w.ledger.size() == ledgerBefore && w.facilities.size() == facilitiesBefore,
+                  "Surveying or rejecting a stale quote altered the world");
+          Id project = w.commissionFacility(0, FacilityKind::Office, 1, site, 2, cid, &quote);
+          const auto &p = w.projects[project];
+          const auto &f = w.facilities[p.facility];
+          require(
+              f.owner == w.companies[cid].account && !f.open && p.newConstruction &&
+                  w.accounts[p.escrow].balance == 500000 &&
+                  w.accounts[w.companies[cid].account].balance == 160000 &&
+                  w.accounts[w.dormAccount].balance == treasury + quote.permit &&
+                  p.source == quote.workshop && p.materials == quote.materials &&
+                  w.accounts[w.residents[0].account].balance == personal,
+              "Company construction used personal funds, opened early or assigned the wrong owner");
+          rejects([&] { w.surveyFacility(0, FacilityKind::Office, 1, site, 2, cid); });
          rejects([&] { w.commissionFacility(1, FacilityKind::Office, 2, {54, 6, 0}, 1, cid); });
          conserved(w);
          w.validate();

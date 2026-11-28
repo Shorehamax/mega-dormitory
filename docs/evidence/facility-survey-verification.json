@@ -1,0 +1,17 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.1",
+  "code_predecessor": "c887867f096ddb66f63482d33f1d6e54497e4252",
+  "installed_executable_sha256": "dc1aaa94f90622f452f90f04a85477768e158a2735ad29277f8441912cca82c0",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(world_invariants|multilingual_ui|localization_catalogues|flexible_construction|cooperative_construction_contracts|company_capital_and_expansion|vulkan_company_playthrough|vulkan_cooperative_crew)$'",
+      "coverage": "8/8 suites pass. Read-only facility surveys preserve accounts, the ledger, facilities and projects; stale quotes and occupied plots are rejected. Company funding transfers the reviewed escrow and plot fee from the company account and keeps the facility closed until work finishes."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --playtest-crew --lang zh --width 1000 --height 720 --capture <path>",
+      "coverage": "Installed resources verify. Inspected the Chinese pre-funding screen with the worksite, payer, contract amount, separate plot permit, workshop and four material units. The crew replay continues through physical hauling, paid work and lead inspection."
+    }
+  ],
+  "next": "M05.1 remains active. Reuse the facility quote rules for housing, new floors and expansion, then reconcile the existing structural, renovation and repair procurement/attendance paths."
+}
