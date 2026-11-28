@@ -1332,6 +1332,8 @@ public:
   Id proposeFloorChange(Id actor, int floor, bool restore);
   void fundStructuralWork(Id actor, Id work);
   ConstructionQuote structuralWorkQuote(Id work) const;
+  void topUpStructuralWork(Id actor, Id work, Money amount);
+  void replaceStructuralMaterials(Id actor, Id work, Money topUp);
   void planFloorClearance(Id actor, Id work);
   void collectStructuralSalvage(Id worker, Id work);
   void returnStructuralSalvage(Id worker, Id work);
@@ -1419,6 +1421,7 @@ public:
                               int units, Money cost, const char *reason);
   bool recoverConstructionMaterials(Id worker, Id material);
   bool unloadConstructionMaterials(Id worker, Id material, Vec3 site);
+  bool usableConstructionMaterials(Id material) const;
   static constexpr Money workshopToolPrice = 2000;
   Id constructionTool(Id worker) const;
   bool buyWorkshopTool(Id worker, Id workshop, Id escrow);

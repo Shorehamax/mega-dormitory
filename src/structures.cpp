@@ -393,7 +393,8 @@ void World::collectStructuralSalvage(Id worker, Id id) {
       (worker != p.actor && r.account != p.payer && r.jobSite != p.workshop))
     throw std::runtime_error("structure.error.salvage");
   auto &item = items[p.material];
-  if (item.consumed || item.reservedAt != none || item.carrier != none || item.owner != p.payer ||
+  if (!usableConstructionMaterials(item.id) || item.reservedAt != none ||
+      item.carrier != none || item.owner != p.payer ||
       !near(worker, item.pos))
     throw std::runtime_error("structure.error.salvage");
   item.carrier = worker;
@@ -406,7 +407,8 @@ void World::returnStructuralSalvage(Id worker, Id id) {
     throw std::runtime_error("structure.error.salvage");
   auto &item = items[p.material];
   auto &shop = facilities[p.workshop];
-  if (item.consumed || item.reservedAt != none || item.carrier != worker || r.carrying != item.id ||
+  if (!usableConstructionMaterials(item.id) || item.reservedAt != none ||
+      item.carrier != worker || r.carrying != item.id ||
       item.owner != p.payer || !operational(shop.id) || !near(worker, shop.pos) ||
       accounts[operatingAccount(shop.id)].balance < 80000)
     throw std::runtime_error("structure.error.salvage");
@@ -446,6 +448,44 @@ void World::fundStructuralWork(Id actor, Id id) {
     for (int f = roads[p.transport].from; f <= roads[p.transport].to; ++f)
       invalidateGeometry(f);
   p.blocked.clear();
+}
+void World::topUpStructuralWork(Id actor, Id id, Money amount) {
+  auto &work = structuralWorks.at(id);
+  if (actor != work.actor || !adult(*this, actor) || !live(work) || work.escrow == none)
+    throw std::runtime_error("structure.error.permission");
+  manager(*this, actor);
+  if (amount <= 0 || amount > 1000000000000LL - work.budget)
+    throw std::runtime_error("structure.error.offer");
+  pay(work.payer, work.escrow, amount, "structural-work-top-up");
+  work.budget += amount;
+}
+void World::replaceStructuralMaterials(Id actor, Id id, Money topUp) {
+  auto &work = structuralWorks.at(id);
+  if (actor != work.actor || !adult(*this, actor) || !live(work) || work.escrow == none)
+    throw std::runtime_error("structure.error.permission");
+  manager(*this, actor);
+  if (work.material == none || usableConstructionMaterials(work.material))
+    throw std::runtime_error("structure.error.replacement_materials");
+  Money cost = Money(structuralWorkQuote(id).materials) * 20000;
+  if (topUp < 0 || topUp < cost - accounts[work.escrow].balance)
+    throw std::runtime_error("structure.error.funds");
+  if (topUp > 0)
+    topUpStructuralWork(actor, id, topUp);
+  if (work.material >= 0 && std::size_t(work.material) < items.size()) {
+    auto &scrap = items[work.material];
+    if (scrap.carrier != none) {
+      auto &carrier = residents[scrap.carrier];
+      scrap.pos = position(carrier.id);
+      if (carrier.carrying == scrap.id)
+        carrier.carrying = none;
+    }
+    scrap.carrier = scrap.reservedAt = none;
+    scrap.consumed = true;
+  }
+  work.material = none;
+  work.supplied = false;
+  work.attendance.clear();
+  work.blocked.clear();
 }
 bool World::builderCommitted(Id id) const {
   if (crewContractFor(id) != none)
@@ -609,6 +649,10 @@ bool World::structuralDecision(Id worker) {
       auto &p = structuralWorks[t.work];
       if (!live(p))
         continue;
+      if (p.material != none && !usableConstructionMaterials(p.material)) {
+        p.blocked = "structure.error.replacement_materials";
+        return true;
+      }
       if (!freeWorker(*this, worker, p.material))
         return true;
       try {
@@ -704,6 +748,11 @@ void World::structuralTick() {
   for (auto &p : structuralWorks) {
     if (!live(p) || p.state == StructuralState::Proposed)
       continue;
+    if (p.material != none && !usableConstructionMaterials(p.material)) {
+      p.attendance.clear();
+      p.blocked = "structure.error.replacement_materials";
+      continue;
+    }
     if (p.team == none) {
       Id candidate = none;
       for (const auto &t : constructionTeams)

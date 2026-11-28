@@ -260,6 +260,7 @@ public:
   std::string roadEndFloor = "2", roadLength = "24", driveX = "80", driveZ = "110",
               driveFloor = "2";
   Id selectedTeam = none;
+  std::string structuralTopUp = "0";
   Id inspectedStructure = none;
   int structurePlanPage = 0, structureImpactPage = 0;
   bool showStructureImpact = true;
@@ -4227,6 +4228,7 @@ public:
   }
   void openStructuralPlan(Id id) {
     inspectedStructure = id;
+    structuralTopUp = "0";
     structureImpactPage = 0;
     showStructureImpact = true;
     structureImpactFilter = ImpactFilter::All;
@@ -4444,6 +4446,26 @@ public:
     if (job.state != StructuralState::Proposed && job.team == none && selectedTeam != none) {
       if (ui.button("assignStructure" + id, {x, y, width, 32}, t("structure.hire")))
         act([&] { w.assignStructuralTeam(w.player, job.id, selectedTeam); });
+      y += 38;
+    }
+    bool lostMaterials = job.material != none && !w.usableConstructionMaterials(job.material);
+    if (job.actor == w.player && job.escrow != none &&
+        (lostMaterials || job.blocked == "structure.error.funds")) {
+      y = ui.wrap(x, y, width, t("structure.top_up_amount"), 13, hex(0x9fb4b7)) + 6;
+      ui.input("structuralTopUp", {x, y, width, 32}, structuralTopUp, true);
+      y += 38;
+      if (lostMaterials) {
+        if (ui.button("replaceStructuralMaterials" + id, {x, y, width, 32},
+                      t("structure.replace_materials")))
+          act([&] {
+            w.replaceStructuralMaterials(w.player, job.id, std::stoll(structuralTopUp));
+            structuralTopUp = "0";
+          });
+      } else if (ui.button("topUpStructure" + id, {x, y, width, 32}, t("structure.top_up")))
+        act([&] {
+          w.topUpStructuralWork(w.player, job.id, std::stoll(structuralTopUp));
+          structuralTopUp = "0";
+        });
       y += 38;
     }
     if (job.team != none && w.constructionTeams[job.team].members.contains(w.player)) {
@@ -4776,7 +4798,7 @@ public:
     }
     for (const auto &job : w.structuralWorks)
       if (job.state == StructuralState::Cancelled && job.material != none &&
-          !w.items[job.material].consumed && w.items[job.material].reservedAt == none &&
+          w.usableConstructionMaterials(job.material) && w.items[job.material].reservedAt == none &&
           (job.actor == w.player || w.residents[w.player].jobSite == job.workshop)) {
         y = ui.wrap(x, y, width, t("structure.salvage") + " #" + std::to_string(job.id + 1), 14,
                     hex(0xd4b975)) +

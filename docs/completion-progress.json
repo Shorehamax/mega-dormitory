@@ -26,7 +26,7 @@
   "current": {
     "milestone": "M05",
     "task": "M05.3",
-    "next_action": "Detect damaged or missing construction shipments, recover usable cargo at its location, and let payers fund the replacement or settle cancellation and salvage."
+    "next_action": "Extend verified structural shipment recovery and payer-funded replacement to facilities, housing, expansion and repairs; then verify cancellation and salvage settlement."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1033,7 +1033,9 @@
           "id": "M05.3",
           "title": "Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.",
           "done": false,
-          "evidence": []
+          "evidence": [
+            "docs/evidence/structural-replacement-verification.json: saved fire damage, payer-authorized funding, physical replacement and conserved settlement."
+          ]
         },
         {
           "id": "M05.4",

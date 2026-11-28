@@ -1,0 +1,13 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.3",
+  "code_predecessor": "b2322542c4285bac23c060c34d4e497d5faf5dab",
+  "installed_executable_sha256": "b4c567e102a20a81849b64eb1fdbdb0838713523891694658627b427c2d835d0",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(flexible_construction|world_invariants|cooperative_construction_contracts|fire_spread_and_property|vertical_fire_smoke_and_cargo|vulkan_partial_slab|vulkan_angled_construction|multilingual_ui|localization_catalogues)$' -j 4",
+      "coverage": "9/9 suites pass. Real fire damage blocks a paid structural shipment, survives reload, and rejects unauthorized or insufficient replacement funding. The authorized replacement clears the destroyed crate without remote delivery. A crew buys and delivers the replacement before settling the work. Existing fire, cooperative work and rendered slab and doorway cases pass. Installed resources verify."
+    }
+  ],
+  "next": "Extend shipment holds and payer-authorized replacement to facility, housing, expansion and repair work, then verify cancellation and salvage settlement."
+}

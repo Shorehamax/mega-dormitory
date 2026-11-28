@@ -22,9 +22,11 @@ Id World::buyConstructionMaterials(Id worker, Id workshop, Id payer, Id escrow, 
   return shipment.id;
 }
 bool World::recoverConstructionMaterials(Id worker, Id material) {
+  if (!usableConstructionMaterials(material))
+    return false;
   auto &r = residents[worker];
   auto &shipment = items[material];
-  if (!r.alive || !r.present || inCustody(worker) || shipment.consumed ||
+  if (!r.alive || !r.present || inCustody(worker) ||
       shipment.carrier != none || r.carrying != none ||
       !near(worker, shipment.pos))
     return false;
@@ -33,14 +35,22 @@ bool World::recoverConstructionMaterials(Id worker, Id material) {
   return true;
 }
 bool World::unloadConstructionMaterials(Id worker, Id material, Vec3 site) {
+  if (!usableConstructionMaterials(material))
+    return false;
   auto &r = residents[worker];
   auto &shipment = items[material];
-  if (shipment.consumed || shipment.carrier != worker || r.carrying != material)
+  if (shipment.carrier != worker || r.carrying != material)
     return false;
   shipment.pos = site;
   shipment.carrier = none;
   r.carrying = none;
   return true;
+}
+bool World::usableConstructionMaterials(Id material) const {
+  if (material < 0 || std::size_t(material) >= items.size())
+    return false;
+  const auto &shipment = items[material];
+  return shipment.kind == ItemKind::Materials && !shipment.consumed && shipment.durability > .2f;
 }
 Id World::constructionTool(Id worker) const {
   const auto &r = residents.at(worker);

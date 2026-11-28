@@ -376,6 +376,58 @@ int main() {
                  "Cancelled crew or geometry remained active");
          w.validate();
        });
+  test("A fire-damaged structural crate needs authorized funding and a new physical delivery", [] {
+    auto w = small();
+    rich(w);
+    Id id = partition(w);
+    auto &work = w.structuralWorks[id];
+    Id workshop = work.workshop;
+    Id team = crew(w, workshop);
+    w.fundStructuralWork(w.dormOwner, id);
+    w.assignStructuralTeam(w.dormOwner, id, team);
+    place(w, 2, w.structuralDestination(2, id));
+    w.beginStructuralWork(2, id);
+    w.structuralTick();
+    Id damaged = work.material;
+    require(w.usableConstructionMaterials(damaged), "No usable crate was purchased");
+    Id fire = w.ignite(workshop, 1);
+    w.spreadFireTick({{fire, 4000}});
+    w.fires[fire].contained = w.fires[fire].out = true;
+    w.fires[fire].heat = w.fires[fire].smoke = 0;
+    w.activeFires.erase(workshop);
+    w.structuralTick();
+    require(!w.usableConstructionMaterials(damaged) &&
+                work.blocked == "structure.error.replacement_materials" &&
+                w.residents[2].carrying == damaged && !work.supplied,
+            "Fire damage did not hold the contract and preserve the original physical crate");
+    auto path = std::filesystem::temp_directory_path() / "mega-structural-damage.mdsave";
+    w.save(path);
+    auto loaded = World::load(path);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+    auto &job = loaded.structuralWorks[id];
+    loaded.pay(job.escrow, 0, loaded.accounts[job.escrow].balance - 40000,
+               "test-short-replacement-budget");
+    auto priorPayer = loaded.accounts[job.payer].balance;
+    auto priorBudget = job.budget;
+    int stock = loaded.facilities[workshop].stock;
+    rejects([&] { loaded.replaceStructuralMaterials(7, id, 160000); });
+    rejects([&] { loaded.replaceStructuralMaterials(loaded.dormOwner, id, 0); });
+    require(job.material == damaged && loaded.accounts[job.payer].balance == priorPayer,
+            "A refused replacement altered the shipment or payer");
+    loaded.replaceStructuralMaterials(loaded.dormOwner, id, 160000);
+    require(job.material == none && !job.supplied && loaded.items[damaged].consumed &&
+                loaded.residents[2].carrying == none && job.budget == priorBudget + 160000 &&
+                loaded.facilities[workshop].stock == stock,
+            "Authorization delivered remotely or retained the destroyed cargo reservation");
+    rejects([&] { loaded.replaceStructuralMaterials(loaded.dormOwner, id, 160000); });
+    supply(loaded, id);
+    finish(loaded, id);
+    require(job.material != damaged && loaded.items[job.material].consumed &&
+                loaded.accounts[job.escrow].balance == 0 && total(loaded) == total(w),
+            "Replacement was not physically used or settlement left invalid funds");
+    loaded.validate();
+  });
   test("Completed partitions can be physically removed by a new contract", [] {
     auto w = small();
     rich(w);

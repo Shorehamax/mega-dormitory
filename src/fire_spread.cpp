@@ -66,12 +66,16 @@ void World::spreadFireTick(const std::map<Id, double> &elapsed) {
   for (const auto &s : freight)
     if (!s.finished())
       shipments[s.item] = s.id;
+  std::set<Id> structuralCargo;
+  for (const auto &work : structuralWorks)
+    if (work.material != none && work.state != StructuralState::Completed)
+      structuralCargo.insert(work.material);
   // Each real object is exposed once. A shipment's original title and import payment remain real.
   for (auto &item : items) {
     if (item.carrier != none && !residents[item.carrier].present)
       continue;
     Id shipment = shipments.contains(item.id) ? shipments.at(item.id) : none;
-    float vulnerability = itemVulnerability(item.kind);
+    float vulnerability = structuralCargo.contains(item.id) ? .4f : itemVulnerability(item.kind);
     if (shipment != none) {
       const auto &s = freight[shipment];
       auto kind = facilities[s.facility].kind;
