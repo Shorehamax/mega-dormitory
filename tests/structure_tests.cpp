@@ -246,6 +246,39 @@ int main() {
     auto bed = w.commissionBed(w.dormOwner, 0, {110, 0, 100});
     rejects([&] { w.assignHousingWork(2, bed); });
   });
+  test("Staggered shifts hand off pickup without transferring a carried crate", [] {
+    auto w = small();
+    rich(w);
+    Id id = partition(w);
+    auto &job = w.structuralWorks[id];
+    Id team = crew(w, job.workshop);
+    w.fundStructuralWork(w.dormOwner, id);
+    w.assignStructuralTeam(w.dormOwner, id, team);
+    auto &foreman = w.residents[2];
+    auto &helper = w.residents[3];
+    auto &shop = w.facilities[job.workshop];
+    int stock = shop.stock;
+    foreman.routine.shiftHours = 0;
+    w.structuralTick();
+    require(job.hauler == 3 && job.material == none, "Pickup was held by the off-shift foreman");
+    place(w, 3, w.structuralDestination(3, id));
+    w.beginStructuralWork(3, id);
+    w.structuralTick();
+    Id crate = job.material;
+    require(crate != none && w.items[crate].carrier == 3 && shop.stock == stock - 4,
+            "The on-shift helper failed to purchase one shipment");
+    helper.routine.shiftHours = 0;
+    foreman.routine.shiftHours = 24;
+    w.structuralTick();
+    require(job.hauler == 3 && w.items[crate].carrier == 3 && shop.stock == stock - 4,
+            "Changing shifts transferred or repurchased a carried shipment");
+    helper.routine.shiftHours = 24;
+    place(w, 3, job.site);
+    w.beginStructuralWork(3, id);
+    w.structuralTick();
+    require(job.supplied && w.items[crate].carrier == none, "Only the real carrier can unload");
+    w.validate();
+  });
   test("Dead hauler drops actual materials and another crew member can recover them", [] {
     auto w = small();
     rich(w);

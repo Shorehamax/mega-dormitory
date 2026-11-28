@@ -1,0 +1,13 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.2",
+  "code_predecessor": "1490afd5b4e84c2cba573f913b28843745c76d74",
+  "installed_executable_sha256": "a00357dfbd4fbc2a60925330e4915e945cb57e5960c64364b09a405880c6b4c3",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(flexible_construction|world_invariants|cooperative_construction_contracts|vulkan_construction_playthrough|vulkan_partial_slab|vulkan_cooperative_crew)$'",
+      "coverage": "6/6 suites pass, including the staggered-shift handoff, physical carrier ownership, a single stock debit and delivery by the existing carrier after returning to duty. Cooperative foremen take or resume automatic assignments during shifts. Three Vulkan playthroughs pass and installed resources verify."
+    }
+  ],
+  "next": "M05.2 remains active: physical worker tools and recovery when a tool is unavailable."
+}

@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M05.2** — Finish foreman scheduling and worker tool availability on the verified crew positions, attendance and wage rules.
+**M05.2** — Connect real workshop tool availability to worker attendance and resume work after replacement, then verify the combined M05.2 workflow.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **5 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -315,6 +315,7 @@ Gate 3 evidence: Residents physically reach original destinations around the new
 - [ ] **M05.2** Finish foreman/team scheduling, tool requirements, separate work positions, progress, inspection and real wages.
   - Evidence: docs/evidence/construction-wages-verification.json: no expansion or repair progress without wage coverage, and housing follows the assigned builder's hourly rate.
   - Evidence: docs/evidence/construction-positions-verification.json: separate supported stages outside the installation, precise foreman attendance, and the installed angled-wall and doorway replay.
+  - Evidence: docs/evidence/construction-shifts-verification.json: shift-aware automatic dispatch and real material pickup handoffs without transferring or repurchasing carried crates.
 - [ ] **M05.3** Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.
 - [ ] **M05.4** Complete playable planner, foreman and worker actions with physical tasks and ownership transfer to the payer.
 

@@ -26,7 +26,7 @@
   "current": {
     "milestone": "M05",
     "task": "M05.2",
-    "next_action": "Finish foreman scheduling and worker tool availability on the verified crew positions, attendance and wage rules."
+    "next_action": "Connect real workshop tool availability to worker attendance and resume work after replacement, then verify the combined M05.2 workflow."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1024,7 +1024,8 @@
           "done": false,
           "evidence": [
             "docs/evidence/construction-wages-verification.json: no expansion or repair progress without wage coverage, and housing follows the assigned builder's hourly rate.",
-            "docs/evidence/construction-positions-verification.json: separate supported stages outside the installation, precise foreman attendance, and the installed angled-wall and doorway replay."
+            "docs/evidence/construction-positions-verification.json: separate supported stages outside the installation, precise foreman attendance, and the installed angled-wall and doorway replay.",
+            "docs/evidence/construction-shifts-verification.json: shift-aware automatic dispatch and real material pickup handoffs without transferring or repurchasing carried crates."
           ]
         },
         {

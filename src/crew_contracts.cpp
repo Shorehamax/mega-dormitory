@@ -220,7 +220,7 @@ void World::beginCrewContractWork(Id worker, Id id) {
 }
 bool World::crewContractDecision(Id worker) {
   Id id = crewContractFor(worker);
-  if (id == none && residents.at(worker).automatic) {
+  if (id == none && residents.at(worker).automatic && onShift(worker)) {
     for (const auto &t : constructionTeams) {
       if (t.foreman != worker || t.work != none || t.contract != none)
         continue;
@@ -260,7 +260,7 @@ bool World::crewContractDecision(Id worker) {
   auto j = job(*this, c.kind, c.work, c.workshop);
   if (worker == j.lead || j.finished)
     return false;
-  if (!free(*this, worker))
+  if (!free(*this, worker) || !onShift(worker))
     return true;
   try {
     Vec3 goal = crewContractDestination(worker, id);
@@ -299,7 +299,7 @@ void World::crewContractTick() {
     if (!t.members.contains(t.foreman))
       t.foreman = t.members.empty() ? none : *t.members.begin();
     if (j.lead == none && t.foreman != none && c.kind != CrewContractKind::Repair &&
-        residents[t.foreman].automatic) {
+        residents[t.foreman].automatic && onShift(t.foreman) && free(*this, t.foreman)) {
       // The original contract retains materials, escrow, final inspection and settlement.
       t.contract = none;
       try {

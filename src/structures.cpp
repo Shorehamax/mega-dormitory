@@ -25,6 +25,24 @@ bool freeWorker(const World &w, Id id, Id parcel = none) {
          r.activity != Activity::Jailed && r.activity != Activity::Restrained &&
          r.activity != Activity::Escorted && r.activity != Activity::Fighting;
 }
+Id scheduledHauler(const World &w, const ConstructionTeam &team, const StructuralWork &work) {
+  if (work.material != none) {
+    Id carrier = w.items[work.material].carrier;
+    if (carrier != none)
+      return team.members.contains(carrier) ? carrier : none;
+  }
+  auto available = [&](Id worker) {
+    return w.onShift(worker) && freeWorker(w, worker);
+  };
+  if (team.members.contains(work.hauler) && available(work.hauler))
+    return work.hauler;
+  if (team.foreman != none && w.residents[team.foreman].automatic && available(team.foreman))
+    return team.foreman;
+  for (Id worker : team.members)
+    if (w.residents[worker].automatic && available(worker))
+      return worker;
+  return team.members.contains(work.hauler) ? work.hauler : team.foreman;
+}
 void manager(const World &w, Id actor) {
   if (!adult(w, actor) || (actor != w.dormOwner && w.config.mode != Mode::Cheat))
     throw std::runtime_error("structure.error.permission");
@@ -687,8 +705,11 @@ void World::structuralTick() {
     if (p.team == none) {
       Id candidate = none;
       for (const auto &t : constructionTeams)
-        if (t.workshop == p.workshop && t.work == none && t.foreman != none &&
+        if (t.workshop == p.workshop && t.work == none && t.contract == none && t.foreman != none &&
             residents[t.foreman].automatic &&
+            std::any_of(t.members.begin(), t.members.end(), [&](Id worker) {
+              return residents[worker].automatic && onShift(worker) && freeWorker(*this, worker);
+            }) &&
             std::none_of(t.members.begin(), t.members.end(),
                          [&](Id id) { return builderCommitted(id); })) {
           candidate = t.id;
@@ -696,7 +717,7 @@ void World::structuralTick() {
         }
       if (candidate == none)
         for (Id worker : facilities[p.workshop].employees)
-          if (freeWorker(*this, worker) && residents[worker].automatic &&
+          if (freeWorker(*this, worker) && residents[worker].automatic && onShift(worker) &&
               !builderCommitted(worker) &&
               std::none_of(constructionTeams.begin(), constructionTeams.end(),
                            [&](const ConstructionTeam &t) { return t.members.contains(worker); })) {
@@ -722,13 +743,13 @@ void World::structuralTick() {
     }
     auto &t = constructionTeams[p.team];
     if (!p.supplied) {
-      if (p.hauler == none || !t.members.contains(p.hauler))
-        p.hauler = t.foreman;
+      p.hauler = scheduledHauler(*this, t, p);
       if (p.hauler == none)
         continue;
       auto &r = residents[p.hauler];
       auto &shop = facilities[p.workshop];
-      if (!freeWorker(*this, r.id, p.material) || r.activity != Activity::Working)
+      if (!freeWorker(*this, r.id, p.material) || !onShift(r.id) ||
+          r.activity != Activity::Working)
         continue;
       if (p.material == none) {
         if (!near(r.id, shop.pos)) {
@@ -749,8 +770,7 @@ void World::structuralTick() {
         }
         p.spent += cost;
       } else {
-        if (!onShift(r.id) ||
-            (items[p.material].carrier != r.id && !recoverConstructionMaterials(r.id, p.material)))
+        if (items[p.material].carrier != r.id && !recoverConstructionMaterials(r.id, p.material))
           continue;
         if (!near(r.id, p.site, .8f) || !unloadConstructionMaterials(r.id, p.material, p.site))
           continue;
