@@ -340,15 +340,76 @@ int main() {
     for (Id r : w.projects[p].affected)
       w.consentProject(p, r);
     w.fundProject(p, 0);
-    w.residents[2].role = Role::Builder;
+    auto &builder = w.residents[2];
+    builder.role = Role::Builder;
+    builder.jobSite = w.projects[p].source;
+    builder.routine.shiftStart = 0;
+    builder.routine.shiftHours = 24;
+    builder.routine.daysOff = 0;
     w.assignBuilder(p, 2);
-    double initial = w.projects[p].remaining;
+    auto &project = w.projects[p];
+    double initial = project.remaining;
+    int stations = w.facilities[project.facility].stations;
     w.workProject(p, 3600);
-    require(w.projects[p].remaining == initial, "Remote construction progressed");
-    w.advance(w.residents[2].route.back().time - w.time + .1);
+    require(project.remaining == initial, "Remote construction progressed");
+    place(w, 2, w.facilities[project.facility].pos);
+    rejects([&] { w.beginProjectWork(2, p); });
+    place(w, 2, w.facilities[project.source].pos + Vec3{0, 0, 1.6f});
+    w.collectMaterials(2, p);
+    place(w, 2, w.facilities[project.facility].pos);
+    w.deliverMaterials(2, p);
+    Money reserve = w.accounts[project.escrow].balance;
+    builder.routine.shiftHours = 0;
+    w.time += 60;
     w.workProject(p, 3600);
-    require(w.projects[p].state == ProjectState::Completed, "Work did not complete");
+    require(project.remaining == initial && w.accounts[project.escrow].balance == reserve,
+            "Off-shift renovation progressed or paid wages");
+    builder.routine.shiftHours = 24;
+    w.beginProjectWork(2, p);
+    w.time += 10;
+    w.workProject(p, 3600);
+    require(project.remaining == initial - 10, "Renovation credited unworked time");
+    w.time += 3600;
+    w.workProject(p, 3600);
+    require(project.state == ProjectState::Completed &&
+                w.facilities[project.facility].stations == stations + 1 &&
+                w.items[project.materialItem].consumed,
+            "Attended renovation did not finish or settle its materials");
     conserved(w);
+  });
+  test("An older funded renovation reloads without being billed for a new shipment", [] {
+    auto w = small();
+    w.dormOwner = 0;
+    Id facility = w.nearest(0, FacilityKind::Food);
+    w.facilities[facility].owner = w.dormAccount;
+    Id id = w.proposeProject(0, facility, false, 100000);
+    for (Id resident : w.projects[id].affected)
+      w.consentProject(id, resident);
+    w.fundProject(id, 0);
+    auto &legacy = w.projects[id];
+    legacy.materials = 0;
+    legacy.source = legacy.contractor = legacy.payer = none;
+    auto file = std::filesystem::temp_directory_path() / "mega-funded-renovation-save.mdsave";
+    w.save(file);
+    auto loaded = World::load(file);
+    std::filesystem::remove(file);
+    std::filesystem::remove(file.string() + ".meta.json");
+    auto &builder = loaded.residents[2];
+    builder.role = Role::Builder;
+    builder.jobSite = loaded.nearest(2, FacilityKind::Workshop);
+    builder.routine.shiftStart = 0;
+    builder.routine.shiftHours = 24;
+    builder.routine.daysOff = 0;
+    loaded.assignBuilder(id, 2);
+    require(builder.task == TaskKind::Work, "An older contract was rerouted to buy materials");
+    place(loaded, 2, loaded.facilities[facility].pos);
+    loaded.beginProjectWork(2, id);
+    loaded.time += 3600;
+    loaded.workProject(id, 3600);
+    require(loaded.projects[id].state == ProjectState::Completed &&
+                loaded.projects[id].materialItem == none,
+            "An older funded renovation could not settle as contracted");
+    conserved(loaded);
   });
   test("Stronger attacker causes surrender", [] {
     auto w = small();

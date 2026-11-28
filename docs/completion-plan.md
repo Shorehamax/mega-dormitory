@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M05.1** — Move existing-property renovation and demolition onto observed shift attendance and workshop delivery where required, preserving funded older saves. Reconcile structural and repair funding review.
+**M05.1** — Use the common quote and funding review for repairs and saved structural proposals. Verify the combined M05.1 survey-to-execution workflows.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **5 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -310,6 +310,7 @@ Gate 3 evidence: Residents physically reach original destinations around the new
   - Evidence: docs/evidence/facility-survey-verification.json: read-only facility surveys, itemized permits, stale quotes, company escrow and installed rendered crew playback.
   - Evidence: docs/evidence/housing-survey-verification.json: shared funding review, surveyed bed placements, top-floor additions and footprint expansion; same-area quote checks and installed bed preview.
   - Evidence: docs/evidence/construction-materials-verification.json: shared workshop purchasing and cargo handling, off-shift refusal without stock or escrow changes, recovery and installed paid crew work.
+  - Evidence: docs/evidence/renovation-attendance-verification.json: workshop delivery, actual on-shift progress, lead inspection, saved funding and legacy renovations.
 - [ ] **M05.2** Finish foreman/team scheduling, tool requirements, separate work positions, progress, inspection and real wages.
 - [ ] **M05.3** Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.
 - [ ] **M05.4** Complete playable planner, foreman and worker actions with physical tasks and ownership transfer to the payer.

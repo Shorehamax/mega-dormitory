@@ -925,13 +925,15 @@ void World::validate() const {
       throw std::runtime_error("Invalid incident");
   for (const auto &p : projects) {
     if (!residentValid(p.owner) || !facilityValid(p.facility) || !accountValid(p.escrow) ||
-        (p.worker != none && !residentValid(p.worker)) || p.blocked.size() > 128)
+        (p.worker != none && !residentValid(p.worker)) ||
+        (p.payer != none && !accountValid(p.payer)) ||
+        (p.source != none && !facilityValid(p.source)) || p.blocked.size() > 128 ||
+        !std::isfinite(p.workAt) || p.workAt > time)
       throw std::runtime_error("Invalid construction project");
-    if (p.newConstruction &&
+    if (p.requiresMaterials() &&
         (!facilityValid(p.source) || !accountValid(p.contractor) || p.materials < 1 ||
-         p.materials > 64 || (p.materialItem != none && !itemValid(p.materialItem)) ||
-         !std::isfinite(p.workAt) || p.workAt > time))
-      throw std::runtime_error("Invalid new facility construction");
+         p.materials > 64 || (p.materialItem != none && !itemValid(p.materialItem))))
+      throw std::runtime_error("Invalid facility construction shipment");
     for (Id id : p.affected)
       if (!residentValid(id))
         throw std::runtime_error("Invalid compensation recipient");

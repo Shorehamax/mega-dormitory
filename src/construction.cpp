@@ -399,6 +399,7 @@ Id World::commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, i
   p.owner = owner;
   p.facility = f.id;
   p.budget = quote.budget;
+  p.payer = quote.payer;
   p.state = ProjectState::Funded;
   p.newConstruction = true;
   p.source = quote.workshop;
@@ -418,7 +419,7 @@ Id World::commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, i
 void World::collectMaterials(Id worker, Id id) {
   auto &p = projects.at(id);
   auto &r = residents.at(worker);
-  if (!p.newConstruction || p.state != ProjectState::Working || p.worker != worker ||
+  if (!p.requiresMaterials() || p.state != ProjectState::Working || p.worker != worker ||
       p.materialsDelivered || r.role != Role::Builder || !r.alive || !r.present ||
       r.carrying != none || !onShift(worker))
     throw std::runtime_error("structure.error.materials");
@@ -426,7 +427,7 @@ void World::collectMaterials(Id worker, Id id) {
     if (!near(worker, facilities[p.source].pos))
       throw std::runtime_error("structure.error.materials");
     Money cost = Money(p.materials) * 20000;
-    p.materialItem = buyConstructionMaterials(worker, p.source, facilities[p.facility].owner,
+    p.materialItem = buyConstructionMaterials(worker, p.source, projectPayer(p.id),
                                               p.escrow, p.facility, p.materials, cost,
                                               "construction-materials");
     if (p.materialItem == none)
@@ -434,12 +435,13 @@ void World::collectMaterials(Id worker, Id id) {
     p.spent += cost;
   } else if (!recoverConstructionMaterials(worker, p.materialItem))
     throw std::runtime_error("structure.error.materials");
-  travel(worker, facilities[p.facility].pos + Vec3{0, 0, 1.6f}, TaskKind::ConstructionDrop, id);
+  walkToProject(worker, id);
 }
 void World::deliverMaterials(Id worker, Id id) {
   auto &p = projects.at(id);
   auto &r = residents.at(worker);
-  if (!p.newConstruction || p.worker != worker || p.materialItem == none ||
+  if (!p.requiresMaterials() || p.state != ProjectState::Working || p.worker != worker ||
+      p.materialItem == none ||
       !near(worker, facilities[p.facility].pos) ||
       !unloadConstructionMaterials(worker, p.materialItem, facilities[p.facility].pos))
     throw std::runtime_error("Carry the materials to the actual construction site");
@@ -456,9 +458,9 @@ void World::beginProjectWork(Id worker, Id id) {
   auto &p = projects.at(id);
   auto &r = residents.at(worker);
   if (p.worker != worker || p.state != ProjectState::Working || !r.alive || !r.present ||
-      !near(worker, facilities[p.facility].pos) ||
-      (p.newConstruction && (!p.materialsDelivered || !onShift(worker))))
-    throw std::runtime_error("Reach the supplied construction site during your shift");
+      r.role != Role::Builder || inCustody(worker) || !near(worker, facilities[p.facility].pos) ||
+      !p.supplied() || !onShift(worker))
+    throw std::runtime_error("structure.error.attend");
   if (p.workAt < 0)
     p.workAt = time;
   r.activity = Activity::Working;

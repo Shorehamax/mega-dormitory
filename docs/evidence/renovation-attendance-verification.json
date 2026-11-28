@@ -1,0 +1,25 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.1",
+  "code_predecessor": "4374840dd78e6cba4bfcf5a13d2795b7e26d4f60",
+  "installed_executable_sha256": "cc6b89591b75b6189932c0c510dd3b5a639c6df34b88eba406e68e025801b59d",
+  "coverage": [
+    "New renovations share the facility pickup, recovery, delivery and attendance path. A scheduled work tick replaces the payroll increment for renovations and demolition. The same route selection is available to a player worker retrying the job.",
+    "The native fixtures require physical delivery, reject off-shift and remote progress, and verify actual elapsed time, final lead inspection and settlement. An older funded renovation reloads and completes without being charged for a new shipment."
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "coverage": "59/59 suites pass, including stored property, older saves, renovation compensation and construction crew regressions."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-crew --lang en --width 1000 --height 720 --capture <path>",
+      "coverage": "Installed resources verify and the facility crew replay completes on the shared pickup, delivery and attended finish path."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^cooperative_construction_contracts$'",
+      "coverage": "The sanitizer suite passes all cooperative contract cases, including renovation delivery, paid assistance and physical lead inspection."
+    }
+  ],
+  "next": "M05.1 continues with repair quote/funding and a common quote display for existing structural proposals."
+}

@@ -357,6 +357,7 @@
   "build.materials_ready": "Materials delivered to site",
   "build.materials_wait": "Awaiting physical material delivery",
   "build.consent": "Occupant consent",
+  "build.compensation_total": "Total compensation",
   "build.consent_yes": "Accept the compensation offer",
   "build.fund": "Fund the approved project",
   "combat.attack": "Strike",

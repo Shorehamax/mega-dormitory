@@ -4797,6 +4797,8 @@ public:
                 t("build.contract_amount") + ": " + money(quote.budget) + " · " +
                     t("build.plot_permit") + ": " + money(quote.permit),
                 14, hex(0xc5d2ce)) + 8;
+    if (quote.workshop == none)
+      return y;
     return ui.wrap(x, y, width,
                    t("facility.workshop") + " #" + std::to_string(quote.workshop + 1) + " · " +
                        t("build.material_units") + ": " + std::to_string(quote.materials),
@@ -5276,12 +5278,17 @@ public:
       y += 30;
       if (!p.blocked.empty())
         y = ui.wrap(x, y, width, t(p.blocked), 13, hex(0xd9a081)) + 10;
-      if (p.newConstruction) {
+      if (p.requiresMaterials()) {
         ui.text(x, y, t(p.materialsDelivered ? "build.materials_ready" : "build.materials_wait"),
                 13, hex(0xb1c9bd));
         y += 27;
       }
       if (p.state == ProjectState::AwaitingConsent) {
+        y = constructionQuoteSummary(x, y, width,
+                                     {w.projectPayer(p.id), p.source, p.budget, 0, p.materials,
+                                      p.remaining, w.facilities[p.facility].pos});
+        y = ui.wrap(x, y, width, t("build.compensation_total") + " · " + money(p.compensation), 13,
+                    hex(0x9fb6ba)) + 9;
         ui.text(x, y,
                 t("build.consent") + " " + std::to_string(p.consented.size()) + " / " +
                     std::to_string(p.affected.size()),
@@ -5306,8 +5313,16 @@ public:
           w.assignBuilder(p.id, w.player);
           paused = false;
         });
+      if (p.state == ProjectState::Working && p.worker == w.player) {
+        if (ui.button("walkProject" + std::to_string(p.id), {x, y, width, 32}, t("action.walk")))
+          act([&] {
+            w.walkToProject(w.player, p.id);
+            paused = false;
+          });
+        y += 38;
+      }
       if (p.state == ProjectState::Working && p.worker == w.player &&
-          w.near(w.player, w.facilities[p.facility].pos) &&
+          p.supplied() && w.near(w.player, w.facilities[p.facility].pos) &&
           ui.button("startProject" + std::to_string(p.id), {x, y, width, 32}, t("build.start")))
         act([&] {
           w.beginProjectWork(w.player, p.id);

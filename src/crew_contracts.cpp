@@ -19,10 +19,10 @@ Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
     j.site = w.facilities.at(p.facility).pos;
     j.workshop = p.source != none ? p.source : w.nearestAt(j.site, FacilityKind::Workshop);
     j.lead = p.worker;
-    j.payer = w.residents.at(p.owner).account;
+    j.payer = w.projectPayer(p.id);
     j.escrow = p.escrow;
     j.finished = p.state != ProjectState::Funded && p.state != ProjectState::Working;
-    j.supplied = !p.newConstruction || p.materialsDelivered;
+    j.supplied = p.supplied();
     j.remaining = p.remaining;
     break;
   }
@@ -139,7 +139,7 @@ Id World::assignCrewContract(Id actor, Id team, CrewContractKind kind, Id work) 
   if (!a.alive || !a.present || t.foreman == none || t.work != none || t.contract != none ||
       j.finished || j.workshop != t.workshop || t.members.empty() ||
       (actor != t.foreman && !controls(*this, actor, t.workshop) && a.account != j.payer &&
-       actor != dormOwner) ||
+       actor != dormOwner && !directsCompany(actor, companyForAccount(j.payer), true)) ||
       (actor != t.foreman && !residents[t.foreman].automatic) ||
       (j.lead != none && actor != j.lead && !residents[j.lead].automatic))
     throw std::runtime_error("crew.error.assignment");
@@ -168,7 +168,7 @@ void World::cancelCrewContract(Id actor, Id id) {
   const auto &r = residents.at(actor);
   if (!r.alive || !r.present || !c.active ||
       (actor != t.foreman && !controls(*this, actor, t.workshop) && r.account != j.payer &&
-       actor != dormOwner))
+       actor != dormOwner && !directsCompany(actor, companyForAccount(j.payer), true)))
     throw std::runtime_error("crew.error.assignment");
   c.active = false;
   c.attendance.clear();

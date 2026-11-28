@@ -26,7 +26,7 @@
   "current": {
     "milestone": "M05",
     "task": "M05.1",
-    "next_action": "Move existing-property renovation and demolition onto observed shift attendance and workshop delivery where required, preserving funded older saves. Reconcile structural and repair funding review."
+    "next_action": "Use the common quote and funding review for repairs and saved structural proposals. Verify the combined M05.1 survey-to-execution workflows."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1013,7 +1013,8 @@
           "evidence": [
             "docs/evidence/facility-survey-verification.json: read-only facility surveys, itemized permits, stale quotes, company escrow and installed rendered crew playback.",
             "docs/evidence/housing-survey-verification.json: shared funding review, surveyed bed placements, top-floor additions and footprint expansion; same-area quote checks and installed bed preview.",
-            "docs/evidence/construction-materials-verification.json: shared workshop purchasing and cargo handling, off-shift refusal without stock or escrow changes, recovery and installed paid crew work."
+            "docs/evidence/construction-materials-verification.json: shared workshop purchasing and cargo handling, off-shift refusal without stock or escrow changes, recovery and installed paid crew work.",
+            "docs/evidence/renovation-attendance-verification.json: workshop delivery, actual on-shift progress, lead inspection, saved funding and legacy renovations."
           ]
         },
         {

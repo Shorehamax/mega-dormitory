@@ -119,6 +119,13 @@ static Id renovation(World &w) {
   w.fundProject(p, w.dormOwner);
   return p;
 }
+static void supplyRenovation(World &w, Id id, Id worker = 2) {
+  const auto &p = w.projects[id];
+  place(w, worker, w.facilities[p.source].pos + Vec3{0, 0, 1.6f});
+  w.collectMaterials(worker, id);
+  place(w, worker, w.facilities[p.facility].pos);
+  w.deliverMaterials(worker, id);
+}
 static void attend(World &w, Id c, Id worker = 3) {
   place(w, worker, w.crewContractDestination(worker, c));
   w.beginCrewContractWork(worker, c);
@@ -129,6 +136,7 @@ int main() {
     Id p = renovation(w),
        t = crew(w, w.nearestAt(w.facilities[w.projects[p].facility].pos, FacilityKind::Workshop));
     Id c = w.assignCrewContract(2, t, CrewContractKind::Facility, p);
+    supplyRenovation(w, p);
     Money before = w.accounts[w.residents[3].account].balance,
           escrow = w.accounts[w.projects[p].escrow].balance;
     double remaining = w.projects[p].remaining;
@@ -148,6 +156,7 @@ int main() {
        t = crew(w, w.nearestAt(w.facilities[w.projects[p].facility].pos, FacilityKind::Workshop));
     Id c = w.assignCrewContract(2, t, CrewContractKind::Facility, p);
     rejects([&] { w.beginCrewContractWork(3, c); });
+    supplyRenovation(w, p);
     attend(w, c);
     double before = w.projects[p].remaining;
     w.residents[3].routine.shiftStart = 18;
@@ -190,7 +199,10 @@ int main() {
     Id p = renovation(w),
        t = crew(w, w.nearestAt(w.facilities[w.projects[p].facility].pos, FacilityKind::Workshop));
     Id c = w.assignCrewContract(2, t, CrewContractKind::Facility, p);
+    supplyRenovation(w, p);
     w.projects[p].remaining = 30;
+    place(w, 2, {120, 0, 120});
+    w.residents[2].activity = Activity::Working;
     attend(w, c);
     w.time += 60;
     w.crewContractTick();
@@ -202,6 +214,7 @@ int main() {
     int stations = w.facilities[f].stations;
     place(w, 2, w.facilities[f].pos);
     w.beginProjectWork(2, p);
+    w.time += 60;
     w.workProject(p, 60);
     w.crewContractTick();
     require(w.projects[p].state == ProjectState::Completed && !w.crewContracts[c].active,
@@ -260,6 +273,7 @@ int main() {
     Id p = renovation(w),
        t = crew(w, w.nearestAt(w.facilities[w.projects[p].facility].pos, FacilityKind::Workshop));
     Id c = w.assignCrewContract(2, t, CrewContractKind::Facility, p);
+    supplyRenovation(w, p);
     attend(w, c);
     std::string file = "/tmp/mega-crew-test.mdsave";
     w.save(file);

@@ -1041,21 +1041,10 @@ void World::decide(Id id, bool scheduleNext) {
       }
     for (auto &p : projects)
       if (p.state == ProjectState::Working && p.worker == id) {
-        if (p.newConstruction && !p.materialsDelivered) {
-          if (r.carrying == p.materialItem && p.materialItem != none)
-            travel(id, facilities[p.facility].pos + Vec3{0, 0, 1.6f}, TaskKind::ConstructionDrop,
-                   p.id);
-          else
-            travel(id,
-                   p.materialItem == none ? facilities[p.source].pos + Vec3{0, 0, 1.6f}
-                                          : items[p.materialItem].pos,
-                   TaskKind::ConstructionPickup, p.id);
-          return;
-        }
-        if (near(id, facilities[p.facility].pos))
+        if (p.supplied() && near(id, facilities[p.facility].pos))
           beginProjectWork(id, p.id);
         else
-          travel(id, facilities[p.facility].pos, TaskKind::Work, p.facility);
+          walkToProject(id, p.id);
         return;
       }
     for (auto &p : projects)
@@ -1174,7 +1163,7 @@ void World::dispatch(const Event &e) {
       if (!p.complete && p.worker != none)
         workExpansion(p.id, 60);
     for (auto &p : projects)
-      if (p.newConstruction && p.state == ProjectState::Working)
+      if (p.state == ProjectState::Working)
         workProject(p.id, 60);
     personalUseTick();
     orderTick();
@@ -1326,15 +1315,12 @@ void World::dispatch(const Event &e) {
     return;
   }
   if (e.kind == EventKind::Payroll) {
-    for (auto &p : projects)
-      if (p.state == ProjectState::Working && !p.newConstruction)
-        workProject(p.id, 3600);
     for (auto &r : residents) {
       if (std::any_of(expansions.begin(), expansions.end(),
                       [&](const Expansion &p) { return p.worker == r.id && !p.complete; }))
         continue;
       if (std::any_of(projects.begin(), projects.end(), [&](const Project &p) {
-            return p.worker == r.id && p.newConstruction && p.state == ProjectState::Working;
+            return p.worker == r.id && p.state == ProjectState::Working;
           }))
         continue;
       if (std::any_of(constructionTeams.begin(), constructionTeams.end(),
@@ -1543,7 +1529,7 @@ void World::arrive(Id id) {
     if (construction) {
       for (auto &p : projects)
         if (p.worker == id && p.facility == target && p.state == ProjectState::Working) {
-          if (p.newConstruction && (!p.materialsDelivered || !onShift(id)))
+          if (!p.supplied() || !onShift(id))
             p.workAt = -1;
           else
             beginProjectWork(id, p.id);

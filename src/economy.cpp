@@ -460,12 +460,21 @@ Id World::proposeProject(Id owner, Id fid, bool demolition, Money budget) {
   for (auto &existing : projects)
     if (existing.facility == fid && existing.state != ProjectState::Completed)
       throw std::runtime_error("A project is already active at this facility");
+  Id workshop = nearestAt(f.pos, FacilityKind::Workshop);
+  if (!demolition && workshop == none)
+    throw std::runtime_error("structure.error.workshop");
+  if (!demolition && budget <= 20000)
+    throw std::runtime_error("build.error.funding");
   Project p;
   p.id = static_cast<Id>(projects.size());
   p.owner = owner;
   p.facility = fid;
   p.budget = budget;
   p.demolition = demolition;
+  p.source = workshop;
+  if (workshop != none)
+    p.contractor = operatingAccount(workshop);
+  p.materials = demolition ? 0 : 1;
   p.escrow = account("Construction escrow");
   p.state = ProjectState::AwaitingConsent;
   for (auto &h : housing)
@@ -491,6 +500,17 @@ void World::consentProject(Id id, Id resident) {
     throw std::runtime_error("No outstanding consent for this resident");
   p.consented.insert(resident);
 }
+Id World::projectPayer(Id id) const {
+  const auto &p = projects.at(id);
+  if (p.payer != none)
+    return p.payer;
+  if (p.newConstruction)
+    return facilities[p.facility].owner;
+  Id company = companyForAccount(facilities[p.facility].owner);
+  return directsCompany(p.owner, company, true) ? companies[company].account
+         : p.owner == dormOwner                 ? dormAccount
+                                                : residents[p.owner].account;
+}
 void World::fundProject(Id id, Id owner) {
   auto &p = projects.at(id);
   if (p.owner != owner || p.state != ProjectState::AwaitingConsent || p.consented != p.affected)
@@ -499,11 +519,11 @@ void World::fundProject(Id id, Id owner) {
     throw std::runtime_error("Construction must wait until the fire and smoke are cleared");
   if (leasedWorkspaces.contains(p.facility) || storageFacilityBusy(p.facility))
     throw std::runtime_error("An active workspace lease protects this property");
-  Id company = companyForAccount(facilities[p.facility].owner);
-  Id from = directsCompany(owner, company, true) ? companies[company].account
-            : owner == dormOwner                 ? dormAccount
-                                                 : residents[owner].account;
+  if (p.requiresMaterials() && (p.source == none || facilities[p.source].demolished))
+    throw std::runtime_error("structure.error.workshop");
+  Id from = projectPayer(id);
   pay(from, p.escrow, p.budget + p.compensation, "construction-budget");
+  p.payer = from;
   for (Id r : p.affected)
     pay(p.escrow, residents[r].account, p.offer, "renovation-compensation");
   p.state = ProjectState::Funded;
@@ -528,12 +548,27 @@ void World::assignBuilder(Id id, Id worker) {
     throw std::runtime_error("Put down the current parcel before accepting construction");
   p.worker = worker;
   p.state = ProjectState::Working;
-  if (p.newConstruction && !p.materialsDelivered) {
+  try {
+    walkToProject(worker, id);
+  } catch (const std::runtime_error &) {
+    p.worker = none;
+    p.state = ProjectState::Funded;
+    throw;
+  }
+}
+void World::walkToProject(Id worker, Id id) {
+  const auto &p = projects.at(id);
+  if (p.worker != worker || p.state != ProjectState::Working)
+    throw std::runtime_error("structure.error.permission");
+  if (p.supplied()) {
+    travel(worker, facilities[p.facility].pos, TaskKind::Work, p.facility);
+  } else if (p.materialItem != none && residents[worker].carrying == p.materialItem) {
+    travel(worker, facilities[p.facility].pos + Vec3{0, 0, 1.6f}, TaskKind::ConstructionDrop, p.id);
+  } else {
     Vec3 pickup = p.materialItem == none ? facilities[p.source].pos + Vec3{0, 0, 1.6f}
                                          : items[p.materialItem].pos;
     travel(worker, pickup, TaskKind::ConstructionPickup, p.id);
-  } else
-    travel(worker, facilities[p.facility].pos, TaskKind::Work, p.facility);
+  }
 }
 void World::workProject(Id id, double seconds) {
   auto &p = projects.at(id);
@@ -541,24 +576,17 @@ void World::workProject(Id id, double seconds) {
       seconds <= 0 || seconds > 3600)
     return;
   auto &r = residents[p.worker];
-  if (!r.alive || !r.present || r.activity != Activity::Working ||
-      !near(r.id, facilities[p.facility].pos)) {
-    if (p.newConstruction)
-      p.workAt = -1;
+  if (!r.alive || !r.present || r.role != Role::Builder || r.activity != Activity::Working ||
+      !near(r.id, facilities[p.facility].pos) || !p.supplied() || !onShift(r.id) || inCustody(r.id)) {
+    p.workAt = -1;
     return;
   }
-  if (p.newConstruction) {
-    if (!p.materialsDelivered || !onShift(r.id)) {
-      p.workAt = -1;
-      return;
-    }
-    if (p.workAt < 0) {
-      p.workAt = time;
-      return;
-    }
-    seconds = std::min(seconds, std::max(0.0, time - p.workAt));
+  if (p.workAt < 0) {
     p.workAt = time;
+    return;
   }
+  seconds = std::min(seconds, std::max(0.0, time - p.workAt));
+  p.workAt = time;
   double worked = std::min(seconds, p.remaining);
   Money cost = Money(std::ceil(worked / 3600 * r.hourlyWage));
   if (accounts[p.escrow].balance < cost)
@@ -569,7 +597,7 @@ void World::workProject(Id id, double seconds) {
   if (p.remaining <= 0) {
     auto &f = facilities[p.facility];
     if (p.demolition && (!f.queue.empty() || !f.serving.empty())) {
-      p.remaining = 60;
+      p.blocked = "structure.error.clearance";
       return;
     }
     if (p.newConstruction) {
@@ -591,19 +619,14 @@ void World::workProject(Id id, double seconds) {
     r.activity = Activity::Idle;
     r.task = TaskKind::None;
     r.target = none;
-    if (p.newConstruction) {
-      if (p.materialItem != none) {
-        items[p.materialItem].consumed = true;
-        items[p.materialItem].reservedAt = none;
-      }
-      pay(p.escrow, p.contractor, accounts[p.escrow].balance, "construction-company-profit");
-    } else {
-      Id company = companyForAccount(f.owner);
-      Id refund = directsCompany(p.owner, company, true) ? companies[company].account
-                  : p.owner == dormOwner                 ? dormAccount
-                                                         : residents[p.owner].account;
-      pay(p.escrow, refund, accounts[p.escrow].balance, "construction-unspent-budget");
+    if (p.materialItem != none) {
+      items[p.materialItem].consumed = true;
+      items[p.materialItem].reservedAt = none;
     }
+    if (p.newConstruction)
+      pay(p.escrow, p.contractor, accounts[p.escrow].balance, "construction-company-profit");
+    else
+      pay(p.escrow, projectPayer(p.id), accounts[p.escrow].balance, "construction-unspent-budget");
     if (f.open && f.kind == FacilityKind::Parking)
       generateParkingBays(f.id);
     if (f.open && f.kind == FacilityKind::Elevator)

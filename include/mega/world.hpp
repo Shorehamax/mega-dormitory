@@ -863,6 +863,9 @@ struct Project {
   int materials = 0;
   double workAt = -1;
   std::string blocked;
+  Id payer = none;
+  bool requiresMaterials() const { return newConstruction || materials > 0; }
+  bool supplied() const { return !requiresMaterials() || materialsDelivered; }
 };
 enum class HousingWorkKind { BuildBed, RemoveBed, AddFloor };
 struct HousingWork {
@@ -1540,10 +1543,12 @@ public:
   void collectMaterials(Id worker, Id project);
   void deliverMaterials(Id worker, Id project);
   void beginProjectWork(Id worker, Id project);
+  void walkToProject(Id worker, Id project);
   void invalidateGeometry(int floor);
   Id proposeProject(Id, Id, bool, Money);
   void consentProject(Id, Id);
   void offerCompensation(Id owner, Id project, Money perResident);
+  Id projectPayer(Id project) const;
   Money dormValuation() const;
   void listDorm(Id owner, Money price);
   void buyDorm(Id buyer);

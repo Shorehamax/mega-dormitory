@@ -41,6 +41,8 @@ New footprint extensions require a paid material shipment from their contracted 
 
 Workshop purchases for new businesses, housing, floor extensions, structural jobs and repairs all draw from the contract escrow and workshop stock. A worker must reach the workshop during their shift with their hands free. Recovering an existing crate does not make a new purchase, and unloading transfers the same crate to the worksite.
 
+Renovation proposals show the construction budget and separate consent payments. New renovations need a workshop delivery before work starts. Demolition and previously funded renovations with no shipment requirement can go straight to the site. Both progress only while a builder attends during their shift. **Walk there** directs the assigned builder to the next material pickup, delivery or work location and can retry an interrupted trip.
+
 ## Intermediate floors
 
 Use **Partial floor work** on a level above the entrance to propose a rectangular opening. Enter its lower X/Z coordinates and its width and depth, each between 2 and 32 metres. The job shows the selected coordinates, dimensions and quote, and outlines the actual footprint in the scene before funding. The crew stages on solid flooring beside the work and uses the usual paid workshop materials. Each partial opening can be selected for a separate rebuild contract.

@@ -357,6 +357,7 @@
   "build.materials_ready": "Matériaux livrés sur place",
   "build.materials_wait": "En attente des matériaux",
   "build.consent": "Accord des occupants",
+  "build.compensation_total": "Indemnisation totale",
   "build.consent_yes": "Accepter l’indemnisation",
   "build.fund": "Financer le projet approuvé",
   "combat.attack": "Frapper",

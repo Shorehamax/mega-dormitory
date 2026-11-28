@@ -357,6 +357,7 @@
   "build.materials_ready": "材料已运抵工地",
   "build.materials_wait": "等待实际运送施工材料",
   "build.consent": "住户同意",
+  "build.compensation_total": "补偿总额",
   "build.consent_yes": "接受补偿方案",
   "build.fund": "支付已获同意的工程",
   "combat.attack": "攻击",
