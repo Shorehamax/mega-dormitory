@@ -26,7 +26,7 @@
   "current": {
     "milestone": "M05",
     "task": "M05.1",
-    "next_action": "Extend the verified facility survey and quote to beds, new floors and floor expansion; then reconcile procurement, delivery and attended execution across project types."
+    "next_action": "Share workshop procurement and physical cargo handling across construction contracts; reconcile renovation, structural and repair surveys, funding and attended execution."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1011,7 +1011,8 @@
           "title": "Unify surveying, quotes, permits, funded contracts, procurement, deliveries and attended execution for all project types.",
           "done": false,
           "evidence": [
-            "docs/evidence/facility-survey-verification.json: read-only facility surveys, itemized permits, stale quotes, company escrow and installed rendered crew playback."
+            "docs/evidence/facility-survey-verification.json: read-only facility surveys, itemized permits, stale quotes, company escrow and installed rendered crew playback.",
+            "docs/evidence/housing-survey-verification.json: shared funding review, surveyed bed placements, top-floor additions and footprint expansion; same-area quote checks and installed bed preview."
           ]
         },
         {

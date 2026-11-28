@@ -203,7 +203,14 @@ struct ConstructionQuote {
   Money budget = 0, permit = 0;
   int materials = 0;
   double work = 0;
-  bool operator==(const ConstructionQuote &) const = default;
+  Vec3 site{};
+  int width = 0, depth = 0;
+  bool operator==(const ConstructionQuote &other) const {
+    return payer == other.payer && workshop == other.workshop && budget == other.budget &&
+           permit == other.permit && materials == other.materials && work == other.work &&
+           site.x == other.site.x && site.y == other.site.y && site.z == other.site.z &&
+           width == other.width && depth == other.depth;
+  }
 };
 enum class ClearanceKind {
   Bed, Facility, Wall, Resident, Belonging, Remains, Vehicle, Walking, Exit, Ladder, Lift, Road,
@@ -1400,7 +1407,11 @@ public:
   Id convertServiceTruck(Id actor, Id vehicle, Id workshop);
   void validateVehicles() const;
   Money expansionQuote(int floor, int width, int depth) const;
-  Id commissionExpansion(Id actor, int floor, int width, int depth);
+  ConstructionQuote surveyExpansion(Id actor, int floor, int width, int depth) const;
+  void checkConstructionFunding(const ConstructionQuote &quote,
+                                const ConstructionQuote *expected) const;
+  Id commissionExpansion(Id actor, int floor, int width, int depth,
+                         const ConstructionQuote *expected = nullptr);
   void assignExpansion(Id worker, Id expansion);
   Vec3 expansionDestination(Id expansion) const;
   void beginExpansionWork(Id worker, Id expansion);
@@ -1588,11 +1599,13 @@ public:
   Id immigrate(Id home, Money capital);
   void listHome(Id actor, Id home, Money price);
   Vec3 homePosition(Id home) const;
-  Id commissionBed(Id actor, int floor, Vec3 pos);
+  ConstructionQuote surveyBed(Id actor, int floor, Vec3 pos) const;
+  Id commissionBed(Id actor, int floor, Vec3 pos, const ConstructionQuote *expected = nullptr);
   Id proposeHomeRemoval(Id actor, Id home, Money compensation);
   void consentHomeRemoval(Id resident, Id contract);
   void fundHomeRemoval(Id actor, Id contract, bool force = false);
-  Id commissionFloor(Id actor, int width, int depth);
+  ConstructionQuote surveyNewFloor(Id actor, int width, int depth) const;
+  Id commissionFloor(Id actor, int width, int depth, const ConstructionQuote *expected = nullptr);
   void assignHousingWork(Id worker, Id contract);
   Vec3 housingWorkDestination(Id contract) const;
   void housingWorkTick();

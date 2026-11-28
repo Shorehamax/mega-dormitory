@@ -23,6 +23,8 @@ Beds and facilities (including lockers, offices and workshops) use their existin
 
 Under **Construct a business**, choose **Survey site and get a quote**. Review the payer, contract amount, plot permit, workshop and materials before funding. A company can fund its own office from its treasury. The site and quote are checked again at funding, and the facility stays closed until delivery and construction are complete.
 
+Bed placement, a new top floor and footprint expansion also show a quote before funding, including the staging workshop and material count. Moving the site, changing the quoted dimensions or finding a newly occupied plot requires a fresh survey. The survey itself reserves no property and moves no money.
+
 ## Crews and foremen
 
 **Work as foreman** joins a hiring construction workshop as a builder and forms a crew. Recruit available builders from that workshop or voluntarily join another crew. A workshop owner or foreman manages membership, appoints a replacement foreman and assigns structural work. Crews have at most eight consenting builders; manual residents cannot be conscripted. A resident cannot hold two physical construction assignments.

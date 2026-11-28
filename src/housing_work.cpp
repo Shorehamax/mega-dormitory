@@ -5,13 +5,15 @@ Vec3 World::homePosition(Id id) const {
   const auto &h = housing.at(id);
   return h.custom ? h.location : layout(h.floor).bed(h.floor, h.bed);
 }
-static HousingWork contract(World &w, Id actor, int floor) {
-  auto &r = w.residents.at(actor);
+namespace {
+constexpr int housingMaterialUnits = 4;
+HousingWork contract(const World &w, Id actor, int floor) {
+  const auto &r = w.residents.at(actor);
   if (!r.alive || !r.present || floor < 0 || floor >= w.config.floors)
-    throw std::runtime_error("Invalid housing construction site");
+    throw std::runtime_error("structure.error.floor");
   Id workshop = w.nearestAt({0, floor * 3.f, 0}, FacilityKind::Workshop);
   if (workshop == none)
-    throw std::runtime_error("A construction workshop is required");
+    throw std::runtime_error("structure.error.workshop");
   HousingWork p;
   p.id = Id(w.housingWorks.size());
   p.actor = actor;
@@ -21,27 +23,58 @@ static HousingWork contract(World &w, Id actor, int floor) {
   p.floor = floor;
   return p;
 }
-Id World::commissionBed(Id actor, int floor, Vec3 pos) {
-  auto p = contract(*this, actor, floor);
-  if (!floorPlans[floor].deck || structuralFloorLocked(floor))
+ConstructionQuote housingQuote(const HousingWork &p) {
+  return {p.payer, p.workshop, p.budget, 0, housingMaterialUnits, p.total, p.site, p.width, p.depth};
+}
+HousingWork planBed(const World &w, Id actor, int floor, Vec3 pos) {
+  auto p = contract(w, actor, floor);
+  if (!w.floorPlans[floor].deck || w.structuralFloorLocked(floor))
     throw std::runtime_error("structure.error.floor");
   pos.y = floor * 3.f;
   if (!std::isfinite(pos.x) || !std::isfinite(pos.z))
-    throw std::runtime_error("Invalid bed position");
-  checkBedPlacement(floor, pos);
-  if (accounts[p.payer].balance < p.budget)
-    throw std::runtime_error("Cannot fund bed construction");
+    throw std::runtime_error("structure.error.plot");
+  w.checkBedPlacement(floor, pos);
+  p.site = pos;
+  return p;
+}
+HousingWork planNewFloor(const World &w, Id actor, int width, int depth) {
+  if (actor != w.dormOwner && w.config.mode != Mode::Cheat)
+    throw std::runtime_error("structure.error.permission");
+  if (w.config.layoutVersion < 2 || w.config.floors >= 10000 || width < 96 || depth < 72 ||
+      width > 2048 || depth > 2048)
+    throw std::runtime_error("build.error.dimensions");
+  for (const auto &p : w.housingWorks)
+    if (p.kind == HousingWorkKind::AddFloor && p.state != ProjectState::Completed)
+      throw std::runtime_error("structure.error.busy");
+  if (!w.floorPlans.back().deck || w.structuralFloorLocked(w.config.floors - 1))
+    throw std::runtime_error("structure.error.floor");
+  auto p = contract(w, actor, w.config.floors - 1);
+  p.kind = HousingWorkKind::AddFloor;
+  p.width = width;
+  p.depth = depth;
+  p.budget = Money(width) * depth * 3500;
+  p.site = w.layout(p.floor).landing(0, p.floor * 3.f);
+  p.remaining = p.total = std::max(7200.0, double(width) * depth * 1.8);
+  w.checkInteriorEgress(p.floor, p.site);
+  return p;
+}
+} // namespace
+ConstructionQuote World::surveyBed(Id actor, int floor, Vec3 pos) const {
+  return housingQuote(planBed(*this, actor, floor, pos));
+}
+Id World::commissionBed(Id actor, int floor, Vec3 pos, const ConstructionQuote *expected) {
+  auto p = planBed(*this, actor, floor, pos);
+  checkConstructionFunding(housingQuote(p), expected);
   HousingUnit h;
   h.owner = p.payer;
   h.floor = floor;
   h.bed = 1000000 + Id(housing.size());
   h.custom = true;
-  h.location = pos;
+  h.location = p.site;
   h.active = false;
   h.price = housingPrice(floor);
   h.rent = h.price / 100;
   p.home = Id(housing.size());
-  p.site = pos;
   p.escrow = account("Bed construction escrow");
   pay(p.payer, p.escrow, p.budget, "bed-construction");
   floorHomes[floor].push_back(p.home);
@@ -250,26 +283,12 @@ void World::cancelHomeRemoval(Id actor, Id id) {
   p.cancelled = true;
   p.state = ProjectState::Completed;
 }
-Id World::commissionFloor(Id actor, int width, int depth) {
-  if (actor != dormOwner && config.mode != Mode::Cheat)
-    throw std::runtime_error("Only the dormitory owner can add floors");
-  if (config.layoutVersion < 2 || config.floors >= 10000 || width < 96 || depth < 72 ||
-      width > 2048 || depth > 2048)
-    throw std::runtime_error("Invalid new floor dimensions");
-  for (auto &p : housingWorks)
-    if (p.kind == HousingWorkKind::AddFloor && p.state != ProjectState::Completed)
-      throw std::runtime_error("Finish the existing structural extension first");
-  if (!floorPlans.back().deck)
-    throw std::runtime_error("structure.error.floor");
-  auto p = contract(*this, actor, config.floors - 1);
-  p.kind = HousingWorkKind::AddFloor;
-  p.width = width;
-  p.depth = depth;
-  p.budget = Money(width) * depth * 3500;
-  p.site = layout(p.floor).landing(0, p.floor * 3.f);
-  p.remaining = p.total = std::max(7200.0, double(width) * depth * 1.8);
-  if (accounts[p.payer].balance < p.budget)
-    throw std::runtime_error("Cannot fund a new structural floor");
+ConstructionQuote World::surveyNewFloor(Id actor, int width, int depth) const {
+  return housingQuote(planNewFloor(*this, actor, width, depth));
+}
+Id World::commissionFloor(Id actor, int width, int depth, const ConstructionQuote *expected) {
+  auto p = planNewFloor(*this, actor, width, depth);
+  checkConstructionFunding(housingQuote(p), expected);
   p.escrow = account("New floor escrow");
   pay(p.payer, p.escrow, p.budget, "new-floor-construction");
   housingWorks.push_back(p);
@@ -316,7 +335,8 @@ void World::housingWorkTick() {
       if (!p.supplied) {
         if (p.material == none) {
           auto &shop = facilities[p.workshop];
-          if (!near(r.id, shop.pos) || !operational(shop.id) || shop.stock < 4)
+          if (!near(r.id, shop.pos) || !operational(shop.id) || shop.stock < housingMaterialUnits ||
+              r.carrying != none)
             continue;
           Item item;
           item.id = Id(items.size());
@@ -325,8 +345,8 @@ void World::housingWorkTick() {
           item.carrier = r.id;
           item.pos = position(r.id);
           item.reservedAt = p.workshop;
-          pay(p.escrow, shop.owner, 80000, "housing-building-materials");
-          shop.stock -= 4;
+          pay(p.escrow, shop.owner, Money(housingMaterialUnits) * 20000, "housing-building-materials");
+          shop.stock -= housingMaterialUnits;
           p.material = item.id;
           items.push_back(item);
           r.carrying = item.id;

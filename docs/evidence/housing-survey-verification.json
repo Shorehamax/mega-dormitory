@@ -1,0 +1,17 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.1",
+  "code_predecessor": "96e6cd37af2d0c61a6749b295fc03fa5e38f913b",
+  "installed_executable_sha256": "118e26c034a8ad50ed2d69222e5de53ed440877aecbecb25fb1d1b0a2b822384",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(world_invariants|flexible_construction|company_capital_and_expansion|cooperative_construction_contracts|vulkan_cooperative_crew|vulkan_partial_slab|localization_catalogues|multilingual_ui)$'",
+      "coverage": "8/8 focused suites pass. Facility and bed quotes reject changes to the selected site. New floors and extensions reject a quote for different dimensions even when the area and price match. Funding uses the surveyed workshop and budget; supported housing and floor geometry still require physical work. The finished top floor survives save/reload."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation mega_dormitory --playtest-crew --lang fr --width 1000 --height 720 --capture <path>",
+      "coverage": "Installed resources verify. Inspected the French bed quote and its footprint. The same executable completes the staffed facility playthrough through actual procurement and paid attendance."
+    }
+  ],
+  "next": "M05.1 remains active. Share workshop procurement and physical cargo handling across the existing contracts, then reconcile survey and funding for structural work, renovation and repair."
+}

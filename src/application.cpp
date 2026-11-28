@@ -236,13 +236,21 @@ public:
     ConstructionQuote quote;
   };
   std::optional<FacilityDraft> facilityDraft;
+  struct HousingDraft {
+    Id actor;
+    HousingWorkKind kind;
+    int floor;
+    ConstructionQuote quote;
+  };
+  std::optional<HousingDraft> housingDraft;
   bool structuralOpen = false, wallDoor = true;
   std::string wallAngle = "0", wallLength = "8", relocationCounter = "50000";
   std::string doorWidth = "1.6", doorOffset = "0";
   std::string slabWidth = "8", slabDepth = "8";
   bool slabPlanning = false;
   std::string expansionWidth, expansionDepth;
-  int expansionFloor = -1, previewWidth = 0, previewDepth = 0;
+  int expansionFloor = -1;
+  std::optional<ConstructionQuote> surveyedExpansion;
   Id editingWall = none;
   std::string roadEndFloor = "2", roadLength = "24", driveX = "80", driveZ = "110",
               driveFloor = "2";
@@ -803,6 +811,7 @@ public:
     inspectedStructure = none;
     structurePlanPage = structureImpactPage = 0;
     facilityDraft.reset();
+    housingDraft.reset();
     audioPositions.clear();
     smokeMasks.clear();
     feedbackSerial = world->newsSequence;
@@ -828,7 +837,7 @@ public:
     editingWall = none;
     slabPlanning = false;
     expansionFloor = -1;
-    previewWidth = previewDepth = 0;
+    surveyedExpansion.reset();
     historyViewer = historyContact = messageViewer = messageCacheActor = messageCacheContact =
         messageContact = none;
     historyContacts.clear();
@@ -4780,6 +4789,19 @@ public:
       }
     return y + 12;
   }
+  float constructionQuoteSummary(float x, float y, float width, const ConstructionQuote &quote) {
+    auto &w = *world;
+    auto payer = quote.payer == w.dormAccount ? t("manage.treasury") : shareholderName(quote.payer);
+    y = ui.wrap(x, y, width, t("build.payer") + ": " + payer, 13, hex(0xa5cbb9)) + 8;
+    y = ui.wrap(x, y, width,
+                t("build.contract_amount") + ": " + money(quote.budget) + " · " +
+                    t("build.plot_permit") + ": " + money(quote.permit),
+                14, hex(0xc5d2ce)) + 8;
+    return ui.wrap(x, y, width,
+                   t("facility.workshop") + " #" + std::to_string(quote.workshop + 1) + " · " +
+                       t("build.material_units") + ": " + std::to_string(quote.materials),
+                   13, hex(0x9fb4b7)) + 10;
+  }
   float facilityConstructionPanel(float x, float y, float width) {
     auto &w = *world;
     ui.text(x, y, t("build.new_facility"), 18, hex(0xa5cbb9));
@@ -4789,23 +4811,13 @@ public:
     if (facilityDraft) {
       const auto &draft = *facilityDraft;
       const auto &quote = draft.quote;
-      auto payer = quote.payer == w.dormAccount ? t("manage.treasury") :
-                                                 shareholderName(quote.payer);
       y = ui.wrap(x, y, width,
                   t(facilityKey(draft.kind)) + " · " + t("status.floor") + " " +
                       std::to_string(draft.floor + 1) + " · X/Z " +
                       plotNumber(draft.site.x) + " / " + plotNumber(draft.site.z) + " · " +
                       std::to_string(draft.stations) + " " + t("build.station_count"),
                   14, hex(0xc5d2ce)) + 8;
-      y = ui.wrap(x, y, width, t("build.payer") + ": " + payer, 13, hex(0xa5cbb9)) + 8;
-      y = ui.wrap(x, y, width,
-                  t("build.contract_amount") + ": " + money(quote.budget) + " · " +
-                      t("build.plot_permit") + ": " + money(quote.permit),
-                  14, hex(0xc5d2ce)) + 8;
-      y = ui.wrap(x, y, width,
-                  t("facility.workshop") + " #" + std::to_string(quote.workshop + 1) + " · " +
-                      t("build.material_units") + ": " + std::to_string(quote.materials),
-                  13, hex(0x9fb4b7)) + 10;
+      y = constructionQuoteSummary(x, y, width, quote);
       if (ui.button("buildCommission", {x, y, width, 36},
                     t("build.fund_quote") + " · " + money(quote.budget + quote.permit), true))
         act([&] {
@@ -4867,32 +4879,69 @@ public:
       });
     return y + 46;
   }
+  float housingConstructionPanel(float x, float y, float width) {
+    auto &w = *world;
+    if (housingDraft && housingDraft->actor != w.player)
+      housingDraft.reset();
+    if (housingDraft) {
+      const auto &draft = *housingDraft;
+      const auto &quote = draft.quote;
+      bool bed = draft.kind == HousingWorkKind::BuildBed;
+      std::string details = bed ? "X/Z " + plotNumber(quote.site.x) + " / " + plotNumber(quote.site.z)
+                                : std::to_string(quote.width) + " × " +
+                                      std::to_string(quote.depth) + " m";
+      y = ui.wrap(x, y, width,
+                  t(bed ? "housing.bed" : "build.survey_floor") + " · " + t("status.floor") + " " +
+                      std::to_string(draft.floor + (bed ? 1 : 2)) + " · " + details,
+                  14, hex(0xc5d2ce)) + 8;
+      y = constructionQuoteSummary(x, y, width, quote);
+      if (ui.button("fundHousingSurvey", {x, y, width, 36},
+                    t("build.fund_quote") + " · " + money(quote.budget), true))
+        act([&] {
+          if (bed)
+            w.commissionBed(draft.actor, draft.floor, quote.site, &quote);
+          else
+            w.commissionFloor(draft.actor, quote.width, quote.depth, &quote);
+          housingDraft.reset();
+        });
+      y += 44;
+      if (ui.button("closeHousingSurvey", {x, y, width, 32}, t("action.close")))
+        housingDraft.reset();
+      return y + 42;
+    }
+    if (ui.button("buildBed", {x, y, width, 34}, t("build.survey_bed")))
+      act([&] {
+        Vec3 site{std::stof(buildX), currentFloor * 3.f, std::stof(buildZ)};
+        auto quote = w.surveyBed(w.player, currentFloor, site);
+        housingDraft = HousingDraft{w.player, HousingWorkKind::BuildBed, currentFloor, quote};
+        scrollOffset = 0;
+      });
+    y += 44;
+    if (w.player == w.dormOwner || w.config.mode == Mode::Cheat) {
+      auto l = w.layout(currentFloor);
+      if (ui.button("buildFloor", {x, y, width, 34}, t("build.survey_floor")))
+        act([&] {
+          auto quote = w.surveyNewFloor(w.player, int(l.width), int(l.depth));
+          housingDraft = HousingDraft{w.player, HousingWorkKind::AddFloor, w.config.floors - 1,
+                                      quote};
+          scrollOffset = 0;
+        });
+      y += 42;
+    }
+    return y;
+  }
   float managementPanel(float x, float y, float width) {
     auto &w = *world;
     if (reviewingStructure())
       return structuresPanel(x, y, width);
+    if (housingDraft && housingDraft->actor == w.player)
+      return housingConstructionPanel(x, y, width);
     ui.text(x, y, t("manage.title"), 22, hex(0xe4e8e0));
     y += 45;
     if (w.config.layoutVersion > 1) {
       y = structuresPanel(x, y, width);
       y = facilityConstructionPanel(x, y, width);
-      if (ui.button("buildBed", {x, y, width, 34}, t("housing.build_bed")))
-        act([&] {
-          w.commissionBed(w.player, currentFloor,
-                          {std::stof(buildX), currentFloor * 3.f, std::stof(buildZ)});
-        });
-      y += 44;
-      if (w.player == w.dormOwner || w.config.mode == Mode::Cheat) {
-        auto l = w.layout(currentFloor);
-        if (ui.button("buildFloor", {x, y, width, 34}, t("housing.add_floor")))
-          act([&] { w.commissionFloor(w.player, int(l.width), int(l.depth)); });
-        y += 42;
-        y = ui.wrap(x, y, width,
-                    money(Money(l.width) * Money(l.depth) * 3500) + " · " +
-                        std::to_string(int(l.width)) + " × " + std::to_string(int(l.depth)) + " m",
-                    13, hex(0x9fb6b6)) +
-            18;
-      }
+      y = housingConstructionPanel(x, y, width);
     }
     for (auto &job : w.housingWorks)
       if (job.state != ProjectState::Completed &&
@@ -5054,7 +5103,7 @@ public:
       if (l.deck && (w.player == w.dormOwner || w.config.mode == Mode::Cheat)) {
         if (expansionFloor != currentFloor) {
           expansionFloor = currentFloor;
-          previewWidth = previewDepth = 0;
+          surveyedExpansion.reset();
           expansionWidth = std::to_string(std::min(2048, fw + 16));
           expansionDepth = std::to_string(fd);
         }
@@ -5063,24 +5112,24 @@ public:
         changed |= ui.input("expansionDepth", {x + width / 2 + 6, y, width / 2 - 6, 32},
                             expansionDepth, true);
         if (changed)
-          previewWidth = previewDepth = 0;
+          surveyedExpansion.reset();
         y += 42;
         if (ui.button("previewExpansion", {x, y, width, 34}, t("structure.preview_expansion")))
           act([&] {
             int proposedWidth = std::stoi(expansionWidth), proposedDepth = std::stoi(expansionDepth);
-            w.expansionQuote(currentFloor, proposedWidth, proposedDepth);
-            previewWidth = proposedWidth;
-            previewDepth = proposedDepth;
+            surveyedExpansion = w.surveyExpansion(w.player, currentFloor, proposedWidth, proposedDepth);
           });
         y += 42;
-        if (previewWidth > 0 && previewWidth >= fw && previewDepth >= fd &&
-            (previewWidth > fw || previewDepth > fd)) {
-          Money cost = w.expansionQuote(currentFloor, previewWidth, previewDepth);
+        if (surveyedExpansion && surveyedExpansion->width >= fw && surveyedExpansion->depth >= fd &&
+            (surveyedExpansion->width > fw || surveyedExpansion->depth > fd)) {
+          y = constructionQuoteSummary(x, y, width, *surveyedExpansion);
           if (ui.button("fundExpansion", {x, y, width, 34},
-                        t("build.commission") + " · " + money(cost)))
+                        t("build.fund_quote") + " · " + money(surveyedExpansion->budget)))
             act([&] {
-              w.commissionExpansion(w.player, currentFloor, previewWidth, previewDepth);
-              previewWidth = previewDepth = 0;
+              w.commissionExpansion(w.player, currentFloor, surveyedExpansion->width,
+                                    surveyedExpansion->depth,
+                                    &*surveyedExpansion);
+              surveyedExpansion.reset();
               notify(t("build.commissioned"));
             });
           y += 42;
@@ -6944,6 +6993,21 @@ public:
         cylinder(v, corners[i], corners[(i + 1) % corners.size()], .075f, color, 6);
     };
     const bool reviewingPlan = reviewingStructure();
+    if (!reviewingPlan && drawerOpen && tab == 4) {
+      auto outline = [&](const Obstacle &plot) {
+        float y = currentFloor * 3.f + .06f;
+        std::array<Vec3, 4> corners = {{{plot.min.x, y, plot.min.z}, {plot.max.x, y, plot.min.z},
+                                        {plot.max.x, y, plot.max.z}, {plot.min.x, y, plot.max.z}}};
+        for (std::size_t i = 0; i < corners.size(); ++i)
+          cylinder(v, corners[i], corners[(i + 1) % corners.size()], .055f, hex(0x76c0a7), 6);
+      };
+      if (!housingDraft && facilityDraft && facilityDraft->floor == currentFloor &&
+          facilityDraft->actor == w.player)
+        outline(w.facilityPlot(facilityDraft->quote.site));
+      if (housingDraft && housingDraft->floor == currentFloor && housingDraft->actor == w.player &&
+          housingDraft->kind == HousingWorkKind::BuildBed)
+        outline(w.bedPlot(housingDraft->quote.site));
+    }
     for (const auto &job : w.structuralWorks)
       if (job.floor == currentFloor && activeStructuralPlan(job) &&
           (!reviewingPlan || job.id == inspectedStructure)) {
@@ -6968,9 +7032,9 @@ public:
         }
         box(v, job.site + Vec3{0, .45f, -.8f}, {.9f, .9f, .08f}, hex(0xd4ad63));
       }
-    if (!reviewingPlan && drawerOpen && tab == 4 && expansionFloor == currentFloor && previewWidth > 0 &&
-        w.floorPlans[currentFloor].deck)
-      showFootprint(previewWidth, previewDepth, hex(0x76c0a7));
+    if (!reviewingPlan && drawerOpen && tab == 4 && expansionFloor == currentFloor &&
+        surveyedExpansion && w.floorPlans[currentFloor].deck)
+      showFootprint(surveyedExpansion->width, surveyedExpansion->depth, hex(0x76c0a7));
     for (const auto &expansion : w.expansions)
       if (!reviewingPlan && expansion.floor == currentFloor && !expansion.complete)
         showFootprint(expansion.width, expansion.depth, hex(0x76c0a7));
@@ -8976,6 +9040,10 @@ int runApplication(int argc, char **argv) {
           app.pitch = .5f;
           app.frame(0, capture.parent_path() / (capture.stem().string() + "-quote.ppm"));
           app.facilityDraft.reset();
+          app.housingDraft = Application::HousingDraft{0, HousingWorkKind::BuildBed, 0,
+                                                       w.surveyBed(0, 0, site)};
+          app.frame(0, capture.parent_path() / (capture.stem().string() + "-bed-quote.ppm"));
+          app.housingDraft.reset();
         }
         crewJob = w.commissionFacility(0, FacilityKind::Toilet, 0, site, 1, none, &quote);
         auto &job = w.projects[crewJob];

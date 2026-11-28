@@ -4,52 +4,58 @@ namespace mega {
 Money World::expansionQuote(int floor, int width, int depth) const {
   if (config.layoutVersion < 2 || floor < 0 || floor >= config.floors || width < 96 || depth < 72 ||
       width > 2048 || depth > 2048)
-    throw std::runtime_error("Invalid floor expansion");
+    throw std::runtime_error("build.error.dimensions");
   auto current = layout(floor);
   int oldW = int(current.halfWidth() * 2), oldD = int(current.halfDepth() * 2);
   if (!floorPlans[floor].deck)
     throw std::runtime_error("structure.error.floor");
   if (width < oldW || depth < oldD || (width == oldW && depth == oldD))
-    throw std::runtime_error("Expansion must increase the floor area");
+    throw std::runtime_error("build.error.expand_area");
   return (Money(width) * depth - Money(oldW) * oldD) * 3500;
 }
-Id World::commissionExpansion(Id actor, int floor, int width, int depth) {
+ConstructionQuote World::surveyExpansion(Id actor, int floor, int width, int depth) const {
   if (actor != dormOwner && config.mode != Mode::Cheat)
-    throw std::runtime_error("Only the dormitory owner can expand its structure");
+    throw std::runtime_error("structure.error.permission");
   if (!residents.at(actor).alive || !residents[actor].present)
-    throw std::runtime_error("Resident cannot commission construction");
+    throw std::runtime_error("structure.error.permission");
   for (auto &p : expansions)
     if (p.floor == floor && !p.complete)
-      throw std::runtime_error("This floor already has an expansion contract");
+      throw std::runtime_error("structure.error.busy");
   if (structuralFloorLocked(floor))
     throw std::runtime_error("structure.error.busy");
-  Money quote = expansionQuote(floor, width, depth);
+  Money budget = expansionQuote(floor, width, depth);
   Id workshop = nearestAt({0, floor * 3.f, 0}, FacilityKind::Workshop);
   if (workshop == none)
-    throw std::runtime_error("No construction workshop is available");
+    throw std::runtime_error("structure.error.workshop");
   Id payer = actor == dormOwner ? dormAccount : residents[actor].account;
-  if (accounts[payer].balance < quote)
-    throw std::runtime_error("Insufficient funds for this expansion contract");
   auto l = layout(floor);
   Vec3 site = accessible({l.halfWidth() - 4, floor * 3.f, l.halfDepth() - 8});
   if (slabWorkOverlaps(floor, {site - Vec3{2, 0, 2}, site + Vec3{2, 2.7f, 2}}))
     throw std::runtime_error("structure.error.busy");
   checkInteriorEgress(floor, site);
+  double areaAdded = double(budget) / 3500;
+  return {payer, workshop, budget, 0, std::max(1, int(std::ceil(areaAdded / 256))),
+          areaAdded * 1.8, site, width, depth};
+}
+Id World::commissionExpansion(Id actor, int floor, int width, int depth,
+                              const ConstructionQuote *expected) {
+  const auto quote = surveyExpansion(actor, floor, width, depth);
+  checkConstructionFunding(quote, expected);
   Expansion p;
   p.id = Id(expansions.size());
-  p.owner = payer;
-  p.contractor = facilities[workshop].owner;
-  p.workshop = workshop;
+  p.owner = quote.payer;
+  p.contractor = facilities[quote.workshop].owner;
+  p.workshop = quote.workshop;
   p.supplied = false;
-  p.materials = std::max(1, int(std::ceil(double(quote) / 3500 / 256)));
+  p.materials = quote.materials;
   p.floor = floor;
   p.width = width;
   p.depth = depth;
-  p.budget = quote;
+  p.budget = quote.budget;
   p.escrow = account("Floor expansion escrow");
-  p.totalWork = p.remaining = double(quote) / 3500 * 1.8;
-  p.site = site;
-  pay(payer, p.escrow, quote, "expansion-funding");
+  p.totalWork = p.remaining = quote.work;
+  p.site = quote.site;
+  pay(quote.payer, p.escrow, quote.budget, "expansion-funding");
   expansions.push_back(p);
   return p.id;
 }
@@ -315,23 +321,26 @@ ConstructionQuote World::surveyFacility(Id owner, FacilityKind kind, int floor, 
              : owner == dormOwner ? dormAccount
                                   : r.account;
   return {payer, source, 300000 + stations * 100000, payer == dormAccount ? 0 : 40000, 3 + stations,
-          6 * 3600. + stations * 1800};
+          6 * 3600. + stations * 1800, pos};
 }
-Id World::commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, int stations,
-                             Id company, const ConstructionQuote *expected) {
-  const auto quote = surveyFacility(owner, kind, floor, pos, stations, company);
+void World::checkConstructionFunding(const ConstructionQuote &quote,
+                                     const ConstructionQuote *expected) const {
   if (expected && *expected != quote)
     throw std::runtime_error("build.error.quote_changed");
   if (accounts[quote.payer].balance < quote.budget + quote.permit)
     throw std::runtime_error("build.error.funding");
-  pos.y = floor * 3.f;
+}
+Id World::commissionFacility(Id owner, FacilityKind kind, int floor, Vec3 pos, int stations,
+                             Id company, const ConstructionQuote *expected) {
+  const auto quote = surveyFacility(owner, kind, floor, pos, stations, company);
+  checkConstructionFunding(quote, expected);
   Facility f;
   f.id = Id(facilities.size());
   f.kind = kind;
   f.owner = quote.payer;
   f.manager = owner;
   f.floor = floor;
-  f.pos = pos;
+  f.pos = quote.site;
   f.open = false;
   f.stations = stations;
   f.stock = 200;

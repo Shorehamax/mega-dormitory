@@ -611,8 +611,14 @@ int main() {
   test("A custom bed waits for a resident to step out of its installation footprint", [] {
     auto w = small();
     rich(w);
-    Id id = w.commissionBed(w.dormOwner, 0, {80, 0, 140});
+    auto quote = w.surveyBed(w.dormOwner, 0, {80, 0, 140});
+    auto homes = w.housing.size();
+    rejects([&] { w.commissionBed(w.dormOwner, 0, {87, 0, 140}, &quote); });
+    require(w.housing.size() == homes && w.housingWorks.empty(), "Bed survey reserved property");
+    Id id = w.commissionBed(w.dormOwner, 0, quote.site, &quote);
     auto &job = w.housingWorks[id];
+    require(w.accounts[job.escrow].balance == quote.budget && job.workshop == quote.workshop,
+            "Bed funding changed the quoted budget or workshop");
     builder(w, 2, job.workshop);
     w.assignHousingWork(2, id);
     place(w, 2, w.facilities[job.workshop].pos + Vec3{0, 0, 1.6f});

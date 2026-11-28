@@ -1097,10 +1097,16 @@ int main() {
     w.residents[0].jobSite = w.nearest(0, FacilityKind::Workshop);
     w.residents[0].routine.shiftStart = 0;
     w.residents[0].routine.shiftHours = 24;
-    Money before = w.accounts[w.dormAccount].balance, quote = w.expansionQuote(0, 656, 640);
+    Money before = w.accounts[w.dormAccount].balance;
+    auto quote = w.surveyExpansion(0, 0, 656, 640);
     rejects([&] { w.commissionExpansion(1, 0, 656, 640); });
-    Id id = w.commissionExpansion(0, 0, 656, 640);
-    require(w.accounts[w.dormAccount].balance == before - quote, "Contract not funded");
+    rejects([&] { w.commissionExpansion(0, 0, 640, 656, &quote); });
+    require(w.expansions.empty() && w.accounts[w.dormAccount].balance == before,
+            "A survey or mismatched footprint funded work");
+    Id id = w.commissionExpansion(0, 0, 656, 640, &quote);
+    require(w.accounts[w.dormAccount].balance == before - quote.budget &&
+                w.expansions[id].materials == quote.materials,
+            "Expansion did not use the surveyed budget and material count");
     require(w.floorPlans[0].width == 640, "Expansion appeared before construction");
     rejects([&] { w.commissionExpansion(0, 0, 672, 640); });
     w.assignExpansion(0, id);
@@ -2313,9 +2319,14 @@ int main() {
     c.mode = Mode::Manager;
     auto w = World::generate(c);
     w.pay(0, w.dormAccount, 100000000, "test-capital");
-    Id job = w.commissionFloor(0, 96, 72);
+    auto differentFootprint = w.surveyNewFloor(0, 96, 108);
+    rejects([&] { w.commissionFloor(0, 108, 96, &differentFootprint); });
+    auto quote = w.surveyNewFloor(0, 96, 72);
+    Id job = w.commissionFloor(0, 96, 72, &quote);
     auto &p = w.housingWorks[job];
-    require(w.config.floors == 10, "Floor created before work");
+    require(w.config.floors == 10 && w.accounts[p.escrow].balance == quote.budget &&
+                p.workshop == quote.workshop,
+            "Floor created before work or funding disagreed with the survey");
     w.residents[2].role = Role::Builder;
     w.residents[2].jobSite = p.workshop;
     w.residents[2].routine.shiftStart = 0;
@@ -3154,6 +3165,9 @@ int main() {
           Money treasury = w.accounts[w.dormAccount].balance;
           auto quote = w.surveyFacility(0, FacilityKind::Office, 1, site, 2, cid);
           rejects([&] { w.commissionFacility(0, FacilityKind::Office, 1, site, 1, cid, &quote); });
+          rejects([&] {
+            w.commissionFacility(0, FacilityKind::Office, 1, {64, 3, 0}, 2, cid, &quote);
+          });
           require(quote.budget == 500000 && quote.permit == 40000 && quote.materials == 5 &&
                       w.projects.size() == projectsBefore && w.accounts.size() == accountsBefore &&
                       w.ledger.size() == ledgerBefore && w.facilities.size() == facilitiesBefore,
