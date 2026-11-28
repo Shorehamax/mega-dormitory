@@ -126,6 +126,16 @@ static void cleared(World &w, int floor) {
       vehicle.pos = {110 + vehicle.id * 3.f, 0, 170};
   w.invalidateGeometry(floor);
 }
+static void equipCrew(World &w, Id job) {
+  const auto &p = w.structuralWorks[job];
+  for (Id worker : w.constructionTeams[p.team].members)
+    if (w.constructionTool(worker) == none) {
+      place(w, worker, w.structuralDestination(worker, job));
+      w.beginStructuralWork(worker, job);
+      w.structuralTick();
+      require(w.constructionTool(worker) != none, "Worker did not collect a physical toolkit");
+    }
+}
 static void supply(World &w, Id job) {
   auto &p = w.structuralWorks[job];
   auto &t = w.constructionTeams[p.team];
@@ -138,6 +148,7 @@ static void supply(World &w, Id job) {
   w.beginStructuralWork(p.hauler, job);
   w.structuralTick();
   require(p.supplied && w.residents[p.hauler].carrying == none, "Materials not unloaded at site");
+  equipCrew(w, job);
 }
 static void attend(World &w, Id job) {
   auto &p = w.structuralWorks[job];
@@ -246,6 +257,46 @@ int main() {
     auto bed = w.commissionBed(w.dormOwner, 0, {110, 0, 100});
     rejects([&] { w.assignHousingWork(2, bed); });
   });
+  test("Unavailable tools pause structural labor until the builder collects a replacement", [] {
+    auto w = small();
+    rich(w);
+    Id id = partition(w);
+    auto &job = w.structuralWorks[id];
+    Id team = crew(w, job.workshop);
+    w.fundStructuralWork(w.dormOwner, id);
+    w.assignStructuralTeam(w.dormOwner, id, team);
+    supply(w, id);
+    auto &shop = w.facilities[job.workshop];
+    Vec3 site = w.structuralDestination(2, id);
+    place(w, 3, {150, 0, 110});
+    place(w, 2, site);
+    w.beginStructuralWork(2, id);
+    w.structuralTick();
+    Id oldTool = w.constructionTool(2);
+    w.items[oldTool].durability = 0;
+    Money escrow = w.accounts[job.escrow].balance;
+    double work = job.remaining;
+    int stock = shop.stock;
+    w.time += 60;
+    w.structuralTick();
+    require(job.remaining == work && job.blocked == "structure.error.tools" &&
+                w.accounts[job.escrow].balance == escrow && shop.stock == stock,
+            "The builder worked or spent funds remotely without a usable toolkit");
+    place(w, 2, w.structuralDestination(2, id));
+    w.beginStructuralWork(2, id);
+    w.structuralTick();
+    require(w.constructionTool(2) != none && w.constructionTool(2) != oldTool &&
+                w.accounts[job.escrow].balance == escrow - World::workshopToolPrice &&
+                shop.stock == stock - 1,
+            "Workshop replacement did not use one physical kit and the real contract budget");
+    place(w, 2, site);
+    w.beginStructuralWork(2, id);
+    w.structuralTick();
+    w.time += 60;
+    w.structuralTick();
+    require(job.remaining < work, "The returning builder did not resume paid work");
+    w.validate();
+  });
   test("Staggered shifts hand off pickup without transferring a carried crate", [] {
     auto w = small();
     rich(w);
@@ -301,6 +352,7 @@ int main() {
     place(w, 3, j.site);
     w.beginStructuralWork(3, p);
     w.structuralTick();
+    equipCrew(w, p);
     finish(w, p);
     require(j.material == parcel, "Replacement materials were invented");
   });

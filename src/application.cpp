@@ -4015,15 +4015,16 @@ public:
             });
           y += 40;
           if (job.worker == w.player) {
+            bool needsTools = job.parts && w.items[job.partItem].carrier == w.player &&
+                              w.constructionTool(w.player) == none;
             ui.text(x, y,
-                    t(job.parts ? "repair.onsite" : "repair.parts") + " · " +
+                    t(needsTools ? "structure.collect_tools"
+                      : job.parts ? "repair.onsite"
+                                  : "repair.parts") + " · " +
                         std::to_string(int(100 * (1 - job.remaining / 3600))) + "%",
                     13, hex(0xa8c7b5));
             y += 28;
-            Vec3 destination = !job.parts ? w.facilities[job.workshop].pos
-                               : w.items[job.partItem].carrier == w.player
-                                   ? w.facilities[job.facility].pos
-                                   : w.items[job.partItem].pos;
+            Vec3 destination = w.repairDestination(job.id);
             if (ui.button("repairWalk" + std::to_string(job.id), {x, y, width, 32},
                           t("action.walk")))
               act([&] {
@@ -4448,7 +4449,10 @@ public:
     if (job.team != none && w.constructionTeams[job.team].members.contains(w.player)) {
       y = ui.wrap(x, y, width, t(job.supplied ? "build.materials_ready" : "build.materials_wait"),
                   13, hex(0x9fb4b7)) + 8;
-      if (ui.button("walkStructure" + id, {x, y, width, 32}, t("action.walk")))
+      bool needTools = (job.supplied || job.hauler != w.player) &&
+                       w.constructionTool(w.player) == none;
+      if (ui.button("walkStructure" + id, {x, y, width, 32},
+                    t(needTools ? "structure.collect_tools" : "action.walk")))
         act([&] {
           w.travel(w.player, w.structuralDestination(w.player, job.id), TaskKind::None, none);
           paused = false;
@@ -4515,11 +4519,13 @@ public:
       ui.input("structureX", {x, y, width / 2 - 6, 32}, buildX, true);
       ui.input("structureZ", {x + width / 2 + 6, y, width / 2 - 6, 32}, buildZ, true);
       y += 42;
-      ui.text(x, y, t("structure.length"), 13, hex(0xb8c8c9));
-      y += 24;
-      ui.input("wallLength", {x, y, 90, 32}, wallLength, true);
-      ui.text(x + 100, y - 21, t("structure.angle"), 12, hex(0xb8c8c9));
-      ui.input("wallAngle", {x + 100, y, width - 100, 32}, wallAngle, true);
+      float column = width / 2 - 6;
+      float lengthBottom = ui.wrap(x, y, column, t("structure.length"), 12, hex(0xb8c8c9));
+      float angleBottom =
+          ui.wrap(x + column + 12, y, column, t("structure.angle"), 12, hex(0xb8c8c9));
+      y = std::max(lengthBottom, angleBottom) + 6;
+      ui.input("wallLength", {x, y, column, 32}, wallLength, true);
+      ui.input("wallAngle", {x + column + 12, y, column, 32}, wallAngle, true);
       y += 42;
     } else {
       if (ui.button("cancelDoorEdit", {x, y, width, 30},

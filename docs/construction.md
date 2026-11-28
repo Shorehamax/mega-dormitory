@@ -43,6 +43,10 @@ Structural crews and helpers are assigned separate supported positions near the 
 
 An automatic crew waits until it has an available worker on shift before taking on structural work. If the assigned hauler is unavailable, an on-shift automatic teammate can handle the pickup. A crate already in someone’s hands stays with that carrier; a dropped crate can be recovered without paying for it a second time.
 
+Structural installation requires a usable toolkit in each builder’s inventory. An unequipped builder can collect one at the contracted workshop during their shift; one unit of workshop stock and ¥20 from the contract cover the kit. The builder retains it for later work. If it is lost or unusable, the builder must return for tools before they can contribute again.
+
+Repair specialists receive their initial toolkit with the workshop’s parts if they do not already carry one. If the toolkit becomes unusable, they keep the paid part and return for a replacement; the contract still reserves their completion wage. Helpers pause repair labor until the specialist has a usable kit again.
+
 New footprint extensions require a paid material shipment from their contracted workshop. The lead collects the crate, carries it to the edge worksite and unloads it before work starts. Interruption or death leaves recoverable cargo; replacement builders must collect the original shipment. Supply cost is part of the existing funded contract, not extra money. Earlier saved extension contracts keep their original supplied status and payment terms.
 
 Workshop purchases for new businesses, housing, floor extensions, structural jobs and repairs all draw from the contract escrow and workshop stock. A worker must reach the workshop during their shift with their hands free. Recovering an existing crate does not make a new purchase, and unloading transfers the same crate to the worksite.

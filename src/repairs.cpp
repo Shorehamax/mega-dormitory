@@ -44,8 +44,21 @@ void World::assignRepair(Id worker, Id id) {
   clockOut(worker);
   p.worker = worker;
   p.workedAt = -1;
-  travel(worker, p.parts ? items[p.partItem].pos : facilities[p.workshop].pos, TaskKind::None,
-         none);
+  try {
+    travel(worker, repairDestination(id), TaskKind::None, none);
+  } catch (const std::runtime_error &) {
+    p.worker = none;
+    throw;
+  }
+}
+Vec3 World::repairDestination(Id id) const {
+  const auto &p = repairs.at(id);
+  if (!p.parts)
+    return facilities[p.workshop].pos;
+  const auto &part = items[p.partItem];
+  if (p.worker == none || part.carrier != p.worker)
+    return part.pos;
+  return facilities[constructionTool(p.worker) == none ? p.workshop : p.facility].pos;
 }
 void World::repairTick() {
   for (auto &p : repairs)
@@ -61,7 +74,8 @@ void World::repairTick() {
         p.workedAt = -1;
         continue;
       }
-      if (!onShift(r.id)) {
+      if (!onShift(r.id) || inCustody(r.id) || r.lift != none || r.ambulance != none ||
+          r.vehicle != none || r.carriedBy != none || looseBodies.contains(r.id)) {
         p.workedAt = -1;
         continue;
       }
@@ -73,29 +87,33 @@ void World::repairTick() {
                                               "repair-parts-and-tools");
         if (p.partItem == none)
           continue;
-        bool tools = false;
-        for (Id item : r.items)
-          if (items[item].kind == ItemKind::Tools && !items[item].consumed &&
-              items[item].carrier == r.id && items[item].owner == r.account)
-            tools = true;
-        if (!tools) {
+        if (constructionTool(r.id) == none) {
           Item tool;
           tool.id = Id(items.size());
           tool.kind = ItemKind::Tools;
           tool.owner = r.account;
           tool.carrier = r.id;
+          tool.pos = position(r.id);
           items.push_back(tool);
           r.items.push_back(tool.id);
         }
         p.parts = true;
-        travel(r.id, facilities[p.facility].pos, TaskKind::None, none);
+        travel(r.id, repairDestination(p.id), TaskKind::None, none);
         continue;
       }
       auto &part = items[p.partItem];
       if (part.carrier != r.id) {
         if (!recoverConstructionMaterials(r.id, p.partItem))
           continue;
-        travel(r.id, facilities[p.facility].pos, TaskKind::None, none);
+        travel(r.id, repairDestination(p.id), TaskKind::None, none);
+        continue;
+      }
+      if (constructionTool(r.id) == none) {
+        p.workedAt = -1;
+        if (r.activity == Activity::Working &&
+            accounts[p.escrow].balance >= Repair::completionWage + workshopToolPrice &&
+            buyWorkshopTool(r.id, p.workshop, p.escrow))
+          travel(r.id, repairDestination(p.id), TaskKind::None, none);
         continue;
       }
       if (!near(r.id, facilities[p.facility].pos, 3) || r.activity != Activity::Working ||

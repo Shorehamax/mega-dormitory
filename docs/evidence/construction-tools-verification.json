@@ -1,0 +1,22 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.2",
+  "code_predecessor": "2491bc27c99d24cf903a9acf20a2d2f6267114ad",
+  "installed_executable_sha256": "d3226967da10cb1190b8a1c471bf3fcac7af22be230d27f989ee65979269819b",
+  "related_evidence": [
+    "docs/evidence/construction-wages-verification.json",
+    "docs/evidence/construction-positions-verification.json",
+    "docs/evidence/construction-shifts-verification.json"
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "coverage": "59/59 suites pass. Structural labor stops for an unusable tool, and a physical workshop visit buys exactly one replacement from stock and the contract budget. Specialist repairs retain their paid part during retooling and reserve enough for completion wages. The recovery test now sends the successor to get tools before installation."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-construction --lang fr --width 1000 --height 720 --capture <path>",
+      "coverage": "Installed resources verify. The two builders walk from their homes and complete the supplied and equipped wall installation. Inspected the installed French construction panel and the corrected spacing of the partition length and angle labels. Three targeted construction/locale suites pass after that UI adjustment."
+    }
+  ],
+  "next": "M05.3 — damaged or missing cargo, replacement and top-up funding, and cancellation and salvage."
+}

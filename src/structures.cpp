@@ -594,6 +594,8 @@ Vec3 World::structuralDestination(Id worker, Id id) const {
   }
   if (p.team == none || !constructionTeams[p.team].members.contains(worker))
     throw std::runtime_error("structure.error.crew");
+  if (constructionTool(worker) == none)
+    return facilities[p.workshop].pos + Vec3{1.6f, 0, 0};
   const auto &members = constructionTeams[p.team].members;
   std::size_t index = std::distance(members.begin(), members.find(worker));
   auto places = structuralStandingPlaces(*this, p, index + 1);
@@ -782,11 +784,23 @@ void World::structuralTick() {
     }
     std::map<Id, double> work;
     double effort = 0;
+    bool toolsMissing = false;
     auto places = structuralStandingPlaces(*this, p, t.members.size());
     std::size_t index = 0;
     for (Id worker : t.members) {
       std::size_t slot = index++;
       const auto &r = residents[worker];
+      if (constructionTool(worker) == none) {
+        double wageReserve = std::ceil(p.remaining / 60) * std::ceil(double(r.hourlyWage) / 60);
+        if (freeWorker(*this, worker) && onShift(worker) && r.activity == Activity::Working &&
+            accounts[p.escrow].balance >= workshopToolPrice + wageReserve &&
+            buyWorkshopTool(worker, p.workshop, p.escrow))
+          p.spent += workshopToolPrice;
+        else
+          toolsMissing = true;
+        p.attendance.erase(worker);
+        continue;
+      }
       if (freeWorker(*this, worker) && onShift(worker) && r.activity == Activity::Working &&
           slot < places.size() && near(worker, places[slot], .8f)) {
         double dt =
@@ -798,8 +812,9 @@ void World::structuralTick() {
         p.attendance.erase(worker);
     }
     if (!effort) {
-      p.blocked = places.size() < t.members.size() ? "structure.error.standing_space"
-                                                  : "structure.error.attend";
+      p.blocked = toolsMissing                    ? "structure.error.tools"
+                  : places.size() < t.members.size() ? "structure.error.standing_space"
+                                                    : "structure.error.attend";
       continue;
     }
     bool supervised = work.contains(t.foreman);

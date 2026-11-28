@@ -2289,6 +2289,24 @@ int main() {
     Money cash = w.accounts[r.account].balance;
     auto &repair = w.repairs[job];
     double remaining = repair.remaining;
+    Id tool = w.constructionTool(2);
+    require(tool != none, "Repairer did not receive a usable toolkit with the initial part");
+    w.items[tool].durability = 0;
+    Money toolFunds = w.accounts[repair.escrow].balance;
+    w.time += 60;
+    w.repairTick();
+    require(repair.remaining == remaining && w.items[item].carrier == 2 &&
+                w.accounts[repair.escrow].balance == toolFunds &&
+                length(w.repairDestination(job) - w.facilities[shop].pos) < .01f,
+            "A repairer without tools could work or lost their paid part");
+    place(w, 2, w.repairDestination(job));
+    r.activity = Activity::Working;
+    w.repairTick();
+    require(w.constructionTool(2) != none && w.items[item].carrier == 2 &&
+                w.accounts[repair.escrow].balance == toolFunds - World::workshopToolPrice,
+            "Retooling did not preserve the original part and pay for only the replacement tool");
+    place(w, 2, w.repairDestination(job));
+    r.activity = Activity::Working;
     Money reserve = w.accounts[repair.escrow].balance;
     w.pay(repair.escrow, 0, reserve, "test-missing-repair-reserve");
     w.time += 60;

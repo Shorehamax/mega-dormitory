@@ -881,6 +881,8 @@
   "structure.error.route": "L’équipe ne peut pas atteindre sa destination.",
   "structure.error.attend": "Les ouvriers doivent être présents sur leur temps de travail.",
   "structure.error.standing_space": "Le chantier n’offre pas de poste séparé sur un sol porteur pour cet ouvrier.",
+  "structure.error.tools": "Un ouvrier affecté au chantier a besoin d’outils en état à l’atelier.",
+  "structure.collect_tools": "Aller chercher des outils à l’atelier",
   "structure.error.materials": "En attente d’un ouvrier, de stock ou de la livraison réelle des matériaux.",
   "structure.error.occupied": "Quelqu’un se trouve dans la zone de travaux.",
   "structure.error.changed": "Propriété ou occupation modifiée : renouvelez l’offre et les accords.",

@@ -1074,9 +1074,7 @@ void World::decide(Id id, bool scheduleNext) {
       auto &p = repairs[maintenance];
       if (p.worker == none)
         assignRepair(id, p.id);
-      Vec3 destination = !p.parts                          ? facilities[p.workshop].pos
-                         : items[p.partItem].carrier == id ? facilities[p.facility].pos
-                                                           : items[p.partItem].pos;
+      Vec3 destination = repairDestination(p.id);
       if (near(id, destination, 3))
         r.activity = Activity::Working;
       else if (r.route.empty())

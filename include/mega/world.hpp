@@ -1419,6 +1419,9 @@ public:
                               int units, Money cost, const char *reason);
   bool recoverConstructionMaterials(Id worker, Id material);
   bool unloadConstructionMaterials(Id worker, Id material, Vec3 site);
+  static constexpr Money workshopToolPrice = 2000;
+  Id constructionTool(Id worker) const;
+  bool buyWorkshopTool(Id worker, Id workshop, Id escrow);
   std::vector<Vec3> constructionStandingPlaces(Vec3 site, std::size_t count,
                                                 bool includeSite,
                                                 const std::vector<Obstacle> &installation = {}) const;
@@ -1597,6 +1600,7 @@ public:
   void liftTick();
   ConstructionQuote surveyRepair(Id actor, Id facility) const;
   Id requestRepair(Id actor, Id facility, const ConstructionQuote *expected = nullptr);
+  Vec3 repairDestination(Id repair) const;
   void assignRepair(Id worker, Id repair);
   void repairTick();
   void economyTick();

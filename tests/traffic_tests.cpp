@@ -411,6 +411,11 @@ int main() {
     for (Id id : {5, 6}) {
       place(w, id, w.structuralDestination(id, p));
       w.beginStructuralWork(id, p);
+      w.structuralTick();
+    }
+    for (Id id : {5, 6}) {
+      place(w, id, w.structuralDestination(id, p));
+      w.beginStructuralWork(id, p);
     }
     w.structuralTick();
     for (int n = 0; n < 200 && job.state != StructuralState::Completed; ++n) {

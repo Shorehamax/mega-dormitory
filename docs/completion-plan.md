@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M05.2** — Connect real workshop tool availability to worker attendance and resume work after replacement, then verify the combined M05.2 workflow.
+**M05.3** — Detect damaged or missing construction shipments, recover usable cargo at its location, and let payers fund the replacement or settle cancellation and salvage.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **5 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -312,10 +312,11 @@ Gate 3 evidence: Residents physically reach original destinations around the new
   - Evidence: docs/evidence/construction-materials-verification.json: shared workshop purchasing and cargo handling, off-shift refusal without stock or escrow changes, recovery and installed paid crew work.
   - Evidence: docs/evidence/renovation-attendance-verification.json: workshop delivery, actual on-shift progress, lead inspection, saved funding and legacy renovations.
   - Evidence: docs/evidence/m05-survey-execution-verification.json: common repair and structural reviews, final integrated checks and installed playback.
-- [ ] **M05.2** Finish foreman/team scheduling, tool requirements, separate work positions, progress, inspection and real wages.
+- [x] **M05.2** Finish foreman/team scheduling, tool requirements, separate work positions, progress, inspection and real wages.
   - Evidence: docs/evidence/construction-wages-verification.json: no expansion or repair progress without wage coverage, and housing follows the assigned builder's hourly rate.
   - Evidence: docs/evidence/construction-positions-verification.json: separate supported stages outside the installation, precise foreman attendance, and the installed angled-wall and doorway replay.
   - Evidence: docs/evidence/construction-shifts-verification.json: shift-aware automatic dispatch and real material pickup handoffs without transferring or repurchasing carried crates.
+  - Evidence: docs/evidence/construction-tools-verification.json: paid workshop tool acquisition and replacement, attendance holds, specialist repair, and full native/rendered verification.
 - [ ] **M05.3** Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.
 - [ ] **M05.4** Complete playable planner, foreman and worker actions with physical tasks and ownership transfer to the payer.
 
@@ -1040,3 +1041,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-27** — Completed M04.3: edited geometry replans active pedestrian and vehicle paths without moving their bodies, protects reservation timing, and uses rendered slab geometry for sight. M04.4 now owns clearer plan impact and the full M04 gate.
 - **2026-11-27** — Completed M04.4 and the M04 gate: proposals show property, tenants, contents, access and live clearance before funding; completed wall and slab edits preserve physical routes and reroute active journeys. M05.1 starts common construction surveys, quotes and contract execution.
 - **2026-11-28** — Completed M05.1: common construction quotes and funding review, paid physical workshop shipments, and attended execution including renovation, demolition and repair. M05.2 continues with crew tools, scheduling and wages.
+- **2026-11-28** — Completed M05.2: shifts and material handoffs, separate supported work locations, actual foreman attendance, reserved wages, physical tools and replacement. M05.3 starts damaged or missing shipments and financial settlement.

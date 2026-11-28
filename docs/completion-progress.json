@@ -25,8 +25,8 @@
   ],
   "current": {
     "milestone": "M05",
-    "task": "M05.2",
-    "next_action": "Connect real workshop tool availability to worker attendance and resume work after replacement, then verify the combined M05.2 workflow."
+    "task": "M05.3",
+    "next_action": "Detect damaged or missing construction shipments, recover usable cargo at its location, and let payers fund the replacement or settle cancellation and salvage."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1021,11 +1021,12 @@
         {
           "id": "M05.2",
           "title": "Finish foreman/team scheduling, tool requirements, separate work positions, progress, inspection and real wages.",
-          "done": false,
+          "done": true,
           "evidence": [
             "docs/evidence/construction-wages-verification.json: no expansion or repair progress without wage coverage, and housing follows the assigned builder's hourly rate.",
             "docs/evidence/construction-positions-verification.json: separate supported stages outside the installation, precise foreman attendance, and the installed angled-wall and doorway replay.",
-            "docs/evidence/construction-shifts-verification.json: shift-aware automatic dispatch and real material pickup handoffs without transferring or repurchasing carried crates."
+            "docs/evidence/construction-shifts-verification.json: shift-aware automatic dispatch and real material pickup handoffs without transferring or repurchasing carried crates.",
+            "docs/evidence/construction-tools-verification.json: paid workshop tool acquisition and replacement, attendance holds, specialist repair, and full native/rendered verification."
           ]
         },
         {
@@ -2700,6 +2701,10 @@
     {
       "date": "2026-11-28",
       "change": "Completed M05.1: common construction quotes and funding review, paid physical workshop shipments, and attended execution including renovation, demolition and repair. M05.2 continues with crew tools, scheduling and wages."
+    },
+    {
+      "date": "2026-11-28",
+      "change": "Completed M05.2: shifts and material handoffs, separate supported work locations, actual foreman attendance, reserved wages, physical tools and replacement. M05.3 starts damaged or missing shipments and financial settlement."
     }
   ],
   "open_defects": [

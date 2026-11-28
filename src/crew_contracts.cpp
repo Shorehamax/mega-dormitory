@@ -64,7 +64,8 @@ Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
     if (p.parts && p.partItem != none) {
       const auto &part = w.items.at(p.partItem);
       Vec3 at = part.carrier == none ? part.pos : w.position(part.carrier);
-      j.supplied = !part.consumed && std::abs(at.y - j.site.y) < .5f && length(at - j.site) < 4;
+      j.supplied = !part.consumed && j.lead != none && w.constructionTool(j.lead) != none &&
+                   std::abs(at.y - j.site.y) < .5f && length(at - j.site) < 4;
     }
     break;
   }

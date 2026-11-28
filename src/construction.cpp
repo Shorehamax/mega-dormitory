@@ -42,6 +42,36 @@ bool World::unloadConstructionMaterials(Id worker, Id material, Vec3 site) {
   r.carrying = none;
   return true;
 }
+Id World::constructionTool(Id worker) const {
+  const auto &r = residents.at(worker);
+  for (Id id : r.items) {
+    const auto &item = items[id];
+    if (item.kind == ItemKind::Tools && item.owner == r.account && item.carrier == worker &&
+        !item.consumed && item.durability > 0)
+      return id;
+  }
+  return none;
+}
+bool World::buyWorkshopTool(Id worker, Id workshop, Id escrow) {
+  auto &r = residents.at(worker);
+  auto &shop = facilities.at(workshop);
+  if (!r.alive || !r.present || !onShift(worker) || inCustody(worker) ||
+      (r.role != Role::Builder && r.role != Role::Repairer) || shop.kind != FacilityKind::Workshop ||
+      !operational(workshop) || !near(worker, shop.pos, 3) || shop.stock < 1 ||
+      accounts.at(escrow).balance < workshopToolPrice || constructionTool(worker) != none)
+    return false;
+  Item tool;
+  tool.id = Id(items.size());
+  tool.kind = ItemKind::Tools;
+  tool.owner = r.account;
+  tool.carrier = worker;
+  tool.pos = position(worker);
+  pay(escrow, operatingAccount(workshop), workshopToolPrice, "construction-workshop-tool");
+  --shop.stock;
+  items.push_back(tool);
+  r.items.push_back(tool.id);
+  return true;
+}
 std::vector<Vec3> World::constructionStandingPlaces(Vec3 site, std::size_t count,
                                                     bool includeSite,
                                                     const std::vector<Obstacle> &installation) const {
