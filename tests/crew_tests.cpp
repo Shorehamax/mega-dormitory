@@ -173,6 +173,15 @@ int main() {
     w.time += 60;
     w.crewContractTick();
     require(w.projects[p].remaining == before, "Remote work progressed");
+    auto &lead = w.residents[2];
+    lead.ladder = 0;
+    rejects([&] { w.beginProjectWork(2, p); });
+    Money escrow = w.accounts[w.projects[p].escrow].balance;
+    w.workProject(p, 60);
+    require(w.projects[p].remaining == before && w.accounts[w.projects[p].escrow].balance == escrow,
+            "An interrupted lead worked or earned wages");
+    lead.ladder = -1;
+    w.validate();
   });
   test("Helpers cannot build without physically delivered materials", [] {
     auto w = small();
@@ -268,6 +277,30 @@ int main() {
     rejects([&] { w.assignCrewContract(w.dormOwner, t, CrewContractKind::Facility, p); });
     w.assignCrewContract(2, t, CrewContractKind::Facility, p);
   });
+  test("A manual foreman can take over after losing the lead without rebuying cargo", [] {
+    auto w = small();
+    Id p = renovation(w), t = crew(w, w.projects[p].source);
+    w.residents[2].automatic = false;
+    w.assignBuilder(p, 3);
+    Id contract = w.assignCrewContract(2, t, CrewContractKind::Facility, p);
+    place(w, 3, w.facilities[w.projects[p].source].pos + Vec3{0, 0, 1.6f});
+    w.collectMaterials(3, p);
+    Id cargo = w.projects[p].materialItem;
+    Vec3 dropped = w.position(3);
+    Money escrow = w.accounts[w.projects[p].escrow].balance;
+    w.kill(3);
+    w.crewContractTick();
+    require(w.projects[p].worker == none, "A manual foreman was assigned without accepting");
+    w.takeCrewLead(2, contract);
+    require(w.projectWorkDestination(p).x == dropped.x && w.projects[p].worker == 2 &&
+                w.constructionTeams[t].contract == contract,
+            "Foreman did not take over the existing assignment and route to the dropped crate");
+    place(w, 2, dropped);
+    w.collectMaterials(2, p);
+    require(w.residents[2].carrying == cargo && w.accounts[w.projects[p].escrow].balance == escrow,
+            "The incoming lead did not retain the original shipment and funding");
+    w.validate();
+  });
   test("Save and restore preserves the assignment and attendance", [] {
     auto w = small();
     Id p = renovation(w),
@@ -296,12 +329,13 @@ int main() {
     w.time += 60;
     w.crewContractTick();
     require(w.housingWorks[p].remaining == before, "Housing built without materials");
+    rejects([&] { w.beginHousingWork(3, p); });
     place(w, 2, w.housingWorkDestination(p));
-    w.residents[2].activity = Activity::Working;
+    w.beginHousingWork(2, p);
     w.housingWorkTick();
     require(w.housingWorks[p].material != none, "Lead did not collect material");
     place(w, 2, w.housingWorkDestination(p));
-    w.residents[2].activity = Activity::Working;
+    w.beginHousingWork(2, p);
     w.housingWorkTick();
     require(w.housingWorks[p].supplied, "Lead did not supply housing");
     w.time += 60;

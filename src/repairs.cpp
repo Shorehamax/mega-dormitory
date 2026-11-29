@@ -64,6 +64,16 @@ Vec3 World::repairDestination(Id id) const {
     return part.pos;
   return facilities[constructionTool(p.worker) == none ? p.workshop : p.facility].pos;
 }
+void World::beginRepairWork(Id worker, Id id) {
+  const auto &p = repairs.at(id);
+  auto &r = residents.at(worker);
+  if (p.partItem != none && !usableConstructionMaterials(p.partItem))
+    throw std::runtime_error("structure.error.replacement_materials");
+  if (p.complete || p.worker != worker || !canAttendConstruction(worker, Role::Repairer) ||
+      !near(worker, repairDestination(id), 3))
+    throw std::runtime_error("structure.error.attend");
+  r.activity = Activity::Working;
+}
 void World::repairTick() {
   for (auto &p : repairs)
     if (!p.complete && p.worker != none) {
@@ -78,8 +88,7 @@ void World::repairTick() {
         p.workedAt = -1;
         continue;
       }
-      if (!onShift(r.id) || inCustody(r.id) || r.lift != none || r.ambulance != none ||
-          r.vehicle != none || r.carriedBy != none || looseBodies.contains(r.id)) {
+      if (!canAttendConstruction(r.id, Role::Repairer)) {
         p.workedAt = -1;
         continue;
       }

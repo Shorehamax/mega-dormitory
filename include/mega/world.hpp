@@ -1371,6 +1371,7 @@ public:
   Id assignCrewContract(Id actor, Id team, CrewContractKind kind, Id work);
   void cancelCrewContract(Id actor, Id contract);
   Id crewContractFor(Id worker) const;
+  void takeCrewLead(Id foreman, Id contract);
   Vec3 crewContractDestination(Id worker, Id contract) const;
   void beginCrewContractWork(Id worker, Id contract);
   bool crewContractDecision(Id worker);
@@ -1441,6 +1442,7 @@ public:
   bool recoverConstructionMaterials(Id worker, Id material);
   bool unloadConstructionMaterials(Id worker, Id material, Vec3 site);
   bool usableConstructionMaterials(Id material) const;
+  bool canAttendConstruction(Id worker, Role role) const;
   void retireConstructionMaterials(Id material, bool discard);
   std::optional<ConstructionRecovery> constructionRecovery(CrewContractKind kind, Id work) const;
   void replaceConstructionMaterials(Id actor, CrewContractKind kind, Id work, Money topUp);
@@ -1584,6 +1586,7 @@ public:
   void deliverMaterials(Id worker, Id project);
   void beginProjectWork(Id worker, Id project);
   void walkToProject(Id worker, Id project);
+  Vec3 projectWorkDestination(Id project) const;
   void invalidateGeometry(int floor);
   Id proposeProject(Id, Id, bool, Money);
   void consentProject(Id, Id);
@@ -1633,6 +1636,7 @@ public:
   ConstructionQuote surveyRepair(Id actor, Id facility) const;
   Id requestRepair(Id actor, Id facility, const ConstructionQuote *expected = nullptr);
   Vec3 repairDestination(Id repair) const;
+  void beginRepairWork(Id worker, Id repair);
   void assignRepair(Id worker, Id repair);
   void repairTick();
   void economyTick();
@@ -1659,6 +1663,7 @@ public:
   Id commissionFloor(Id actor, int width, int depth, const ConstructionQuote *expected = nullptr);
   void assignHousingWork(Id worker, Id contract);
   Vec3 housingWorkDestination(Id contract) const;
+  void beginHousingWork(Id worker, Id contract);
   void housingWorkTick();
   void settleRent(Id resident);
   Id serviceChoice(Id resident, FacilityKind kind, bool escortedPlan = false) const;

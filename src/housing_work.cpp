@@ -315,10 +315,19 @@ void World::assignHousingWork(Id worker, Id id) {
   for (auto &other : housingWorks)
     if (other.worker == worker && other.state == ProjectState::Working)
       throw std::runtime_error("Builder already has a housing contract");
-  clockOut(worker);
+  travel(worker, housingWorkDestination(id), TaskKind::None, none);
   p.worker = worker;
   p.state = ProjectState::Working;
-  travel(worker, housingWorkDestination(id), TaskKind::None, none);
+}
+void World::beginHousingWork(Id worker, Id id) {
+  const auto &p = housingWorks.at(id);
+  auto &r = residents.at(worker);
+  if (p.material != none && !usableConstructionMaterials(p.material))
+    throw std::runtime_error("structure.error.replacement_materials");
+  if (p.state != ProjectState::Working || p.worker != worker ||
+      !canAttendConstruction(worker, Role::Builder) || !near(worker, housingWorkDestination(id), 2))
+    throw std::runtime_error("structure.error.attend");
+  r.activity = Activity::Working;
 }
 void World::housingWorkTick() {
   for (auto &p : housingWorks)
@@ -335,7 +344,7 @@ void World::housingWorkTick() {
         p.blocked = "structure.error.replacement_materials";
         continue;
       }
-      if (!onShift(r.id)) {
+      if (!canAttendConstruction(r.id, Role::Builder)) {
         p.workedAt = -1;
         continue;
       }

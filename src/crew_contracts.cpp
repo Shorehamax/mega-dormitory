@@ -190,6 +190,26 @@ Id World::crewContractFor(Id worker) const {
       return t.contract;
   return none;
 }
+void World::takeCrewLead(Id foreman, Id id) {
+  auto &c = crewContracts.at(id);
+  auto &t = constructionTeams.at(c.team);
+  auto j = job(*this, c.kind, c.work, c.workshop);
+  if (!c.active || t.contract != id || t.foreman != foreman || j.finished || j.lead != none ||
+      !free(*this, foreman) || !onShift(foreman))
+    throw std::runtime_error("crew.error.assignment");
+  if (constructionRecovery(c.kind, c.work))
+    throw std::runtime_error("structure.error.replacement_materials");
+  // Temporarily exclude this crew from the worker's commitment check.
+  t.contract = none;
+  try {
+    assignLead(*this, c.kind, c.work, foreman);
+  } catch (...) {
+    t.contract = id;
+    throw;
+  }
+  t.contract = id;
+  c.attendance.erase(foreman);
+}
 Vec3 World::crewContractDestination(Id worker, Id id) const {
   const auto &c = crewContracts.at(id);
   const auto &t = constructionTeams.at(c.team);
@@ -312,13 +332,10 @@ void World::crewContractTick() {
     }
     if (j.lead == none && t.foreman != none && c.kind != CrewContractKind::Repair &&
         residents[t.foreman].automatic && onShift(t.foreman) && free(*this, t.foreman)) {
-      // The original contract retains materials, escrow, final inspection and settlement.
-      t.contract = none;
       try {
-        assignLead(*this, c.kind, c.work, t.foreman);
+        takeCrewLead(t.foreman, c.id);
       } catch (const std::runtime_error &) {
       }
-      t.contract = c.id;
       j = job(*this, c.kind, c.work, c.workshop);
     }
     std::map<Id, double> labor;

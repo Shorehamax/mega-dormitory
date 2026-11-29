@@ -2297,7 +2297,7 @@ int main() {
     w.repairTick();
     require(w.facilities[site].condition == .05f, "Remote repair completed");
     place(w, 2, w.facilities[site].pos + Vec3{0, 0, 1.6f});
-    r.activity = Activity::Working;
+    w.beginRepairWork(2, job);
     Money cash = w.accounts[r.account].balance;
     auto &repair = w.repairs[job];
     double remaining = repair.remaining;
@@ -2312,7 +2312,7 @@ int main() {
                 length(w.repairDestination(job) - w.facilities[shop].pos) < .01f,
             "A repairer without tools could work or lost their paid part");
     place(w, 2, w.repairDestination(job));
-    r.activity = Activity::Working;
+    w.beginRepairWork(2, job);
     w.repairTick();
     require(w.constructionTool(2) != none && w.items[item].carrier == 2 &&
                 w.accounts[repair.escrow].balance == toolFunds - World::workshopToolPrice,

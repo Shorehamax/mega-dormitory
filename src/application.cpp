@@ -260,6 +260,8 @@ public:
   std::string roadEndFloor = "2", roadLength = "24", driveX = "80", driveZ = "110",
               driveFloor = "2";
   Id selectedTeam = none;
+  int constructionWorkPage = 0;
+  bool constructionCrewScreen = false;
   std::string structuralTopUp = "0";
   std::optional<std::pair<CrewContractKind, Id>> constructionTopUp;
   std::string constructionTopUpAmount = "0";
@@ -822,6 +824,8 @@ public:
     housingDraft.reset();
     repairDraft.reset();
     constructionTopUp.reset();
+    constructionWorkPage = 0;
+    constructionCrewScreen = false;
     audioPositions.clear();
     smokeMasks.clear();
     feedbackSerial = world->newsSequence;
@@ -3917,11 +3921,187 @@ public:
       }
     return y;
   }
+  float leadConstructionPanel(float x, float y, float width, CrewContractKind kind, Id id) {
+    auto &w = *world;
+    Id worker = w.player;
+    if (w.constructionRecovery(kind, id))
+      return ui.wrap(x, y, width, t("structure.error.replacement_materials"), 13,
+                     hex(0xd9a081)) + 10;
+    std::string key = std::to_string(int(kind)) + "-" + std::to_string(id);
+    auto order = w.constructionSettlement(kind, id);
+    if (!order || order->cancelled || order->worker != worker)
+      return y;
+    Vec3 destination{};
+    bool supplied = false;
+    bool needsTools = false;
+    std::string progress;
+    switch (kind) {
+    case CrewContractKind::Facility:
+      supplied = w.projects[id].supplied();
+      destination = w.projectWorkDestination(id);
+      break;
+    case CrewContractKind::Housing:
+      supplied = w.housingWorks[id].supplied;
+      destination = w.housingWorkDestination(id);
+      break;
+    case CrewContractKind::Expansion:
+      supplied = w.expansions[id].supplied;
+      destination = w.expansionDestination(id);
+      break;
+    case CrewContractKind::Repair:
+      supplied = order->material != none && w.items[order->material].carrier == worker;
+      needsTools = supplied && w.constructionTool(worker) == none;
+      destination = w.repairDestination(id);
+      progress = " · " + std::to_string(int(100 * (1 - w.repairs[id].remaining / 3600))) + "%";
+      break;
+    }
+    const char *stage =
+        needsTools ? "structure.collect_tools"
+        : supplied ? "build.work_at_site"
+        : order->material == none ? "build.workshop_pickup"
+        : w.items[order->material].carrier == worker ? "build.carry_to_site"
+                                                    : "structure.collect_materials";
+    y = ui.wrap(x, y, width, t(stage) + " · " + t("status.floor") + " " +
+                                std::to_string(int(std::round(destination.y / 3)) + 1) + progress,
+                13, hex(0x9fb4b7)) + 8;
+    if (ui.button("walkConstructionLead" + key, {x, y, width, 32}, t("action.walk")))
+      act([&] {
+        if (kind == CrewContractKind::Facility)
+          w.walkToProject(worker, id);
+        else
+          w.travel(worker, destination, TaskKind::None, none);
+        paused = false;
+      });
+    y += 38;
+    if (!w.onShift(worker))
+      return ui.wrap(x, y, width, t("structure.error.attend"), 13, hex(0xd9a081)) + 8;
+    if ((kind != CrewContractKind::Facility || supplied) &&
+        w.near(worker, destination, kind == CrewContractKind::Repair     ? 3
+                                    : kind == CrewContractKind::Facility ? 1.8f
+                                                                         : 2)) {
+      if (ui.button("startConstructionLead" + key, {x, y, width, 32}, t("build.start")))
+        act([&] {
+          switch (kind) {
+          case CrewContractKind::Facility: w.beginProjectWork(worker, id); break;
+          case CrewContractKind::Housing: w.beginHousingWork(worker, id); break;
+          case CrewContractKind::Expansion: w.beginExpansionWork(worker, id); break;
+          case CrewContractKind::Repair: w.beginRepairWork(worker, id); break;
+          }
+          paused = false;
+        });
+      y += 38;
+    }
+    return y;
+  }
+  float constructionWorkPanel(float x, float y, float width) {
+    auto &w = *world;
+    Id worker = w.player;
+    const auto &r = w.residents[worker];
+    struct Posting {
+      CrewContractKind kind;
+      Id id;
+      std::string label;
+      int floor;
+    };
+    std::vector<Posting> available;
+    std::optional<Posting> assigned;
+    auto add = [&](CrewContractKind kind, Id id, Id lead, std::string label, int floor) {
+      if (lead == worker)
+        assigned = Posting{kind, id, std::move(label), floor};
+      else if (lead == none && !w.constructionRecovery(kind, id))
+        available.push_back({kind, id, std::move(label), floor});
+    };
+    if (r.role == Role::Builder) {
+      for (const auto &p : w.projects)
+        if (p.state == ProjectState::Funded ||
+            (p.state == ProjectState::Working && p.worker == worker)) {
+          const auto &f = w.facilities[p.facility];
+          add(CrewContractKind::Facility, p.id, p.worker,
+              t(p.newConstruction ? "build.new_facility"
+                : p.demolition    ? "build.demolition"
+                                  : "crew.facility") +
+                  " · " + t(facilityKey(f.kind)),
+              f.floor);
+        }
+      for (const auto &p : w.housingWorks)
+        if (p.state == ProjectState::Funded ||
+            (p.state == ProjectState::Working && p.worker == worker))
+          add(CrewContractKind::Housing, p.id, p.worker,
+              t(p.kind == HousingWorkKind::AddFloor ? "housing.add_floor"
+                : p.kind == HousingWorkKind::RemoveBed ? "housing.remove"
+                                                       : "housing.build_bed"),
+              p.floor);
+      for (const auto &p : w.expansions)
+        if (!p.complete && (p.worker == none || p.worker == worker))
+          add(CrewContractKind::Expansion, p.id, p.worker, t("crew.expansion"), p.floor);
+    } else {
+      for (const auto &p : w.repairs)
+        if (!p.complete && (p.worker == none || p.worker == worker)) {
+          const auto &f = w.facilities[p.facility];
+          add(CrewContractKind::Repair, p.id, p.worker,
+              t("repair.contract") + " · " + t(facilityKey(f.kind)), f.floor);
+        }
+    }
+    y = ui.wrap(x, y, width, t("build.work_board"), 18, hex(0xa5cbb9)) + 8;
+    auto title = [&](const Posting &p) {
+      return p.label + " #" + std::to_string(p.id + 1) + " · " + t("status.floor") + " " +
+             std::to_string(p.floor + 1);
+    };
+    if (assigned) {
+      y = ui.wrap(x, y, width, title(*assigned), 15, hex(0xe0bc76)) + 8;
+      return leadConstructionPanel(x, y, width, assigned->kind, assigned->id) + 14;
+    }
+    if (w.builderCommitted(worker)) {
+      for (const auto &team : w.constructionTeams)
+        if (team.work != none && team.members.contains(worker)) {
+          if (ui.button("openAssignedStructure", {x, y, width, 32}, t("structure.contract"))) {
+            tab = 4;
+            structuralOpen = true;
+            openStructuralPlan(team.work);
+            showStructureImpact = false;
+          }
+          return y + 44;
+        }
+      return y + 8;
+    }
+    if (available.empty())
+      return ui.wrap(x, y, width, t("build.no_work"), 13, hex(0x9fb4b7)) + 16;
+    constexpr int pageSize = 4;
+    if (available.size() > pageSize)
+      y = historyPages("constructionWork", constructionWorkPage, available.size(), pageSize, x, y,
+                       width);
+    else
+      constructionWorkPage = 0;
+    auto start = std::size_t(constructionWorkPage * pageSize);
+    for (std::size_t i = start; i < std::min(start + pageSize, available.size()); ++i) {
+      const auto &p = available[i];
+      y = ui.wrap(x, y, width, title(p), 14, hex(0xb9cfc4)) + 4;
+      auto key = std::to_string(int(p.kind)) + "-" + std::to_string(p.id);
+      if (ui.button("acceptConstructionWork" + key, {x, y, width, 32}, t("action.accept")))
+        act([&] {
+          switch (p.kind) {
+          case CrewContractKind::Facility: w.assignBuilder(p.id, worker); break;
+          case CrewContractKind::Housing: w.assignHousingWork(worker, p.id); break;
+          case CrewContractKind::Expansion: w.assignExpansion(worker, p.id); break;
+          case CrewContractKind::Repair: w.assignRepair(worker, p.id); break;
+          }
+          paused = false;
+        });
+      y += 39;
+    }
+    return y + 14;
+  }
   float workPanel(float x, float y, float width) {
     if (companyScreen)
       return companyPanel(x, y, width);
     auto &w = *world;
     auto &r = w.residents[w.player];
+    if (constructionCrewScreen) {
+      if (!ui.button("closeConstructionCrew", {x, y, width, 32}, t("company.back")))
+        return constructionTeamsPanel(x, y + 44, width);
+      constructionCrewScreen = false;
+      scrollOffset = 0;
+    }
     ui.text(x, y, t("work.title"), 24, hex(0xe1e7df));
     y += 42;
     y = ui.wrap(x, y, width, t("work.desc"), 14, hex(0x95aaad)) + 20;
@@ -3932,6 +4112,18 @@ public:
       scrollOffset = 0;
     }
     y += 48;
+    if (r.role == Role::Builder) {
+      if (ui.button("openConstructionCrew", {x, y, width, 34}, t("structure.team"))) {
+        constructionCrewScreen = true;
+        scrollOffset = 0;
+        for (const auto &team : w.constructionTeams)
+          if (team.members.contains(w.player)) {
+            selectedTeam = team.id;
+            break;
+          }
+      }
+      y += 42;
+    }
     if (Id contract = w.crewContractFor(w.player); contract != none) {
       const auto &c = w.crewContracts[contract];
       Id lead = c.kind == CrewContractKind::Facility    ? w.projects[c.work].worker
@@ -3955,6 +4147,8 @@ public:
         y += 40;
       }
     }
+    if (r.role == Role::Builder || r.role == Role::Repairer)
+      y = constructionWorkPanel(x, y, width);
     for (auto role :
          {Role::Courier, Role::Warden, Role::Builder, Role::VideoEditor, Role::Programmer,
           Role::Administrator, Role::Chef, Role::Medic, Role::Vendor, Role::Lifeguard,
@@ -4001,50 +4195,6 @@ public:
           w.travel(w.player, w.facilities[r.jobSite].pos, TaskKind::Work, r.jobSite);
           paused = false;
         });
-    } else if (r.role == Role::Repairer) {
-      for (auto &job : w.repairs)
-        if (!job.complete && (job.worker == none || job.worker == w.player)) {
-          y = ui.wrap(x, y, width,
-                      t("repair.contract") + " · " +
-                          t(facilityKey(w.facilities[job.facility].kind)) + " · " +
-                          t("status.floor") + " " +
-                          std::to_string(w.facilities[job.facility].floor + 1),
-                      15, hex(0xa5cbb9)) +
-              10;
-          if (job.worker == none && ui.button("repairTake" + std::to_string(job.id),
-                                              {x, y, width, 32}, t("action.accept")))
-            act([&] {
-              w.assignRepair(w.player, job.id);
-              paused = false;
-            });
-          y += 40;
-          if (job.worker == w.player) {
-            bool needsTools = job.parts && w.items[job.partItem].carrier == w.player &&
-                              w.constructionTool(w.player) == none;
-            ui.text(x, y,
-                    t(needsTools ? "structure.collect_tools"
-                      : job.parts ? "repair.onsite"
-                                  : "repair.parts") + " · " +
-                        std::to_string(int(100 * (1 - job.remaining / 3600))) + "%",
-                    13, hex(0xa8c7b5));
-            y += 28;
-            Vec3 destination = w.repairDestination(job.id);
-            if (ui.button("repairWalk" + std::to_string(job.id), {x, y, width, 32},
-                          t("action.walk")))
-              act([&] {
-                w.travel(w.player, destination, TaskKind::None, none);
-                paused = false;
-              });
-            y += 40;
-            if (w.near(w.player, destination, 3) &&
-                ui.button("repairWork" + std::to_string(job.id), {x, y, width, 32},
-                          t("build.start"))) {
-              r.activity = Activity::Working;
-              paused = false;
-            }
-            y += 40;
-          }
-        }
     } else if (r.role == Role::Courier) {
       ui.text(x, y, t("work.deliveries"), 18, hex(0xa5cbb9));
       y += 38;
@@ -4497,13 +4647,8 @@ public:
     }
     return y;
   }
-  float structuresPanel(float x, float y, float width) {
+  float structuralPlannerPanel(float x, float y, float width) {
     auto &w = *world;
-    if (ui.button("structuralOpen", {x, y, width, 36}, t("structure.title"), structuralOpen))
-      structuralOpen = !structuralOpen;
-    y += 46;
-    if (!structuralOpen)
-      return y;
     if (reviewingStructure()) {
       if (ui.button("backToPlans", {x, y, width, 32}, t("structure.back_to_plans"))) {
         inspectedStructure = none;
@@ -4669,14 +4814,22 @@ public:
            act([&] { openStructuralPlan(w.proposePartitionRemoval(w.player, wall.id)); });
         y += 40;
       }
+    return y;
+  }
+  float constructionTeamsPanel(float x, float y, float width) {
+    auto &w = *world;
     if (ui.button("becomeForeman", {x, y, width, 34}, t("structure.become_foreman")))
       act([&] {
         if (w.builderCommitted(w.player))
           throw std::runtime_error("structure.error.busy");
-        Id shop = w.nearestAt(w.position(w.player), FacilityKind::Workshop);
+        const auto &r = w.residents[w.player];
+        Id shop = r.role == Role::Builder && r.jobSite != none
+                      ? r.jobSite
+                      : w.nearestAt(w.position(w.player), FacilityKind::Workshop);
         if (shop == none)
           throw std::runtime_error("structure.error.workshop");
-        w.chooseJob(w.player, Role::Builder, shop);
+        if (r.role != Role::Builder || r.jobSite != shop)
+          w.chooseJob(w.player, Role::Builder, shop);
         selectedTeam = w.createConstructionTeam(w.player, shop, w.player);
       });
     y += 46;
@@ -4743,7 +4896,16 @@ public:
             : contract.kind == CrewContractKind::Housing   ? w.housingWorks[contract.work].worker
             : contract.kind == CrewContractKind::Expansion ? w.expansions[contract.work].worker
                                                            : w.repairs[contract.work].worker;
-        if (team.members.contains(w.player) && lead != w.player) {
+        if (lead == none && team.foreman == w.player && contract.kind != CrewContractKind::Repair) {
+          if (ui.button("takeCrewLead", {x, y, width, 32}, t("build.work")))
+            act([&] {
+              w.takeCrewLead(w.player, contract.id);
+              paused = false;
+            });
+          y += 40;
+        } else if (lead == w.player) {
+          y = leadConstructionPanel(x, y, width, contract.kind, contract.work);
+        } else if (lead != none && team.members.contains(w.player)) {
           if (ui.button("walkCrewContract", {x, y, width, 32}, t("action.walk")))
             act([&] {
               w.travel(w.player, w.crewContractDestination(w.player, contract.id),
@@ -4788,7 +4950,8 @@ public:
         for (const auto &job : w.expansions)
           if (!job.complete)
             offer(CrewContractKind::Expansion, job.id,
-                  w.nearestAt(job.site, FacilityKind::Workshop));
+                  job.workshop != none ? job.workshop
+                                       : w.nearestAt(job.site, FacilityKind::Workshop));
         for (const auto &job : w.repairs)
           if (!job.complete && job.worker != none)
             offer(CrewContractKind::Repair, job.id, job.workshop);
@@ -4799,6 +4962,19 @@ public:
         y += 40;
       }
     }
+    return y;
+  }
+  float structuresPanel(float x, float y, float width) {
+    auto &w = *world;
+    if (ui.button("structuralOpen", {x, y, width, 36}, t("structure.title"), structuralOpen))
+      structuralOpen = !structuralOpen;
+    y += 46;
+    if (!structuralOpen)
+      return y;
+    y = structuralPlannerPanel(x, y, width);
+    if (reviewingStructure())
+      return y;
+    y = constructionTeamsPanel(x, y, width);
     for (const auto &job : w.structuralWorks)
       if (job.state == StructuralState::Cancelled && job.material != none &&
           w.usableConstructionMaterials(job.material) && w.items[job.material].reservedAt == none &&
@@ -5193,22 +5369,8 @@ public:
               paused = false;
             });
           y += 40;
-          if (job.worker == w.player) {
-            if (ui.button("housingWalk" + std::to_string(job.id), {x, y, width, 32},
-                          t("action.walk")))
-              act([&] {
-                w.travel(w.player, w.housingWorkDestination(job.id), TaskKind::None, none);
-                paused = false;
-              });
-            y += 40;
-            if (w.near(w.player, w.housingWorkDestination(job.id), 2) &&
-                ui.button("housingStart" + std::to_string(job.id), {x, y, width, 32},
-                          t("build.start"))) {
-              w.residents[w.player].activity = Activity::Working;
-              paused = false;
-            }
-            y += 40;
-          }
+          if (job.worker == w.player)
+            y = leadConstructionPanel(x, y, width, CrewContractKind::Housing, job.id);
         }
       }
     ui.text(x, y, t("ownership.title"), 19, hex(0xa5cbb9));
@@ -5311,25 +5473,8 @@ public:
               w.assignExpansion(w.player, p.id);
               paused = false;
             });
-          if (!p.complete && p.worker == w.player) {
-            y = ui.wrap(x, y, width,
-                        t(p.supplied ? "build.materials_ready" : "build.materials_wait"), 13,
-                        hex(0x9fb4b7)) +
-                12;
-            if (ui.button("expansionWalk" + std::to_string(p.id), {x, y, width, 32},
-                          t("action.walk")))
-              act([&] {
-                w.travel(w.player, w.expansionDestination(p.id), TaskKind::None, none);
-                paused = false;
-              });
-            y += 40;
-            if (w.near(w.player, w.expansionDestination(p.id), 2) &&
-                ui.button("buildStart" + std::to_string(p.id), {x, y, width, 32},
-                          t("build.start"))) {
-              act([&] { w.beginExpansionWork(w.player, p.id); });
-              paused = false;
-            }
-          }
+          if (!p.complete && p.worker == w.player)
+            y = leadConstructionPanel(x, y, width, CrewContractKind::Expansion, p.id);
           y += 42;
         }
     }
@@ -5491,21 +5636,8 @@ public:
           w.assignBuilder(p.id, w.player);
           paused = false;
         });
-      if (p.state == ProjectState::Working && p.worker == w.player) {
-        if (ui.button("walkProject" + std::to_string(p.id), {x, y, width, 32}, t("action.walk")))
-          act([&] {
-            w.walkToProject(w.player, p.id);
-            paused = false;
-          });
-        y += 38;
-      }
-      if (p.state == ProjectState::Working && p.worker == w.player &&
-          p.supplied() && w.near(w.player, w.facilities[p.facility].pos) &&
-          ui.button("startProject" + std::to_string(p.id), {x, y, width, 32}, t("build.start")))
-        act([&] {
-          w.beginProjectWork(w.player, p.id);
-          paused = false;
-        });
+      if (p.state == ProjectState::Working && p.worker == w.player)
+        y = leadConstructionPanel(x, y, width, CrewContractKind::Facility, p.id);
       y += 44;
     }
     return y;
@@ -8741,7 +8873,8 @@ int runApplication(int argc, char **argv) {
         maxFrames = playVehicles                   ? 7200
                     : playAngled || playSlab       ? 4800
                     : playCompany || playSecurity  ? 3000
-                    : playConstruction || playCrew ? 2400
+                    : playCrew ? 3400
+                    : playConstruction ? 2400
                                                    : 1200;
       if (fixedStep == 0)
         fixedStep = 1.f / 30;
@@ -9240,6 +9373,9 @@ int runApplication(int argc, char **argv) {
         }
         crewJob = w.commissionFacility(0, FacilityKind::Toilet, 0, site, 1, none, &quote);
         auto &job = w.projects[crewJob];
+        if (w.operational(job.facility) || w.facilities[job.facility].owner != quote.payer ||
+            quote.payer != w.residents[0].account)
+          throw std::runtime_error("Unfinished facility is usable or title was not reserved for its payer");
         for (Id worker : {2, 3, 4}) {
           w.chooseJob(worker, worker == 4 ? Role::Repairer : Role::Builder, job.source);
           auto &r = w.residents[worker];
@@ -9254,6 +9390,19 @@ int runApplication(int argc, char **argv) {
         crewTeam = w.createConstructionTeam(2, job.source, 2);
         w.recruitConstructionWorker(2, crewTeam, 3);
         crewContract = w.assignCrewContract(2, crewTeam, CrewContractKind::Facility, crewJob);
+        w.residents[3].automatic = false;
+        if (!capture.empty()) {
+          w.player = 2;
+          app.drawerOpen = true;
+          app.drawerSlide = 1;
+          app.tab = 2;
+          app.scrollOffset = 0;
+          app.frame(0, capture.parent_path() / (capture.stem().string() + "-foreman.ppm"));
+          w.player = 3;
+          app.frame(0, capture.parent_path() / (capture.stem().string() + "-helper.ppm"));
+          w.player = 0;
+        }
+        w.travel(3, w.crewContractDestination(3, crewContract), TaskKind::CrewWork, crewContract);
         for (Id worker : {2, 3, 4})
           w.schedule(w.time + 1, EventKind::Decide, worker);
         crewPrior = w.position(3);
@@ -9266,8 +9415,8 @@ int runApplication(int argc, char **argv) {
         app.distance = 11;
         app.pitch = .3f;
         app.orbit = .6f;
-        std::cout << "CREW PLAYTEST: actual workshop staff commute; lead collects supplies and "
-                     "helper walks to site\n";
+        std::cout << "CREW PLAYTEST: planner funded a closed site; foreman takes contract and "
+                     "manual helper walks to assigned position\n";
       } else if (panel == "history-play") {
         if (Application::historySearchKey(" ÉTHAN ÈVE Chloé ") != "ethan eve chloe" ||
             Application::historySearchKey("Œuvre") != "oeuvre" ||
@@ -10923,8 +11072,7 @@ int runApplication(int argc, char **argv) {
           crewCaptured = true;
           if (!capture.empty())
             frameCapture = capture.parent_path() / (capture.stem().string() + "-working.ppm");
-          std::cout << "CREW PLAYTEST: helper physically attending work; wages debited from "
-                       "original escrow\n";
+          std::cout << "CREW PLAYTEST: manual helper reached the assigned work position\n";
         }
         if (crewFinish < 0 && w.projects[crewJob].state == ProjectState::Completed)
           crewFinish = frames;
@@ -11612,18 +11760,29 @@ int runApplication(int argc, char **argv) {
       auto &w = *app.world;
       w.validate();
       bool paid = false;
+      const auto &job = w.projects[crewJob];
+      const auto &facility = w.facilities[job.facility];
       for (const auto &entry : w.ledger)
         if (entry.reason == "construction-crew-wage" && entry.to == w.residents[3].account &&
             entry.amount > 0)
           paid = true;
       if (crewFinish < 0 || !crewCaptured || !paid || crewMaxStep > 2 ||
-          !w.projects[crewJob].materialsDelivered ||
-          !w.items[w.projects[crewJob].materialItem].consumed ||
-          w.accounts[w.projects[crewJob].escrow].balance != 0)
+          !job.materialsDelivered || !w.items[job.materialItem].consumed ||
+          w.accounts[job.escrow].balance != 0 || !w.operational(facility.id) ||
+          facility.owner != w.residents[0].account || facility.manager != 0 ||
+          facility.owner == w.residents[2].account) {
+        std::cerr << "CREW PLAYTEST: state=" << int(job.state) << " remaining=" << job.remaining
+                  << " supplied=" << job.materialsDelivered << " lead=" << job.worker
+                  << " lead activity=" << int(w.residents[2].activity)
+                  << " lead distance=" << length(w.position(2) - facility.pos)
+                  << " helper paid=" << paid << " max step=" << crewMaxStep
+                  << " blocked=" << job.blocked << " availability=" << w.availability(facility.id)
+                  << " owner=" << facility.owner << " manager=" << facility.manager << '\n';
         throw std::runtime_error(
-            "Physical crew contract failed staffing, supplies, helper wages or final inspection");
+            "Physical crew contract failed supplies, wages, final inspection or title for the payer");
+      }
       std::cout << "CREW PLAYTEST PASS: physical workshop staffing, supplies, paid assistance, "
-                   "continuous movement and lead inspection; max step "
+                   "continuous movement, lead inspection and usable property for the payer; max step "
                 << crewMaxStep << "\n";
     }
     if (playStorage) {

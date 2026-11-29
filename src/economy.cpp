@@ -563,15 +563,25 @@ void World::walkToProject(Id worker, Id id) {
     throw std::runtime_error("structure.error.permission");
   if (p.materialItem != none && !usableConstructionMaterials(p.materialItem))
     throw std::runtime_error("structure.error.replacement_materials");
+  Vec3 destination = projectWorkDestination(id);
   if (p.supplied()) {
-    travel(worker, facilities[p.facility].pos, TaskKind::Work, p.facility);
-  } else if (p.materialItem != none && residents[worker].carrying == p.materialItem) {
-    travel(worker, facilities[p.facility].pos + Vec3{0, 0, 1.6f}, TaskKind::ConstructionDrop, p.id);
+    travel(worker, destination, TaskKind::Work, p.facility);
+  } else if (p.materialItem != none && items[p.materialItem].carrier == worker) {
+    travel(worker, destination, TaskKind::ConstructionDrop, p.id);
   } else {
-    Vec3 pickup = p.materialItem == none ? facilities[p.source].pos + Vec3{0, 0, 1.6f}
-                                         : items[p.materialItem].pos;
-    travel(worker, pickup, TaskKind::ConstructionPickup, p.id);
+    travel(worker, destination, TaskKind::ConstructionPickup, p.id);
   }
+}
+Vec3 World::projectWorkDestination(Id id) const {
+  const auto &p = projects.at(id);
+  if (p.supplied())
+    return facilities[p.facility].pos;
+  if (p.materialItem == none)
+    return facilities[p.source].pos + Vec3{0, 0, 1.6f};
+  const auto &item = items[p.materialItem];
+  if (p.worker != none && item.carrier == p.worker)
+    return facilities[p.facility].pos + Vec3{0, 0, 1.6f};
+  return item.pos;
 }
 void World::workProject(Id id, double seconds) {
   auto &p = projects.at(id);
@@ -584,8 +594,8 @@ void World::workProject(Id id, double seconds) {
     p.blocked = "structure.error.replacement_materials";
     return;
   }
-  if (!r.alive || !r.present || r.role != Role::Builder || r.activity != Activity::Working ||
-      !near(r.id, facilities[p.facility].pos) || !p.supplied() || !onShift(r.id) || inCustody(r.id)) {
+  if (!canAttendConstruction(r.id, Role::Builder) || r.activity != Activity::Working ||
+      !near(r.id, facilities[p.facility].pos) || !p.supplied()) {
     p.workAt = -1;
     return;
   }

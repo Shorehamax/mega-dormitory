@@ -1,0 +1,32 @@
+{
+  "recorded": "2026-11-29",
+  "milestone": "M05",
+  "task": "M05.4",
+  "code_predecessor": "e314ab30fea956eb4a0b7600f98b5ee39367c317",
+  "installed_executable_sha256": "ab1e7fb10314cbda1699d06f070ad12690c06001d67d172428f1ca222b8705dd",
+  "acceptance": [
+    {
+      "criterion": "A new facility remains unusable until the actual funded, supplied and attended contract finishes.",
+      "evidence": "The crew playthrough funds a personal contract from the surveyed quote, verifies the site is closed, carries real workshop stock, walks the helper to an assigned position and checks the final open facility belongs to the payer. World tests also verify that a completed facility admits a customer, while a newly funded one stays closed without delivery and work."
+    },
+    {
+      "criterion": "Off-shift, absent, dead, interrupted or unpaid workers cannot produce progress or duplicate wages/materials.",
+      "evidence": "Construction suites cover shift and wage reserves, physically separate positions, interrupted attendance, a death with recoverable cargo, and a manual foreman taking over the existing escrow and shipment. The Work menu exposes the assigned lead's next destination, on-site start and crew controls."
+    },
+    {
+      "criterion": "Every cancellation, damaged shipment and completion leaves valid accounts, cargo, ownership and worker assignments.",
+      "evidence": "Construction settlement coverage checks protected ownership and escrow, damaged-cargo holds, payer-authorized replacement, cancellation releases and saved physical salvage with one buyback. The crew playthrough verifies retained title, consumed cargo, zero escrow and valid world state after completion."
+    }
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "coverage": "All construction suites passed, including the longer manual crew replay. Overall 58/59 on the parallel run; vulkan_personality_choices passed on an isolated rerun after a Vulkan surface initialization error."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-crew --lang fr --width 1000 --height 720 --capture <path>",
+      "coverage": "Installed resources verified. Inspected the localized planner quote, lead's workshop destination and helper's walking and start controls. The manual helper reached the assigned position and earned wages. The completed facility became usable and retained the payer's title. Maximum helper movement per frame: 0.721 m."
+    }
+  ],
+  "next": "M06.1 — finish notices, buyouts, counteroffers, relocation and dispute state."
+}

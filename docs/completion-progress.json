@@ -24,9 +24,9 @@
     "Creative mode (superseded by Survival, Manager and Cheat)"
   ],
   "current": {
-    "milestone": "M05",
-    "task": "M05.4",
-    "next_action": "Connect planner funding, foreman dispatch and hands-on builder and repairer controls. Verify a physical contract from quote through inspection and title for the payer."
+    "milestone": "M06",
+    "task": "M06.1",
+    "next_action": "Add persistent refusal and counteroffer records to facility proposals, then verify that ownership or tenancy changes require updated notices and consent."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -986,7 +986,7 @@
       "id": "M05",
       "phase": "P2",
       "title": "Complete construction-company and worker execution",
-      "status": "in_progress",
+      "status": "complete",
       "depends_on": [
         "M04"
       ],
@@ -1042,8 +1042,10 @@
         {
           "id": "M05.4",
           "title": "Complete playable planner, foreman and worker actions with physical tasks and ownership transfer to the payer.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/m05-completion-verification.json: localized worker and foreman controls, manual helper attendance, recovery by a new lead, and an installed quote-to-title replay."
+          ]
         }
       ],
       "acceptance": [
@@ -1051,16 +1053,22 @@
         "Off-shift, absent, dead, interrupted or unpaid workers cannot produce progress or duplicate wages/materials.",
         "Every cancellation, damaged shipment and completion leaves valid accounts, cargo, ownership and worker assignments."
       ],
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/m05-completion-verification.json"
+      ],
       "blocker": null,
-      "acceptance_evidence": [],
-      "completed_on": null
+      "acceptance_evidence": [
+        "The installed quote-to-title replay starts with a closed site and ends with an attended, supplied and operating facility owned by the payer; see docs/evidence/m05-completion-verification.json acceptance[0].",
+        "Physical attendance and wage reserves prevent interruptions, missing tools or off-shift work from producing progress or double settlement; see docs/evidence/m05-completion-verification.json acceptance[1].",
+        "Saved replacement, cancellation, one-time buyback and completed title leave valid balances, cargo and assignments; see docs/evidence/m05-completion-verification.json acceptance[2]."
+      ],
+      "completed_on": "2026-11-29"
     },
     {
       "id": "M06",
       "phase": "P2",
       "title": "Complete displacement, compensation and forced eviction",
-      "status": "pending",
+      "status": "in_progress",
       "depends_on": [
         "M05"
       ],
@@ -2713,6 +2721,10 @@
     {
       "date": "2026-11-28",
       "change": "Completed M05.3: damaged cargo holds, payer-funded replacement and top-ups, refunds, and physical salvage. M05.4 continues with playable planner, foreman and worker actions."
+    },
+    {
+      "date": "2026-11-29",
+      "change": "Completed M05.4 and the M05 gate: Work exposes funded contracts and crew actions, interrupted leads can be replaced without a second crate, and the installed replay opens the facility under the payer's title. M06.1 continues with displacement notices and negotiation."
     }
   ],
   "open_defects": [

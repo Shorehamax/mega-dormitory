@@ -52,6 +52,12 @@ bool World::usableConstructionMaterials(Id material) const {
   const auto &shipment = items[material];
   return shipment.kind == ItemKind::Materials && !shipment.consumed && shipment.durability > .2f;
 }
+bool World::canAttendConstruction(Id worker, Role role) const {
+  const auto &r = residents.at(worker);
+  return r.alive && r.present && r.role == role && onShift(worker) && !inCustody(worker) &&
+         r.lift == none && r.vehicle == none && r.ambulance == none && r.carriedBy == none &&
+         !looseBodies.contains(worker) && !climbing(worker);
+}
 void World::retireConstructionMaterials(Id material, bool discard) {
   if (material < 0 || std::size_t(material) >= items.size())
     return;
@@ -431,16 +437,17 @@ Id World::commissionExpansion(Id actor, int floor, int width, int depth,
 void World::assignExpansion(Id worker, Id id) {
   auto &r = residents.at(worker);
   auto &p = expansions.at(id);
+  if (p.material != none && !usableConstructionMaterials(p.material))
+    throw std::runtime_error("structure.error.replacement_materials");
   if (!r.alive || !r.present || r.role != Role::Builder || builderCommitted(worker) ||
-      p.worker != none || p.complete)
+      r.carrying != none || p.worker != none || p.complete)
     throw std::runtime_error("Construction worker unavailable");
   for (auto &other : expansions)
     if (other.worker == worker && !other.complete)
       throw std::runtime_error("Worker already has a construction contract");
-  clockOut(worker);
+  travel(worker, expansionDestination(id), TaskKind::None, none);
   p.worker = worker;
   r.employer = p.contractor;
-  travel(worker, expansionDestination(id), TaskKind::None, none);
 }
 Vec3 World::expansionDestination(Id id) const {
   const auto &p = expansions.at(id);
@@ -457,9 +464,9 @@ void World::beginExpansionWork(Id worker, Id id) {
   auto &r = residents.at(worker);
   if (p.material != none && !usableConstructionMaterials(p.material))
     throw std::runtime_error("structure.error.replacement_materials");
-  if (p.complete || p.worker != worker || !r.alive || !r.present ||
-      !near(worker, expansionDestination(id), 2) || !onShift(worker))
-    throw std::runtime_error("Reach the construction site during your working shift");
+  if (p.complete || p.worker != worker || !canAttendConstruction(worker, Role::Builder) ||
+      !near(worker, expansionDestination(id), 2))
+    throw std::runtime_error("structure.error.attend");
   if (p.workAt < 0 && p.supplied)
     p.workAt = time;
   r.activity = Activity::Working;
@@ -472,7 +479,7 @@ void World::workExpansion(Id id, double seconds) {
     return;
   auto &r = residents[p.worker];
   if ((p.material != none && !usableConstructionMaterials(p.material)) ||
-      !r.alive || !r.present || r.role != Role::Builder || !onShift(r.id) ||
+      !canAttendConstruction(r.id, Role::Builder) ||
       !near(r.id, expansionDestination(id), 2) || r.activity != Activity::Working) {
     p.workAt = -1;
     return;
@@ -793,9 +800,9 @@ void World::beginProjectWork(Id worker, Id id) {
   auto &r = residents.at(worker);
   if (p.materialItem != none && !usableConstructionMaterials(p.materialItem))
     throw std::runtime_error("structure.error.replacement_materials");
-  if (p.worker != worker || p.state != ProjectState::Working || !r.alive || !r.present ||
-      r.role != Role::Builder || inCustody(worker) || !near(worker, facilities[p.facility].pos) ||
-      !p.supplied() || !onShift(worker))
+  if (p.worker != worker || p.state != ProjectState::Working ||
+      !canAttendConstruction(worker, Role::Builder) || !near(worker, facilities[p.facility].pos) ||
+      !p.supplied())
     throw std::runtime_error("structure.error.attend");
   if (p.workAt < 0)
     p.workAt = time;
