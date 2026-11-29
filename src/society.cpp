@@ -831,12 +831,12 @@ void World::validate() const {
     const auto &p = repairs[i];
     if (p.id != Id(i) || !facilityValid(p.facility) || !facilityValid(p.workshop) ||
         !accountValid(p.escrow) || (p.worker != none && !residentValid(p.worker)) ||
-        (p.partItem != none && !itemValid(p.partItem)) || p.budget != 24000 ||
+        (p.partItem != none && !itemValid(p.partItem)) ||
+        (p.payer != none && !accountValid(p.payer)) || p.budget < 24000 ||
+        p.budget > 1000000000000LL || p.spent < -1 || p.supplySpent() > p.budget ||
         !std::isfinite(p.remaining) || p.remaining < 0 || p.remaining > 3600 ||
         !std::isfinite(p.workedAt) || (p.parts && p.partItem == none) ||
-        accounts[p.escrow].balance != (p.complete ? 0
-                                       : p.parts  ? 18000
-                                                  : 24000))
+        accounts[p.escrow].balance != (p.complete ? 0 : p.budget - p.supplySpent()))
       throw std::runtime_error("Invalid repair contract");
   }
   for (std::size_t i = 0; i < freight.size(); ++i) {

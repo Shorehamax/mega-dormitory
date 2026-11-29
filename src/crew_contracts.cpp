@@ -22,7 +22,8 @@ Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
     j.payer = w.projectPayer(p.id);
     j.escrow = p.escrow;
     j.finished = p.state != ProjectState::Funded && p.state != ProjectState::Working;
-    j.supplied = p.supplied();
+    j.supplied = p.supplied() &&
+                 (p.materialItem == none || w.usableConstructionMaterials(p.materialItem));
     j.remaining = p.remaining;
     break;
   }
@@ -35,7 +36,7 @@ Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
     j.escrow = p.escrow;
     j.finished =
         p.cancelled || (p.state != ProjectState::Funded && p.state != ProjectState::Working);
-    j.supplied = p.supplied;
+    j.supplied = p.supplied && (p.material == none || w.usableConstructionMaterials(p.material));
     j.remaining = p.remaining;
     break;
   }
@@ -48,7 +49,7 @@ Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
     j.escrow = p.escrow;
     j.contractor = p.contractor;
     j.finished = p.complete;
-    j.supplied = p.supplied;
+    j.supplied = p.supplied && (p.material == none || w.usableConstructionMaterials(p.material));
     j.remaining = p.remaining;
     break;
   }
@@ -64,7 +65,8 @@ Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
     if (p.parts && p.partItem != none) {
       const auto &part = w.items.at(p.partItem);
       Vec3 at = part.carrier == none ? part.pos : w.position(part.carrier);
-      j.supplied = !part.consumed && j.lead != none && w.constructionTool(j.lead) != none &&
+      j.supplied = w.usableConstructionMaterials(p.partItem) && j.lead != none &&
+                   w.constructionTool(j.lead) != none &&
                    std::abs(at.y - j.site.y) < .5f && length(at - j.site) < 4;
     }
     break;
@@ -366,6 +368,10 @@ void World::crewContractTick() {
       pay(payer, residents[id].account, wage, "construction-crew-wage");
     if (c.kind == CrewContractKind::Facility)
       projects[c.work].spent += cost;
+    if (c.kind == CrewContractKind::Repair) {
+      auto &repair = repairs[c.work];
+      repair.spent = repair.supplySpent() + cost;
+    }
     // Keep the final second for the original lead's physical inspection/finalizer.
     reduce(*this, c, total * scale * bonus);
   }

@@ -1017,6 +1017,7 @@ void World::decide(Id id, bool scheduleNext) {
       return;
     for (auto &p : housingWorks)
       if ((p.state == ProjectState::Funded || p.state == ProjectState::Working) &&
+          (p.material == none || usableConstructionMaterials(p.material)) &&
           (p.worker == id || (p.worker == none && std::abs(position(id).y - p.site.y) <= 60))) {
         if (p.worker == none)
           assignHousingWork(id, p.id);
@@ -1028,7 +1029,7 @@ void World::decide(Id id, bool scheduleNext) {
         return;
       }
     for (auto &p : expansions)
-      if (!p.complete &&
+      if (!p.complete && (p.material == none || usableConstructionMaterials(p.material)) &&
           (p.worker == id || (p.worker == none && std::abs(position(id).y - p.site.y) <= 60))) {
         if (p.worker == none)
           assignExpansion(id, p.id);
@@ -1041,6 +1042,8 @@ void World::decide(Id id, bool scheduleNext) {
       }
     for (auto &p : projects)
       if (p.state == ProjectState::Working && p.worker == id) {
+        if (p.materialItem != none && !usableConstructionMaterials(p.materialItem))
+          return;
         if (p.supplied() && near(id, facilities[p.facility].pos))
           beginProjectWork(id, p.id);
         else
@@ -1049,6 +1052,7 @@ void World::decide(Id id, bool scheduleNext) {
       }
     for (auto &p : projects)
       if (p.state == ProjectState::Funded && p.worker == none &&
+          (p.materialItem == none || usableConstructionMaterials(p.materialItem)) &&
           std::abs(position(id).y - facilities[p.facility].pos.y) <= 60) {
         assignBuilder(p.id, id);
         return;
@@ -1058,7 +1062,7 @@ void World::decide(Id id, bool scheduleNext) {
     Id maintenance = none;
     float repairDistance = 1e20f;
     for (const auto &p : repairs)
-      if (!p.complete) {
+      if (!p.complete && (p.partItem == none || usableConstructionMaterials(p.partItem))) {
         if (p.worker == id) {
           maintenance = p.id;
           break;

@@ -560,6 +560,8 @@ void World::walkToProject(Id worker, Id id) {
   const auto &p = projects.at(id);
   if (p.worker != worker || p.state != ProjectState::Working)
     throw std::runtime_error("structure.error.permission");
+  if (p.materialItem != none && !usableConstructionMaterials(p.materialItem))
+    throw std::runtime_error("structure.error.replacement_materials");
   if (p.supplied()) {
     travel(worker, facilities[p.facility].pos, TaskKind::Work, p.facility);
   } else if (p.materialItem != none && residents[worker].carrying == p.materialItem) {
@@ -576,6 +578,11 @@ void World::workProject(Id id, double seconds) {
       seconds <= 0 || seconds > 3600)
     return;
   auto &r = residents[p.worker];
+  if (p.materialItem != none && !usableConstructionMaterials(p.materialItem)) {
+    p.workAt = -1;
+    p.blocked = "structure.error.replacement_materials";
+    return;
+  }
   if (!r.alive || !r.present || r.role != Role::Builder || r.activity != Activity::Working ||
       !near(r.id, facilities[p.facility].pos) || !p.supplied() || !onShift(r.id) || inCustody(r.id)) {
     p.workAt = -1;

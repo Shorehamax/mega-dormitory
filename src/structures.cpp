@@ -471,17 +471,7 @@ void World::replaceStructuralMaterials(Id actor, Id id, Money topUp) {
     throw std::runtime_error("structure.error.funds");
   if (topUp > 0)
     topUpStructuralWork(actor, id, topUp);
-  if (work.material >= 0 && std::size_t(work.material) < items.size()) {
-    auto &scrap = items[work.material];
-    if (scrap.carrier != none) {
-      auto &carrier = residents[scrap.carrier];
-      scrap.pos = position(carrier.id);
-      if (carrier.carrying == scrap.id)
-        carrier.carrying = none;
-    }
-    scrap.carrier = scrap.reservedAt = none;
-    scrap.consumed = true;
-  }
+  retireConstructionMaterials(work.material, true);
   work.material = none;
   work.supplied = false;
   work.attendance.clear();

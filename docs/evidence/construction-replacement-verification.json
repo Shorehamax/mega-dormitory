@@ -1,0 +1,13 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.3",
+  "code_predecessor": "354757ee9883a0fcb860499032a04fb1467cc2c1",
+  "installed_executable_sha256": "633102c62507f1ea485ed56cd97d0be86af7d1f684c3d8a6e196027cef33c689",
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(flexible_construction|world_invariants|cooperative_construction_contracts|fire_spread_and_property|vertical_fire_smoke_and_cargo|vulkan_partial_slab|vulkan_cooperative_crew|multilingual_ui|localization_catalogues)$'",
+      "coverage": "9/9 suites pass. Facility crews cannot work or earn wages against a damaged delivered crate. Bed, expansion and repair replacements come from real workshop stock. Authorization releases ruined cargo without instant delivery, and repair escrow tracks parts, tools and helper wages while reserving the completion wage. Installed resources verify."
+    }
+  ],
+  "next": "M05.3 remains active for cancellation, the unspent balance refund and workshop salvage."
+}

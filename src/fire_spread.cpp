@@ -66,16 +66,28 @@ void World::spreadFireTick(const std::map<Id, double> &elapsed) {
   for (const auto &s : freight)
     if (!s.finished())
       shipments[s.item] = s.id;
-  std::set<Id> structuralCargo;
+  std::set<Id> constructionCargo;
+  for (const auto &work : projects)
+    if (work.materialItem != none && work.state != ProjectState::Completed)
+      constructionCargo.insert(work.materialItem);
+  for (const auto &work : housingWorks)
+    if (work.material != none && work.state != ProjectState::Completed)
+      constructionCargo.insert(work.material);
+  for (const auto &work : expansions)
+    if (work.material != none && !work.complete)
+      constructionCargo.insert(work.material);
+  for (const auto &work : repairs)
+    if (work.partItem != none && !work.complete)
+      constructionCargo.insert(work.partItem);
   for (const auto &work : structuralWorks)
     if (work.material != none && work.state != StructuralState::Completed)
-      structuralCargo.insert(work.material);
+      constructionCargo.insert(work.material);
   // Each real object is exposed once. A shipment's original title and import payment remain real.
   for (auto &item : items) {
     if (item.carrier != none && !residents[item.carrier].present)
       continue;
     Id shipment = shipments.contains(item.id) ? shipments.at(item.id) : none;
-    float vulnerability = structuralCargo.contains(item.id) ? .4f : itemVulnerability(item.kind);
+    float vulnerability = constructionCargo.contains(item.id) ? .4f : itemVulnerability(item.kind);
     if (shipment != none) {
       const auto &s = freight[shipment];
       auto kind = facilities[s.facility].kind;

@@ -772,6 +772,22 @@ int main() {
     w.residents[2].activity = Activity::Working;
     w.housingWorkTick();
     require(job.supplied, "Builder did not unload materials at the bed plot");
+    Id damaged = job.material;
+    w.items[damaged].durability = .1f;
+    double work = job.remaining;
+    w.time += 60;
+    w.housingWorkTick();
+    require(job.remaining == work && job.blocked == "structure.error.replacement_materials",
+            "A damaged bed shipment did not halt progress");
+    w.replaceConstructionMaterials(w.dormOwner, CrewContractKind::Housing, id, 80000);
+    place(w, 2, w.housingWorkDestination(id));
+    w.housingWorkTick();
+    require(job.material != damaged && w.usableConstructionMaterials(job.material),
+            "Replacement bed materials did not originate at the workshop");
+    place(w, 2, w.housingWorkDestination(id));
+    w.residents[2].activity = Activity::Working;
+    w.housingWorkTick();
+    require(job.supplied, "Builder did not deliver the replacement bed materials");
     place(w, 7, job.site);
     job.remaining = 60;
     w.time += 60;

@@ -2256,6 +2256,7 @@ int main() {
     auto w = small();
     Id site = w.nearest(0, FacilityKind::Food), shop = w.nearest(0, FacilityKind::Workshop);
     w.facilities[site].manager = 0;
+    w.facilities[site].owner = w.dormAccount;
     w.facilities[site].condition = .05f;
     require(!w.operational(site), "Broken facility remained usable");
     auto accounts = w.accounts.size(), ledger = w.ledger.size();
@@ -2281,6 +2282,17 @@ int main() {
     w.repairTick();
     Id item = w.repairs[job].partItem;
     require(w.repairs[job].parts && r.carrying == item, "Parts not carried");
+    Id ruined = item;
+    w.items[ruined].durability = 0;
+    rejects([&] { w.replaceConstructionMaterials(2, CrewContractKind::Repair, job, 4000); });
+    w.replaceConstructionMaterials(w.dormOwner, CrewContractKind::Repair, job, 4000);
+    require(w.items[ruined].consumed && !w.repairs[job].parts,
+            "Repair replacement did not retire the destroyed part");
+    w.repairTick();
+    item = w.repairs[job].partItem;
+    require(item != ruined && w.usableConstructionMaterials(item) && r.carrying == item,
+            "Replacement repair part was not physically procured");
+    w.validate();
     w.time += 7200;
     w.repairTick();
     require(w.facilities[site].condition == .05f, "Remote repair completed");

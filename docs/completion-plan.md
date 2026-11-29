@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M05.3** — Extend verified structural shipment recovery and payer-funded replacement to facilities, housing, expansion and repairs; then verify cancellation and salvage settlement.
+**M05.3** — Extend cancellation and physical workshop salvage to facility, housing, expansion and repair contracts; verify refunds, preserved work and saved settlement.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **5 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -319,6 +319,7 @@ Gate 3 evidence: Residents physically reach original destinations around the new
   - Evidence: docs/evidence/construction-tools-verification.json: paid workshop tool acquisition and replacement, attendance holds, specialist repair, and full native/rendered verification.
 - [ ] **M05.3** Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.
   - Evidence: docs/evidence/structural-replacement-verification.json: saved fire damage, payer-authorized funding, physical replacement and conserved settlement.
+  - Evidence: docs/evidence/construction-replacement-verification.json: damaged facility, housing, expansion and repair shipments, real workshop replacement and repair escrow accounting.
 - [ ] **M05.4** Complete playable planner, foreman and worker actions with physical tasks and ownership transfer to the payer.
 
 **Gate — all must pass**

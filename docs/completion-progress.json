@@ -26,7 +26,7 @@
   "current": {
     "milestone": "M05",
     "task": "M05.3",
-    "next_action": "Extend verified structural shipment recovery and payer-funded replacement to facilities, housing, expansion and repairs; then verify cancellation and salvage settlement."
+    "next_action": "Extend cancellation and physical workshop salvage to facility, housing, expansion and repair contracts; verify refunds, preserved work and saved settlement."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1034,7 +1034,8 @@
           "title": "Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.",
           "done": false,
           "evidence": [
-            "docs/evidence/structural-replacement-verification.json: saved fire damage, payer-authorized funding, physical replacement and conserved settlement."
+            "docs/evidence/structural-replacement-verification.json: saved fire damage, payer-authorized funding, physical replacement and conserved settlement.",
+            "docs/evidence/construction-replacement-verification.json: damaged facility, housing, expansion and repair shipments, real workshop replacement and repair escrow accounting."
           ]
         },
         {

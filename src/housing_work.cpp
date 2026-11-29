@@ -6,7 +6,6 @@ Vec3 World::homePosition(Id id) const {
   return h.custom ? h.location : layout(h.floor).bed(h.floor, h.bed);
 }
 namespace {
-constexpr int housingMaterialUnits = 4;
 HousingWork contract(const World &w, Id actor, int floor) {
   const auto &r = w.residents.at(actor);
   if (!r.alive || !r.present || floor < 0 || floor >= w.config.floors)
@@ -24,7 +23,8 @@ HousingWork contract(const World &w, Id actor, int floor) {
   return p;
 }
 ConstructionQuote housingQuote(const HousingWork &p) {
-  return {p.payer, p.workshop, p.budget, 0, housingMaterialUnits, p.total, p.site, p.width, p.depth};
+  return {p.payer, p.workshop, p.budget, 0, HousingWork::materialUnits, p.total, p.site, p.width,
+          p.depth};
 }
 HousingWork planBed(const World &w, Id actor, int floor, Vec3 pos) {
   auto p = contract(w, actor, floor);
@@ -307,6 +307,8 @@ Vec3 World::housingWorkDestination(Id id) const {
 void World::assignHousingWork(Id worker, Id id) {
   auto &p = housingWorks.at(id);
   auto &r = residents.at(worker);
+  if (p.material != none && !usableConstructionMaterials(p.material))
+    throw std::runtime_error("structure.error.replacement_materials");
   if (!r.alive || !r.present || r.role != Role::Builder || builderCommitted(worker) ||
       r.carrying != none || p.worker != none || p.state != ProjectState::Funded)
     throw std::runtime_error("Builder cannot accept this housing contract");
@@ -328,6 +330,11 @@ void World::housingWorkTick() {
         p.workedAt = -1;
         continue;
       }
+      if (p.material != none && !usableConstructionMaterials(p.material)) {
+        p.workedAt = -1;
+        p.blocked = "structure.error.replacement_materials";
+        continue;
+      }
       if (!onShift(r.id)) {
         p.workedAt = -1;
         continue;
@@ -337,8 +344,8 @@ void World::housingWorkTick() {
           if (!near(r.id, facilities[p.workshop].pos))
             continue;
           p.material = buyConstructionMaterials(r.id, p.workshop, p.payer, p.escrow, p.workshop,
-                                                housingMaterialUnits,
-                                                Money(housingMaterialUnits) * 20000,
+                                                 HousingWork::materialUnits,
+                                                 Money(HousingWork::materialUnits) * 20000,
                                                 "housing-building-materials");
           if (p.material == none)
             continue;

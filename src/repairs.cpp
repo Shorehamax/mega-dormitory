@@ -26,6 +26,8 @@ Id World::requestRepair(Id actor, Id fid, const ConstructionQuote *expected) {
   p.facility = fid;
   p.workshop = quote.workshop;
   p.budget = quote.budget;
+  p.payer = quote.payer;
+  p.spent = 0;
   p.remaining = quote.work;
   p.escrow = account("Maintenance contract");
   pay(quote.payer, p.escrow, p.budget, "repair-escrow");
@@ -35,6 +37,8 @@ Id World::requestRepair(Id actor, Id fid, const ConstructionQuote *expected) {
 void World::assignRepair(Id worker, Id id) {
   auto &r = residents.at(worker);
   auto &p = repairs.at(id);
+  if (p.partItem != none && !usableConstructionMaterials(p.partItem))
+    throw std::runtime_error("structure.error.replacement_materials");
   if (!r.alive || !r.present || r.role != Role::Repairer || !onShift(worker) || p.worker != none ||
       p.complete || r.carrying != none)
     throw std::runtime_error("Repair worker unavailable");
@@ -79,14 +83,21 @@ void World::repairTick() {
         p.workedAt = -1;
         continue;
       }
+      if (p.partItem != none && !usableConstructionMaterials(p.partItem)) {
+        p.workedAt = -1;
+        continue;
+      }
       if (!p.parts) {
         if (!near(r.id, facilities[p.workshop].pos, 3))
           continue;
+        if (accounts[p.escrow].balance < Repair::partsPrice + Repair::completionWage)
+          continue;
         p.partItem = buyConstructionMaterials(r.id, p.workshop, facilities[p.facility].owner,
-                                              p.escrow, p.facility, 1, 6000,
+                                              p.escrow, p.facility, 1, Repair::partsPrice,
                                               "repair-parts-and-tools");
         if (p.partItem == none)
           continue;
+        p.spent = p.supplySpent() + Repair::partsPrice;
         if (constructionTool(r.id) == none) {
           Item tool;
           tool.id = Id(items.size());
@@ -112,8 +123,10 @@ void World::repairTick() {
         p.workedAt = -1;
         if (r.activity == Activity::Working &&
             accounts[p.escrow].balance >= Repair::completionWage + workshopToolPrice &&
-            buyWorkshopTool(r.id, p.workshop, p.escrow))
+            buyWorkshopTool(r.id, p.workshop, p.escrow)) {
+          p.spent = p.supplySpent() + workshopToolPrice;
           travel(r.id, repairDestination(p.id), TaskKind::None, none);
+        }
         continue;
       }
       if (!near(r.id, facilities[p.facility].pos, 3) || r.activity != Activity::Working ||

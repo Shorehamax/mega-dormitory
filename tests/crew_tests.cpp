@@ -361,6 +361,7 @@ int main() {
     w.time += 60;
     w.crewContractTick();
     require(w.repairs[p].remaining < before, "Supplied repair did not progress");
+    w.validate();
     w.repairs[p].remaining = 1;
     w.repairTick();
     w.time += 60;
@@ -406,7 +407,55 @@ int main() {
     w.beginExpansionWork(3, p);
     w.workExpansion(p, 60);
     require(w.residents[3].carrying == material,
-            "Replacement worker did not recover original cargo");
+             "Replacement worker did not recover original cargo");
+    w.items[material].durability = 0;
+    auto paid = w.expansions[p].paid;
+    auto escrow = w.expansions[p].escrow;
+    auto cash = w.accounts[escrow].balance;
+    w.workExpansion(p, 60);
+    require(w.expansions[p].paid == paid && w.accounts[escrow].balance == cash,
+            "Unusable expansion cargo changed prior payments");
+    w.replaceConstructionMaterials(w.dormOwner, CrewContractKind::Expansion, p, 0);
+    require(w.expansions[p].paid == paid && w.accounts[escrow].balance == cash &&
+                w.expansions[p].material == none && w.residents[3].carrying == none,
+            "Expansion authorization charged for pickup or kept the failed cargo attached");
+    place(w, 3, w.expansionDestination(p));
+    w.beginExpansionWork(3, p);
+    w.workExpansion(p, 60);
+    require(w.expansions[p].material != material &&
+                w.usableConstructionMaterials(w.expansions[p].material),
+            "Replacement cargo did not originate at the workshop");
+    w.validate();
+  });
+  test("A damaged delivered facility crate holds the crew until a funded replacement arrives", [] {
+    auto w = small();
+    rich(w);
+    Id id = w.commissionFacility(w.dormOwner, FacilityKind::Toilet, 0, {70, 0, 100}, 1);
+    auto &p = w.projects[id];
+    Id team = crew(w, p.source);
+    Id contract = w.assignCrewContract(2, team, CrewContractKind::Facility, id);
+    supplyRenovation(w, id);
+    Id damaged = p.materialItem;
+    w.items[damaged].durability = .15f;
+    attend(w, contract);
+    double work = p.remaining;
+    Money cash = w.accounts[p.escrow].balance;
+    w.time += 60;
+    w.crewContractTick();
+    w.workProject(id, 60);
+    require(p.remaining == work && w.accounts[p.escrow].balance == cash &&
+                p.blocked == "structure.error.replacement_materials",
+            "A supplied crew worked or was paid after its crate was damaged");
+    rejects([&] { w.replaceConstructionMaterials(3, CrewContractKind::Facility, id, 10000); });
+    w.replaceConstructionMaterials(w.dormOwner, CrewContractKind::Facility, id, 10000);
+    require(!p.materialsDelivered && p.materialItem == none && w.items[damaged].consumed &&
+                w.accounts[p.escrow].balance == cash + 10000,
+            "Facility replacement did not separate authorized funding from delivery");
+    supplyRenovation(w, id);
+    w.time += 60;
+    w.workProject(id, 60);
+    require(p.materialsDelivered && p.materialItem != damaged && p.remaining < work,
+            "Physically delivered replacement did not resume the original job");
     w.validate();
   });
   test("Material delivery at clock-off remains delivered without unpaid construction", [] {

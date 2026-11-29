@@ -227,6 +227,10 @@ struct ConstructionTeam {
   std::set<Id> members;
 };
 enum class CrewContractKind { Facility, Housing, Expansion, Repair };
+struct ConstructionRecovery {
+  Id payer = none, escrow = none, material = none;
+  Money replacementCost = 0;
+};
 struct CrewContract {
   Id id = none, team = none, work = none, workshop = none;
   CrewContractKind kind = CrewContractKind::Facility;
@@ -648,10 +652,14 @@ struct LiftJourney {
 };
 struct Repair {
   static constexpr Money completionWage = 6000;
+  static constexpr Money partsPrice = 6000;
   Id id = none, facility = none, worker = none, escrow = none, workshop = none, partItem = none;
   Money budget = 24000;
   double remaining = 3600, workedAt = -1;
   bool parts = false, complete = false;
+  Id payer = none;
+  Money spent = -1;
+  Money supplySpent() const { return spent < 0 ? (parts ? partsPrice : 0) : spent; }
 };
 struct SmokeLayer {
   Vec3 pos{};
@@ -870,6 +878,7 @@ struct Project {
 };
 enum class HousingWorkKind { BuildBed, RemoveBed, AddFloor };
 struct HousingWork {
+  static constexpr int materialUnits = 4;
   Id id = none, actor = none, payer = none, contractor = none, workshop = none, worker = none,
      home = none, escrow = none, material = none, replacement = none;
   HousingWorkKind kind = HousingWorkKind::BuildBed;
@@ -1422,6 +1431,9 @@ public:
   bool recoverConstructionMaterials(Id worker, Id material);
   bool unloadConstructionMaterials(Id worker, Id material, Vec3 site);
   bool usableConstructionMaterials(Id material) const;
+  void retireConstructionMaterials(Id material, bool discard);
+  std::optional<ConstructionRecovery> constructionRecovery(CrewContractKind kind, Id work) const;
+  void replaceConstructionMaterials(Id actor, CrewContractKind kind, Id work, Money topUp);
   static constexpr Money workshopToolPrice = 2000;
   Id constructionTool(Id worker) const;
   bool buyWorkshopTool(Id worker, Id workshop, Id escrow);

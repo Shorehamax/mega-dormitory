@@ -4840,6 +4840,28 @@ public:
                        t("build.material_units") + ": " + std::to_string(quote.materials),
                    13, hex(0x9fb4b7)) + 10;
   }
+  float constructionRecoveryPanel(float x, float y, float width, CrewContractKind kind, Id work) {
+    auto &w = *world;
+    auto recovery = w.constructionRecovery(kind, work);
+    if (!recovery)
+      return y;
+    y = ui.wrap(x, y, width, t("structure.error.replacement_materials"), 13,
+                hex(0xd9a081)) + 8;
+    Id payer = recovery->payer;
+    if (w.residents[w.player].account != payer &&
+        !(w.player == w.dormOwner && payer == w.dormAccount) &&
+        !w.directsCompany(w.player, w.companyForAccount(payer), true))
+      return y;
+    Money topUp = std::max(Money(0), recovery->replacementCost -
+                                         w.accounts[recovery->escrow].balance);
+    std::string label = t("structure.replace_materials");
+    if (topUp > 0)
+      label += " · " + money(topUp);
+    if (ui.button("replaceConstruction" + std::to_string(int(kind)) + "-" + std::to_string(work),
+                  {x, y, width, 32}, label))
+      act([&] { w.replaceConstructionMaterials(w.player, kind, work, topUp); });
+    return y + 40;
+  }
   float facilityConstructionPanel(float x, float y, float width) {
     auto &w = *world;
     ui.text(x, y, t("build.new_facility"), 18, hex(0xa5cbb9));
@@ -5013,6 +5035,7 @@ public:
                         " #" + std::to_string(job.id + 1),
                     15, hex(0xe0bc76)) +
             10;
+        y = constructionRecoveryPanel(x, y, width, CrewContractKind::Housing, job.id);
         if (job.state == ProjectState::AwaitingConsent) {
           y = ui.wrap(x, y, width, t("housing.relocation_offer") + " " + money(job.offer), 13,
                       hex(0xaabec0)) +
@@ -5205,6 +5228,7 @@ public:
           y = ui.wrap(x, y, width,
                       std::to_string(p.width) + " × " + std::to_string(p.depth) + " m",
                       13, hex(0x9fb4b7)) + 8;
+          y = constructionRecoveryPanel(x, y, width, CrewContractKind::Expansion, p.id);
           if (!p.complete && p.worker == none && w.residents[w.player].role == Role::Builder &&
               ui.button("buildTake" + std::to_string(p.id), {x, y, width, 32}, t("build.work")))
             act([&] {
@@ -5252,7 +5276,7 @@ public:
         if (ui.button("demolish" + std::to_string(f.id), {x, y, width, 32}, t("build.demolish")))
           act([&] { w.proposeProject(w.player, f.id, true, 150000); });
         y += 40;
-        if (f.manager == w.player || f.owner == w.residents[w.player].account ||
+         if (f.manager == w.player || f.owner == w.residents[w.player].account ||
             (w.player == w.dormOwner && f.owner == w.dormAccount) ||
             w.directsCompany(w.player, w.companyForAccount(w.operatingAccount(f.id)))) {
           ui.text(x, y, t("repair.condition") + " " + std::to_string(int(f.condition * 100)) + "%",
@@ -5264,7 +5288,10 @@ public:
                repairDraft = RepairDraft{w.player, f.id, w.surveyRepair(w.player, f.id)};
                scrollOffset = 0;
              });
-          y += 38;
+           y += 38;
+           for (const auto &repair : w.repairs)
+             if (repair.facility == f.id)
+               y = constructionRecoveryPanel(x, y, width, CrewContractKind::Repair, repair.id);
           ui.text(x, y,
                   t("business.stock") + " " + std::to_string(f.stock) + " · " +
                       money(w.accounts[w.operatingAccount(f.id)].balance),
@@ -5337,6 +5364,7 @@ public:
                                                        : "manage.pending"),
               14, hex(0xa5cbb9));
       y += 30;
+      y = constructionRecoveryPanel(x, y, width, CrewContractKind::Facility, p.id);
       if (!p.blocked.empty())
         y = ui.wrap(x, y, width, t(p.blocked), 13, hex(0xd9a081)) + 10;
       if (p.requiresMaterials()) {

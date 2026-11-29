@@ -16,6 +16,10 @@
     {
       "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-construction --lang fr --width 1000 --height 720 --capture <path>",
       "coverage": "Installed resources verify. The two builders walk from their homes and complete the supplied and equipped wall installation. Inspected the installed French construction panel and the corrected spacing of the partition length and angle labels. Three targeted construction/locale suites pass after that UI adjustment."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^(flexible_construction|cooperative_construction_contracts)$' -j 2",
+      "coverage": "2/2 sanitizer suites pass after correcting the successor's workshop pickup in the construction fixture."
     }
   ],
   "next": "M05.3 — damaged or missing cargo, replacement and top-up funding, and cancellation and salvage."

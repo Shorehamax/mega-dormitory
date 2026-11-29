@@ -52,6 +52,119 @@ bool World::usableConstructionMaterials(Id material) const {
   const auto &shipment = items[material];
   return shipment.kind == ItemKind::Materials && !shipment.consumed && shipment.durability > .2f;
 }
+void World::retireConstructionMaterials(Id material, bool discard) {
+  if (material < 0 || std::size_t(material) >= items.size())
+    return;
+  auto &shipment = items[material];
+  if (shipment.carrier != none) {
+    auto &carrier = residents[shipment.carrier];
+    shipment.pos = position(carrier.id);
+    if (carrier.carrying == material)
+      carrier.carrying = none;
+  }
+  shipment.carrier = shipment.reservedAt = none;
+  shipment.consumed = shipment.consumed || discard;
+}
+std::optional<ConstructionRecovery> World::constructionRecovery(CrewContractKind kind,
+                                                                 Id work) const {
+  ConstructionRecovery recovery;
+  switch (kind) {
+  case CrewContractKind::Facility: {
+    const auto &p = projects.at(work);
+    if ((p.state != ProjectState::Funded && p.state != ProjectState::Working) ||
+        !p.requiresMaterials())
+      return {};
+    recovery = {projectPayer(work), p.escrow, p.materialItem, Money(p.materials) * 20000};
+    break;
+  }
+  case CrewContractKind::Housing: {
+    const auto &p = housingWorks.at(work);
+    if (p.state != ProjectState::Funded && p.state != ProjectState::Working)
+      return {};
+    recovery = {p.payer, p.escrow, p.material, Money(HousingWork::materialUnits) * 20000};
+    break;
+  }
+  case CrewContractKind::Expansion: {
+    const auto &p = expansions.at(work);
+    if (p.complete)
+      return {};
+    recovery = {p.owner, p.escrow, p.material, Money(p.materials) * 20000};
+    break;
+  }
+  case CrewContractKind::Repair: {
+    const auto &p = repairs.at(work);
+    if (p.complete)
+      return {};
+    recovery = {p.payer == none ? operatingAccount(p.facility) : p.payer, p.escrow, p.partItem,
+                Repair::partsPrice + Repair::completionWage};
+    break;
+  }
+  }
+  if (recovery.material == none || usableConstructionMaterials(recovery.material))
+    return {};
+  return recovery;
+}
+void World::replaceConstructionMaterials(Id actor, CrewContractKind kind, Id work, Money topUp) {
+  auto recovery = constructionRecovery(kind, work);
+  if (!recovery)
+    throw std::runtime_error("structure.error.replacement_materials");
+  const auto &resident = residents.at(actor);
+  Id payer = recovery->payer;
+  if (!resident.alive || !resident.present || resident.age < 18 ||
+      (resident.account != payer && !(actor == dormOwner && payer == dormAccount) &&
+       !directsCompany(actor, companyForAccount(payer), true)))
+    throw std::runtime_error("structure.error.permission");
+  Money *budget;
+  switch (kind) {
+  case CrewContractKind::Facility: budget = &projects[work].budget; break;
+  case CrewContractKind::Housing: budget = &housingWorks[work].budget; break;
+  case CrewContractKind::Expansion: budget = &expansions[work].budget; break;
+  case CrewContractKind::Repair: budget = &repairs[work].budget; break;
+  default: throw std::runtime_error("structure.error.permission");
+  }
+  if (topUp < 0 || topUp > 1000000000000LL - *budget ||
+      topUp < recovery->replacementCost - accounts[recovery->escrow].balance)
+    throw std::runtime_error("structure.error.funds");
+  pay(payer, recovery->escrow, topUp, "construction-replacement-top-up");
+  *budget += topUp;
+  retireConstructionMaterials(recovery->material, true);
+  switch (kind) {
+  case CrewContractKind::Facility: {
+    auto &p = projects[work];
+    p.materialItem = none;
+    p.materialsDelivered = false;
+    p.workAt = -1;
+    p.blocked.clear();
+    break;
+  }
+  case CrewContractKind::Housing: {
+    auto &p = housingWorks[work];
+    p.material = none;
+    p.supplied = false;
+    p.workedAt = -1;
+    p.blocked.clear();
+    break;
+  }
+  case CrewContractKind::Expansion: {
+    auto &p = expansions[work];
+    p.material = none;
+    p.supplied = false;
+    p.workAt = -1;
+    break;
+  }
+  case CrewContractKind::Repair: {
+    auto &p = repairs[work];
+    p.spent = p.supplySpent();
+    p.partItem = none;
+    p.parts = false;
+    p.workedAt = -1;
+    break;
+  }
+  }
+  for (auto &crew : crewContracts)
+    if (crew.active && crew.kind == kind && crew.work == work)
+      crew.attendance.clear();
+}
 Id World::constructionTool(Id worker) const {
   const auto &r = residents.at(worker);
   for (Id id : r.items) {
@@ -193,6 +306,8 @@ Vec3 World::expansionDestination(Id id) const {
 void World::beginExpansionWork(Id worker, Id id) {
   auto &p = expansions.at(id);
   auto &r = residents.at(worker);
+  if (p.material != none && !usableConstructionMaterials(p.material))
+    throw std::runtime_error("structure.error.replacement_materials");
   if (p.complete || p.worker != worker || !r.alive || !r.present ||
       !near(worker, expansionDestination(id), 2) || !onShift(worker))
     throw std::runtime_error("Reach the construction site during your working shift");
@@ -207,7 +322,8 @@ void World::workExpansion(Id id, double seconds) {
   if (p.complete || p.worker == none)
     return;
   auto &r = residents[p.worker];
-  if (!r.alive || !r.present || r.role != Role::Builder || !onShift(r.id) ||
+  if ((p.material != none && !usableConstructionMaterials(p.material)) ||
+      !r.alive || !r.present || r.role != Role::Builder || !onShift(r.id) ||
       !near(r.id, expansionDestination(id), 2) || r.activity != Activity::Working) {
     p.workAt = -1;
     return;
@@ -526,6 +642,8 @@ void World::deliverMaterials(Id worker, Id id) {
 void World::beginProjectWork(Id worker, Id id) {
   auto &p = projects.at(id);
   auto &r = residents.at(worker);
+  if (p.materialItem != none && !usableConstructionMaterials(p.materialItem))
+    throw std::runtime_error("structure.error.replacement_materials");
   if (p.worker != worker || p.state != ProjectState::Working || !r.alive || !r.present ||
       r.role != Role::Builder || inCustody(worker) || !near(worker, facilities[p.facility].pos) ||
       !p.supplied() || !onShift(worker))
