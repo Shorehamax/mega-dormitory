@@ -68,16 +68,16 @@ void World::spreadFireTick(const std::map<Id, double> &elapsed) {
       shipments[s.item] = s.id;
   std::set<Id> constructionCargo;
   for (const auto &work : projects)
-    if (work.materialItem != none && work.state != ProjectState::Completed)
+    if (work.materialItem != none && (work.cancelled || work.state != ProjectState::Completed))
       constructionCargo.insert(work.materialItem);
   for (const auto &work : housingWorks)
-    if (work.material != none && work.state != ProjectState::Completed)
+    if (work.material != none && (work.cancelled || work.state != ProjectState::Completed))
       constructionCargo.insert(work.material);
   for (const auto &work : expansions)
-    if (work.material != none && !work.complete)
+    if (work.material != none && (work.cancelled || !work.complete))
       constructionCargo.insert(work.material);
   for (const auto &work : repairs)
-    if (work.partItem != none && !work.complete)
+    if (work.partItem != none && (work.cancelled || !work.complete))
       constructionCargo.insert(work.partItem);
   for (const auto &work : structuralWorks)
     if (work.material != none && work.state != StructuralState::Completed)

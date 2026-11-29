@@ -231,6 +231,12 @@ struct ConstructionRecovery {
   Id payer = none, escrow = none, material = none;
   Money replacementCost = 0;
 };
+struct ConstructionSettlement {
+  Id payer = none, escrow = none, worker = none, workshop = none, material = none;
+  int units = 0;
+  Money buyback = 0;
+  bool cancelled = false;
+};
 struct CrewContract {
   Id id = none, team = none, work = none, workshop = none;
   CrewContractKind kind = CrewContractKind::Facility;
@@ -247,6 +253,7 @@ struct Expansion {
   Id workshop = none, material = none;
   int materials = 0;
   bool supplied = true;
+  bool cancelled = false;
 };
 struct Account {
   Money balance = 0;
@@ -659,6 +666,7 @@ struct Repair {
   bool parts = false, complete = false;
   Id payer = none;
   Money spent = -1;
+  bool cancelled = false;
   Money supplySpent() const { return spent < 0 ? (parts ? partsPrice : 0) : spent; }
 };
 struct SmokeLayer {
@@ -873,6 +881,8 @@ struct Project {
   double workAt = -1;
   std::string blocked;
   Id payer = none;
+  bool cancelled = false;
+  int openBeforeDemolition = -1;
   bool requiresMaterials() const { return newConstruction || materials > 0; }
   bool supplied() const { return !requiresMaterials() || materialsDelivered; }
 };
@@ -1434,6 +1444,13 @@ public:
   void retireConstructionMaterials(Id material, bool discard);
   std::optional<ConstructionRecovery> constructionRecovery(CrewContractKind kind, Id work) const;
   void replaceConstructionMaterials(Id actor, CrewContractKind kind, Id work, Money topUp);
+  void topUpConstruction(Id actor, CrewContractKind kind, Id work, Money amount);
+  bool controlsConstructionFunds(Id actor, Id payer) const;
+  std::optional<ConstructionSettlement> constructionSettlement(CrewContractKind kind, Id work) const;
+  void cancelConstruction(Id actor, CrewContractKind kind, Id work);
+  void collectConstructionSalvage(Id worker, CrewContractKind kind, Id work);
+  void returnConstructionSalvage(Id worker, CrewContractKind kind, Id work);
+  void releaseCrewContract(Id contract);
   static constexpr Money workshopToolPrice = 2000;
   Id constructionTool(Id worker) const;
   bool buyWorkshopTool(Id worker, Id workshop, Id escrow);

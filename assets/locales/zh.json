@@ -898,6 +898,8 @@
   "structure.salvage": "回收已取消工程的材料",
   "structure.collect_materials": "拾取此材料箱",
   "structure.return_materials": "送回工坊 · 回购 ¥800",
+  "structure.return_shipment": "送回工坊",
+  "structure.cancelled": "已取消",
   "structure.error.salvage": "建筑工须先抵达自有且未被占用的材料箱，再送回有资金且正常营业的工坊。",
   "facility.ramp": "车辆坡道",
   "facility.freight_lift": "载车货梯",

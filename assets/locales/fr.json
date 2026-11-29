@@ -898,6 +898,8 @@
   "structure.salvage": "Récupérer les matériaux du chantier annulé",
   "structure.collect_materials": "Ramasser cette caisse",
   "structure.return_materials": "Retour à l’atelier · rachat ¥800",
+  "structure.return_shipment": "Rapporter à l’atelier",
+  "structure.cancelled": "Annulé",
   "structure.error.salvage": "Un ouvrier doit atteindre une caisse possédée et libre, puis un atelier ouvert et solvable.",
   "facility.ramp": "Rampe pour véhicules",
   "facility.freight_lift": "Monte-charge pour véhicules",

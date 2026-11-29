@@ -108,25 +108,13 @@ void World::replaceConstructionMaterials(Id actor, CrewContractKind kind, Id wor
   auto recovery = constructionRecovery(kind, work);
   if (!recovery)
     throw std::runtime_error("structure.error.replacement_materials");
-  const auto &resident = residents.at(actor);
   Id payer = recovery->payer;
-  if (!resident.alive || !resident.present || resident.age < 18 ||
-      (resident.account != payer && !(actor == dormOwner && payer == dormAccount) &&
-       !directsCompany(actor, companyForAccount(payer), true)))
+  if (!controlsConstructionFunds(actor, payer))
     throw std::runtime_error("structure.error.permission");
-  Money *budget;
-  switch (kind) {
-  case CrewContractKind::Facility: budget = &projects[work].budget; break;
-  case CrewContractKind::Housing: budget = &housingWorks[work].budget; break;
-  case CrewContractKind::Expansion: budget = &expansions[work].budget; break;
-  case CrewContractKind::Repair: budget = &repairs[work].budget; break;
-  default: throw std::runtime_error("structure.error.permission");
-  }
-  if (topUp < 0 || topUp > 1000000000000LL - *budget ||
-      topUp < recovery->replacementCost - accounts[recovery->escrow].balance)
+  if (topUp < 0 || topUp < recovery->replacementCost - accounts[recovery->escrow].balance)
     throw std::runtime_error("structure.error.funds");
-  pay(payer, recovery->escrow, topUp, "construction-replacement-top-up");
-  *budget += topUp;
+  if (topUp > 0)
+    topUpConstruction(actor, kind, work, topUp);
   retireConstructionMaterials(recovery->material, true);
   switch (kind) {
   case CrewContractKind::Facility: {
@@ -164,6 +152,167 @@ void World::replaceConstructionMaterials(Id actor, CrewContractKind kind, Id wor
   for (auto &crew : crewContracts)
     if (crew.active && crew.kind == kind && crew.work == work)
       crew.attendance.clear();
+}
+void World::topUpConstruction(Id actor, CrewContractKind kind, Id work, Money amount) {
+  auto order = constructionSettlement(kind, work);
+  if (!order || order->cancelled || order->escrow == none ||
+      !controlsConstructionFunds(actor, order->payer))
+    throw std::runtime_error("structure.error.permission");
+  Money *budget;
+  switch (kind) {
+  case CrewContractKind::Facility: {
+    auto &p = projects[work];
+    if (p.state != ProjectState::Funded && p.state != ProjectState::Working)
+      throw std::runtime_error("structure.error.permission");
+    budget = &p.budget;
+    break;
+  }
+  case CrewContractKind::Housing: budget = &housingWorks[work].budget; break;
+  case CrewContractKind::Expansion: budget = &expansions[work].budget; break;
+  case CrewContractKind::Repair: budget = &repairs[work].budget; break;
+  default: throw std::runtime_error("structure.error.permission");
+  }
+  if (amount <= 0 || amount > 1000000000000LL - *budget)
+    throw std::runtime_error("structure.error.offer");
+  pay(order->payer, order->escrow, amount, "construction-work-top-up");
+  *budget += amount;
+}
+bool World::controlsConstructionFunds(Id actor, Id payer) const {
+  const auto &r = residents.at(actor);
+  return r.alive && r.present && r.age >= 18 &&
+         (r.account == payer || (actor == dormOwner && payer == dormAccount) ||
+          directsCompany(actor, companyForAccount(payer), true));
+}
+std::optional<ConstructionSettlement> World::constructionSettlement(CrewContractKind kind,
+                                                                     Id id) const {
+  switch (kind) {
+  case CrewContractKind::Facility: {
+    const auto &p = projects.at(id);
+    if (p.state == ProjectState::Completed && !p.cancelled)
+      return {};
+    return ConstructionSettlement{projectPayer(id), p.escrow, p.worker, p.source, p.materialItem,
+                                  p.materials, Money(p.materials) * 20000, p.cancelled};
+  }
+  case CrewContractKind::Housing: {
+    const auto &p = housingWorks.at(id);
+    if ((p.state == ProjectState::Completed && !p.cancelled) ||
+        p.state == ProjectState::AwaitingConsent)
+      return {};
+    return ConstructionSettlement{p.payer, p.escrow, p.worker, p.workshop, p.material,
+                                  HousingWork::materialUnits,
+                                  Money(HousingWork::materialUnits) * 20000, p.cancelled};
+  }
+  case CrewContractKind::Expansion: {
+    const auto &p = expansions.at(id);
+    if (p.complete && !p.cancelled)
+      return {};
+    return ConstructionSettlement{p.owner, p.escrow, p.worker, p.workshop, p.material,
+                                  p.materials, Money(p.materials) * 20000, p.cancelled};
+  }
+  case CrewContractKind::Repair: {
+    const auto &p = repairs.at(id);
+    if (p.complete && !p.cancelled)
+      return {};
+    return ConstructionSettlement{p.payer == none ? operatingAccount(p.facility) : p.payer,
+                                  p.escrow, p.worker, p.workshop, p.partItem, 1,
+                                  Repair::partsPrice, p.cancelled};
+  }
+  }
+  return {};
+}
+void World::cancelConstruction(Id actor, CrewContractKind kind, Id id) {
+  const auto order = constructionSettlement(kind, id);
+  if (!order || order->cancelled || !controlsConstructionFunds(actor, order->payer))
+    throw std::runtime_error("structure.error.permission");
+  if (order->escrow != none)
+    pay(order->escrow, order->payer, accounts[order->escrow].balance, "construction-cancel-refund");
+  for (const auto &crew : crewContracts)
+    if (crew.active && crew.kind == kind && crew.work == id)
+      releaseCrewContract(crew.id);
+  if (order->worker != none) {
+    auto &worker = residents[order->worker];
+    bool constructionTask = worker.task == TaskKind::ConstructionPickup ||
+                            worker.task == TaskKind::ConstructionDrop;
+    bool attending = worker.routine.workSince < 0 &&
+                     (worker.activity == Activity::Working || worker.activity == Activity::Walking) &&
+                     (worker.task == TaskKind::None || worker.task == TaskKind::Work);
+    if ((constructionTask || attending) && worker.lift == none && worker.ladder < 0 &&
+        !climbing(worker.id)) {
+      stopWalking(worker.id);
+      worker.activity = Activity::Idle;
+    }
+  }
+  retireConstructionMaterials(order->material, !usableConstructionMaterials(order->material));
+  switch (kind) {
+  case CrewContractKind::Facility: {
+    auto &p = projects[id];
+    auto &facility = facilities[p.facility];
+    p.payer = order->payer;
+    p.worker = none;
+    p.state = ProjectState::Completed;
+    p.cancelled = true;
+    p.workAt = -1;
+    p.blocked.clear();
+    if (p.newConstruction) {
+      facility.open = false;
+      facility.demolished = true;
+      invalidateGeometry(facility.floor);
+    } else if (p.demolition && p.openBeforeDemolition >= 0 && !facility.demolished) {
+      facility.open = p.openBeforeDemolition != 0;
+      serve(facility.id);
+    }
+    break;
+  }
+  case CrewContractKind::Housing: {
+    auto &p = housingWorks[id];
+    p.worker = none;
+    p.state = ProjectState::Completed;
+    p.cancelled = true;
+    p.workedAt = -1;
+    p.blocked.clear();
+    invalidateGeometry(p.floor);
+    break;
+  }
+  case CrewContractKind::Expansion: {
+    auto &p = expansions[id];
+    p.worker = none;
+    p.complete = p.cancelled = true;
+    p.workAt = -1;
+    break;
+  }
+  case CrewContractKind::Repair: {
+    auto &p = repairs[id];
+    p.payer = order->payer;
+    p.worker = none;
+    p.complete = p.cancelled = true;
+    p.workedAt = -1;
+    break;
+  }
+  }
+}
+void World::collectConstructionSalvage(Id worker, CrewContractKind kind, Id id) {
+  const auto order = constructionSettlement(kind, id);
+  const auto &r = residents.at(worker);
+  if (!order || !order->cancelled || order->workshop == none ||
+      (r.role != Role::Builder && r.role != Role::Repairer) ||
+      !(controlsConstructionFunds(worker, order->payer) || r.jobSite == order->workshop) ||
+      !usableConstructionMaterials(order->material) || items[order->material].reservedAt != none ||
+      !recoverConstructionMaterials(worker, order->material))
+    throw std::runtime_error("structure.error.salvage");
+}
+void World::returnConstructionSalvage(Id worker, CrewContractKind kind, Id id) {
+  const auto order = constructionSettlement(kind, id);
+  const auto &r = residents.at(worker);
+  if (!order || !order->cancelled || order->workshop == none || !r.alive || !r.present ||
+      inCustody(worker) || !usableConstructionMaterials(order->material) ||
+      items[order->material].reservedAt != none || items[order->material].carrier != worker ||
+      r.carrying != order->material || !operational(order->workshop) ||
+      !near(worker, facilities[order->workshop].pos) ||
+      accounts[operatingAccount(order->workshop)].balance < order->buyback)
+    throw std::runtime_error("structure.error.salvage");
+  pay(operatingAccount(order->workshop), order->payer, order->buyback, "construction-material-buyback");
+  facilities[order->workshop].stock += order->units;
+  retireConstructionMaterials(order->material, true);
 }
 Id World::constructionTool(Id worker) const {
   const auto &r = residents.at(worker);

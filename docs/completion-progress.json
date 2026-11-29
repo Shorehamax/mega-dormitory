@@ -25,8 +25,8 @@
   ],
   "current": {
     "milestone": "M05",
-    "task": "M05.3",
-    "next_action": "Extend cancellation and physical workshop salvage to facility, housing, expansion and repair contracts; verify refunds, preserved work and saved settlement."
+    "task": "M05.4",
+    "next_action": "Connect planner funding, foreman dispatch and hands-on builder and repairer controls. Verify a physical contract from quote through inspection and title for the payer."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1032,10 +1032,11 @@
         {
           "id": "M05.3",
           "title": "Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.",
-          "done": false,
+          "done": true,
           "evidence": [
             "docs/evidence/structural-replacement-verification.json: saved fire damage, payer-authorized funding, physical replacement and conserved settlement.",
-            "docs/evidence/construction-replacement-verification.json: damaged facility, housing, expansion and repair shipments, real workshop replacement and repair escrow accounting."
+            "docs/evidence/construction-replacement-verification.json: damaged facility, housing, expansion and repair shipments, real workshop replacement and repair escrow accounting.",
+            "docs/evidence/construction-settlement-verification.json: payer top-ups, unspent refunds, crew release, legacy repair funding, and one physical workshop buyback after reload."
           ]
         },
         {
@@ -2708,6 +2709,10 @@
     {
       "date": "2026-11-28",
       "change": "Completed M05.2: shifts and material handoffs, separate supported work locations, actual foreman attendance, reserved wages, physical tools and replacement. M05.3 starts damaged or missing shipments and financial settlement."
+    },
+    {
+      "date": "2026-11-28",
+      "change": "Completed M05.3: damaged cargo holds, payer-funded replacement and top-ups, refunds, and physical salvage. M05.4 continues with playable planner, foreman and worker actions."
     }
   ],
   "open_defects": [

@@ -27,7 +27,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ConstructionTeam, id, workshop, 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Expansion, id, owner, contractor, worker, escrow,
                                                 floor, width, depth, budget, paid, remaining,
                                                 totalWork, complete, site, workAt, workshop,
-                                                material, materials, supplied)
+                                                material, materials, supplied, cancelled)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Account, balance, name)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Transfer, time, from, to, amount, reason)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Waypoint, p, time)
@@ -92,7 +92,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LiftCar, id, facility, y, startY, targetY, de
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LiftJourney, lift, destination, goal, task, target)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Repair, id, facility, worker, escrow, workshop,
                                                 partItem, budget, remaining, workedAt, parts,
-                                                complete, payer, spent)
+                                                complete, payer, spent, cancelled)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SmokeLayer, pos, density)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Fire, id, facility, worker, station, payer, escrow,
                                                 heat, smoke, fuel, started, updated, budget, paid,
@@ -185,7 +185,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Project, id, owner, facility, wo
                                                 budget, spent, compensation, remaining, affected,
                                                 consented, demolition, offer, newConstruction,
                                                 materialsDelivered, materialItem, source,
-                                                contractor, materials, workAt, blocked, payer)
+                                                contractor, materials, workAt, blocked, payer,
+                                                cancelled, openBeforeDemolition)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HousingWork, id, actor, payer, contractor, workshop,
                                                 worker, home, escrow, material, replacement, kind,
                                                 state, budget, offer, floor, width, depth, site,
@@ -595,8 +596,19 @@ static World readSave(const std::filesystem::path &path) {
     j.at("residentPlans").get_to(w.residentPlans);
   if (j.contains("freight"))
     j.at("freight").get_to(w.freight);
-  if (j.contains("repairs"))
+  if (j.contains("repairs")) {
     j.at("repairs").get_to(w.repairs);
+    if (std::any_of(w.repairs.begin(), w.repairs.end(),
+                    [](const Repair &repair) { return repair.payer == none; })) {
+      std::unordered_map<Id, Id> repairPayers;
+      for (const auto &transfer : w.ledger)
+        if (transfer.reason == "repair-escrow")
+          repairPayers.try_emplace(transfer.to, transfer.from);
+      for (auto &repair : w.repairs)
+        if (repair.payer == none && repairPayers.contains(repair.escrow))
+          repair.payer = repairPayers.at(repair.escrow);
+    }
+  }
   if (j.contains("officeOrders")) {
     j.at("officeOrders").get_to(w.officeOrders);
     for (auto &o : w.officeOrders) {

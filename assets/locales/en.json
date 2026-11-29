@@ -898,6 +898,8 @@
   "structure.salvage": "Recover cancelled construction materials",
   "structure.collect_materials": "Collect this material crate",
   "structure.return_materials": "Return to workshop · ¥800 buyback",
+  "structure.return_shipment": "Return to workshop",
+  "structure.cancelled": "Cancelled",
   "structure.error.salvage": "Reach an owned, unreserved crate as a builder; return it to a funded operating workshop.",
   "facility.ramp": "Vehicle ramp",
   "facility.freight_lift": "Freight vehicle lift",

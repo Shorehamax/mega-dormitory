@@ -506,7 +506,8 @@ void World::validate() const {
         p.depth > 2048 || p.budget <= 0 || p.paid < 0 || p.paid > p.budget ||
         !std::isfinite(p.remaining) || !std::isfinite(p.totalWork) || p.totalWork <= 0 ||
         p.remaining < 0 || p.remaining > p.totalWork ||
-        accounts[p.escrow].balance != p.budget - p.paid || !std::isfinite(p.site.x) ||
+         accounts[p.escrow].balance != (p.cancelled ? 0 : p.budget - p.paid) ||
+         (p.cancelled && (!p.complete || p.worker != none)) || !std::isfinite(p.site.x) ||
          !std::isfinite(p.site.y) || !std::isfinite(p.site.z))
       throw std::runtime_error("Invalid expansion contract");
     if (p.materials < 0 || p.materials > 20000 ||
@@ -516,8 +517,10 @@ void World::validate() const {
         (p.material != none &&
          (p.material < 0 || std::size_t(p.material) >= items.size() ||
           items[p.material].kind != ItemKind::Materials || items[p.material].owner != p.owner ||
-          (items[p.material].consumed != p.complete) ||
-          (!p.complete && items[p.material].reservedAt != p.workshop))) ||
+           (!p.cancelled && p.complete && !items[p.material].consumed) ||
+           (!p.complete && !items[p.material].consumed &&
+            items[p.material].reservedAt != p.workshop) ||
+           (p.cancelled && items[p.material].reservedAt != none))) ||
         (p.materials == 0 && !p.supplied))
       throw std::runtime_error("Invalid expansion supplies");
   }
@@ -815,7 +818,9 @@ void World::validate() const {
     if (p.ownerOffer < -1 || p.ownerOffer > 1000000000 ||
         (p.offeredOwner != none && !accountValid(p.offeredOwner)) ||
         (p.offeredTenant != none && !residentValid(p.offeredTenant)) ||
-        (p.cancelled && p.state != ProjectState::Completed))
+        (p.cancelled && (p.state != ProjectState::Completed || p.worker != none ||
+                         (p.escrow != none &&
+                          (!accountValid(p.escrow) || accounts[p.escrow].balance != 0)))))
       throw std::runtime_error("Invalid relocation offer");
     for (auto [who, demand] : p.demands)
       if (!residentValid(who) || demand < 0 || demand > 1000000000)
@@ -836,6 +841,7 @@ void World::validate() const {
         p.budget > 1000000000000LL || p.spent < -1 || p.supplySpent() > p.budget ||
         !std::isfinite(p.remaining) || p.remaining < 0 || p.remaining > 3600 ||
         !std::isfinite(p.workedAt) || (p.parts && p.partItem == none) ||
+        (p.cancelled && (!p.complete || p.worker != none)) ||
         accounts[p.escrow].balance != (p.complete ? 0 : p.budget - p.supplySpent()))
       throw std::runtime_error("Invalid repair contract");
   }
@@ -928,6 +934,9 @@ void World::validate() const {
         (p.worker != none && !residentValid(p.worker)) ||
         (p.payer != none && !accountValid(p.payer)) ||
         (p.source != none && !facilityValid(p.source)) || p.blocked.size() > 128 ||
+        (p.cancelled && (p.state != ProjectState::Completed || p.worker != none ||
+                         accounts[p.escrow].balance != 0)) ||
+        p.openBeforeDemolition < -1 || p.openBeforeDemolition > 1 ||
         !std::isfinite(p.workAt) || p.workAt > time)
       throw std::runtime_error("Invalid construction project");
     if (p.requiresMaterials() &&

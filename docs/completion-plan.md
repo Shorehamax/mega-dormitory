@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M05.3** — Extend cancellation and physical workshop salvage to facility, housing, expansion and repair contracts; verify refunds, preserved work and saved settlement.
+**M05.4** — Connect planner funding, foreman dispatch and hands-on builder and repairer controls. Verify a physical contract from quote through inspection and title for the payer.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **5 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -317,9 +317,10 @@ Gate 3 evidence: Residents physically reach original destinations around the new
   - Evidence: docs/evidence/construction-positions-verification.json: separate supported stages outside the installation, precise foreman attendance, and the installed angled-wall and doorway replay.
   - Evidence: docs/evidence/construction-shifts-verification.json: shift-aware automatic dispatch and real material pickup handoffs without transferring or repurchasing carried crates.
   - Evidence: docs/evidence/construction-tools-verification.json: paid workshop tool acquisition and replacement, attendance holds, specialist repair, and full native/rendered verification.
-- [ ] **M05.3** Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.
+- [x] **M05.3** Add damaged/missing construction-material recovery, paid replacement/top-up and cancellation/salvage settlement.
   - Evidence: docs/evidence/structural-replacement-verification.json: saved fire damage, payer-authorized funding, physical replacement and conserved settlement.
   - Evidence: docs/evidence/construction-replacement-verification.json: damaged facility, housing, expansion and repair shipments, real workshop replacement and repair escrow accounting.
+  - Evidence: docs/evidence/construction-settlement-verification.json: payer top-ups, unspent refunds, crew release, legacy repair funding, and one physical workshop buyback after reload.
 - [ ] **M05.4** Complete playable planner, foreman and worker actions with physical tasks and ownership transfer to the payer.
 
 **Gate — all must pass**
@@ -1044,3 +1045,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-27** — Completed M04.4 and the M04 gate: proposals show property, tenants, contents, access and live clearance before funding; completed wall and slab edits preserve physical routes and reroute active journeys. M05.1 starts common construction surveys, quotes and contract execution.
 - **2026-11-28** — Completed M05.1: common construction quotes and funding review, paid physical workshop shipments, and attended execution including renovation, demolition and repair. M05.2 continues with crew tools, scheduling and wages.
 - **2026-11-28** — Completed M05.2: shifts and material handoffs, separate supported work locations, actual foreman attendance, reserved wages, physical tools and replacement. M05.3 starts damaged or missing shipments and financial settlement.
+- **2026-11-28** — Completed M05.3: damaged cargo holds, payer-funded replacement and top-ups, refunds, and physical salvage. M05.4 continues with playable planner, foreman and worker actions.

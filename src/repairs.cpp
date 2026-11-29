@@ -92,7 +92,8 @@ void World::repairTick() {
           continue;
         if (accounts[p.escrow].balance < Repair::partsPrice + Repair::completionWage)
           continue;
-        p.partItem = buyConstructionMaterials(r.id, p.workshop, facilities[p.facility].owner,
+        Id payer = p.payer == none ? operatingAccount(p.facility) : p.payer;
+        p.partItem = buyConstructionMaterials(r.id, p.workshop, payer,
                                               p.escrow, p.facility, 1, Repair::partsPrice,
                                               "repair-parts-and-tools");
         if (p.partItem == none)

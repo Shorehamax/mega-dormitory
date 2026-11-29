@@ -1,0 +1,30 @@
+{
+  "recorded": "2026-11-28",
+  "task": "M05.3",
+  "code_predecessor": "ca593bc",
+  "installed_executable_sha256": "45ca5d545d5de84722c33f9bdbc67be881ff7b1f781dfa13e83d1ff0d7ab90d3",
+  "coverage": [
+    "Cancelling funded work returns the unspent balance to the payer and releases the lead and helpers. Cancelled build plots never open; cancelling a funded demolition restores the last known opening status. Completed relocation payments remain settled.",
+    "Usable salvage remains at its physical location across reload. The workshop accepts a physical return and pays the original payer once. Tests exercise facility, demolition, expansion, housing and repair cancellation; a legacy repair refund follows the original funding after a property transfer.",
+    "Only the payer can add funds or authorize paid replacement. A damaged shipment clears helper attendance; crews earn no wages until usable goods are delivered."
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "result": "59/59 across native and rendered regressions after cancellation and top-up implementation."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(world_invariants|browser_migration_and_personal_items|cooperative_construction_contracts|flexible_construction|fire_spread_and_property|vertical_fire_smoke_and_cargo|multilingual_ui|localization_catalogues|vulkan_cooperative_crew|vulkan_construction_playthrough)$' -j 4",
+      "result": "10/10 after the legacy repair payer migration, stale-arrival handling, and clearing damaged cargo attendance. Runtime resources verified after installation."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^cooperative_construction_contracts$'",
+      "result": "Passed with the saved salvage and damaged-cargo regressions."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-crew --lang fr --width 1000 --height 720 --capture <path>",
+      "result": "Installed French crew replay passed; inspected the localized payer, permit, and workshop in the funding quote."
+    }
+  ],
+  "next": "M05.4 — playable planner, foreman and worker actions, with physical tasks and title for the payer."
+}

@@ -1440,9 +1440,10 @@ void World::arrive(Id id) {
   } else if (task == TaskKind::BelongingCollect) {
     collectBelonging(id, target);
     residentPlans[id].nextEstate = time + 120;
-  } else if (task == TaskKind::CrewWork)
-    beginCrewContractWork(id, target);
-  else if (task == TaskKind::StorageRetrieve || task == TaskKind::StorageDeposit ||
+  } else if (task == TaskKind::CrewWork) {
+    if (crewContracts.at(target).active && onShift(id))
+      beginCrewContractWork(id, target);
+  } else if (task == TaskKind::StorageRetrieve || task == TaskKind::StorageDeposit ||
            task == TaskKind::StorageRent)
     finishStorageVisit(id, task, target);
   else if (task == TaskKind::HouseholdMeet)
@@ -1501,12 +1502,16 @@ void World::arrive(Id id) {
       schedule(std::max(time + .01, r.route.back().time), EventKind::Arrive, id, none,
                r.routeVersion);
     }
-  } else if (task == TaskKind::ConstructionPickup) {
-    if (onShift(id))
-      collectMaterials(id, target);
-  } else if (task == TaskKind::ConstructionDrop)
-    deliverMaterials(id, target);
-  else if (task == TaskKind::DeliveryPickup) {
+  } else if (task == TaskKind::ConstructionPickup || task == TaskKind::ConstructionDrop) {
+    const auto &project = projects.at(target);
+    if (project.state == ProjectState::Working && project.worker == id &&
+        (project.materialItem == none || usableConstructionMaterials(project.materialItem))) {
+      if (task == TaskKind::ConstructionDrop)
+        deliverMaterials(id, target);
+      else if (onShift(id))
+        collectMaterials(id, target);
+    }
+  } else if (task == TaskKind::DeliveryPickup) {
     // A cabin or vehicle journey can finish after its suspended order was cancelled.
     const auto &o = orders.at(target);
     if (o.state == OrderState::ToPickup && o.courier == id)
@@ -1531,7 +1536,8 @@ void World::arrive(Id id) {
     if (construction) {
       for (auto &p : projects)
         if (p.worker == id && p.facility == target && p.state == ProjectState::Working) {
-          if (!p.supplied() || !onShift(id))
+           if (!p.supplied() || !onShift(id) ||
+               (p.materialItem != none && !usableConstructionMaterials(p.materialItem)))
             p.workAt = -1;
           else
             beginProjectWork(id, p.id);

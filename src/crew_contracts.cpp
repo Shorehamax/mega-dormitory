@@ -58,7 +58,7 @@ Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
     j.site = w.facilities.at(p.facility).pos;
     j.workshop = p.workshop;
     j.lead = p.worker;
-    j.payer = w.operatingAccount(p.facility);
+    j.payer = p.payer == none ? w.operatingAccount(p.facility) : p.payer;
     j.escrow = p.escrow;
     j.finished = p.complete;
     j.remaining = p.remaining;
@@ -173,6 +173,11 @@ void World::cancelCrewContract(Id actor, Id id) {
       (actor != t.foreman && !controls(*this, actor, t.workshop) && r.account != j.payer &&
        actor != dormOwner && !directsCompany(actor, companyForAccount(j.payer), true)))
     throw std::runtime_error("crew.error.assignment");
+  releaseCrewContract(id);
+}
+void World::releaseCrewContract(Id id) {
+  auto &c = crewContracts.at(id);
+  auto &t = constructionTeams.at(c.team);
   c.active = false;
   c.attendance.clear();
   t.contract = none;
@@ -210,6 +215,8 @@ void World::beginCrewContractWork(Id worker, Id id) {
   auto j = job(*this, c.kind, c.work, c.workshop);
   if (worker == j.lead)
     throw std::runtime_error("crew.error.lead");
+  if (constructionRecovery(c.kind, c.work))
+    throw std::runtime_error("structure.error.replacement_materials");
   if (!c.active || j.finished || !constructionTeams[c.team].members.contains(worker) ||
       !free(*this, worker) || !onShift(worker) ||
       !near(worker, crewContractDestination(worker, id), .8f))
@@ -263,6 +270,8 @@ bool World::crewContractDecision(Id worker) {
   auto j = job(*this, c.kind, c.work, c.workshop);
   if (worker == j.lead || j.finished)
     return false;
+  if (constructionRecovery(c.kind, c.work))
+    return true;
   if (!free(*this, worker) || !onShift(worker))
     return true;
   try {
@@ -285,11 +294,7 @@ void World::crewContractTick() {
     auto &t = constructionTeams[c.team];
     auto j = job(*this, c.kind, c.work, c.workshop);
     if (j.finished || t.members.empty()) {
-      c.active = false;
-      c.attendance.clear();
-      t.contract = none;
-      for (Id worker : t.members)
-        stop(*this, worker, c.id);
+      releaseCrewContract(c.id);
       continue;
     }
     std::erase_if(t.members, [&](Id id) {
@@ -301,6 +306,10 @@ void World::crewContractTick() {
     });
     if (!t.members.contains(t.foreman))
       t.foreman = t.members.empty() ? none : *t.members.begin();
+    if (constructionRecovery(c.kind, c.work)) {
+      c.attendance.clear();
+      continue;
+    }
     if (j.lead == none && t.foreman != none && c.kind != CrewContractKind::Repair &&
         residents[t.foreman].automatic && onShift(t.foreman) && free(*this, t.foreman)) {
       // The original contract retains materials, escrow, final inspection and settlement.

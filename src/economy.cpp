@@ -529,6 +529,7 @@ void World::fundProject(Id id, Id owner) {
   p.state = ProjectState::Funded;
   if (p.demolition) {
     auto &f = facilities[p.facility];
+    p.openBeforeDemolition = f.open;
     f.open = false;
     auto waiting = f.queue;
     for (auto &s : f.serving)

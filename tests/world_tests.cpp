@@ -2338,6 +2338,28 @@ int main() {
     w.validate();
     conserved(w);
   });
+  test("A legacy repair refund follows the original funding after a property transfer", [] {
+    auto w = small();
+    Id site = w.nearest(0, FacilityKind::Food);
+    w.facilities[site].manager = w.dormOwner;
+    w.facilities[site].owner = w.dormAccount;
+    w.facilities[site].condition = .5f;
+    Id job = w.requestRepair(w.dormOwner, site);
+    w.repairs[job].payer = none;
+    w.repairs[job].spent = -1;
+    w.facilities[site].owner = w.residents[2].account;
+    auto path = std::filesystem::temp_directory_path() / "mega-legacy-repair-payer.mdsave";
+    w.save(path);
+    auto loaded = World::load(path);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+    Money balance = loaded.accounts[loaded.dormAccount].balance;
+    rejects([&] { loaded.cancelConstruction(2, CrewContractKind::Repair, job); });
+    loaded.cancelConstruction(loaded.dormOwner, CrewContractKind::Repair, job);
+    require(loaded.accounts[loaded.dormAccount].balance == balance + loaded.repairs[job].budget,
+            "The current facility owner received somebody else's repair refund");
+    loaded.validate();
+  });
   test("A replacement repairer recovers dropped parts without charging a second purchase", [] {
     auto w = small();
     Id site = w.nearest(0, FacilityKind::Food), shop = w.nearest(0, FacilityKind::Workshop);
@@ -2633,6 +2655,13 @@ int main() {
                 w.residents[2].queuedAt == none && !w.facilities[f].demolished,
             "Construction did not safely clear the live business");
     rejects([&] { w.joinQueue(2, f); });
+    Money cash = w.accounts[w.dormAccount].balance;
+    Money escrow = w.accounts[w.projects[p].escrow].balance;
+    w.cancelConstruction(0, CrewContractKind::Facility, p);
+    require(w.facilities[f].open && !w.facilities[f].demolished &&
+                w.accounts[w.dormAccount].balance == cash + escrow &&
+                w.residents[2].queuedAt == none,
+            "Cancellation did not reopen service or preserve paid compensation");
     w.validate();
   });
   test("High-floor imports fly to a landing before a courier can collect them", [] {

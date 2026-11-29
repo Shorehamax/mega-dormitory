@@ -425,6 +425,13 @@ int main() {
     require(w.expansions[p].material != material &&
                 w.usableConstructionMaterials(w.expansions[p].material),
             "Replacement cargo did not originate at the workshop");
+    cash = w.accounts[escrow].balance;
+    Money payer = w.accounts[w.dormAccount].balance;
+    w.cancelConstruction(w.dormOwner, CrewContractKind::Expansion, p);
+    require(w.expansions[p].cancelled && w.floorPlans[0].width == 640 &&
+                w.accounts[w.dormAccount].balance == payer + cash &&
+                w.items[w.expansions[p].material].reservedAt == none,
+            "Cancelling expansion did not preserve the original slab and settle unspent escrow");
     w.validate();
   });
   test("A damaged delivered facility crate holds the crew until a funded replacement arrives", [] {
@@ -436,14 +443,15 @@ int main() {
     Id contract = w.assignCrewContract(2, team, CrewContractKind::Facility, id);
     supplyRenovation(w, id);
     Id damaged = p.materialItem;
-    w.items[damaged].durability = .15f;
     attend(w, contract);
+    w.items[damaged].durability = .15f;
     double work = p.remaining;
     Money cash = w.accounts[p.escrow].balance;
     w.time += 60;
     w.crewContractTick();
     w.workProject(id, 60);
     require(p.remaining == work && w.accounts[p.escrow].balance == cash &&
+                w.crewContracts[contract].attendance.empty() &&
                 p.blocked == "structure.error.replacement_materials",
             "A supplied crew worked or was paid after its crate was damaged");
     rejects([&] { w.replaceConstructionMaterials(3, CrewContractKind::Facility, id, 10000); });
@@ -456,6 +464,78 @@ int main() {
     w.workProject(id, 60);
     require(p.materialsDelivered && p.materialItem != damaged && p.remaining < work,
             "Physically delivered replacement did not resume the original job");
+    w.validate();
+  });
+  test("Cancelling funded facility work drops usable cargo and pays one physical buyback", [] {
+    auto w = small();
+    rich(w);
+    Id id = w.commissionFacility(w.dormOwner, FacilityKind::Toilet, 0, {70, 0, 100}, 1);
+    auto &p = w.projects[id];
+    Id team = crew(w, p.source);
+    Id contract = w.assignCrewContract(2, team, CrewContractKind::Facility, id);
+    place(w, 2, w.facilities[p.source].pos);
+    w.collectMaterials(2, id);
+    Id material = p.materialItem;
+    Vec3 dropped{100, 0, 100};
+    place(w, 2, dropped);
+    double remaining = p.remaining;
+    rejects([&] { w.topUpConstruction(3, CrewContractKind::Facility, id, 15000); });
+    Money beforeTopUp = w.accounts[p.escrow].balance;
+    w.topUpConstruction(w.dormOwner, CrewContractKind::Facility, id, 15000);
+    require(w.accounts[p.escrow].balance == beforeTopUp + 15000 && p.remaining == remaining,
+            "A top-up did not transfer just the additional funds");
+    Money payer = w.accounts[w.dormAccount].balance;
+    Money unspent = w.accounts[p.escrow].balance;
+    int stock = w.facilities[p.source].stock;
+    rejects([&] { w.cancelConstruction(3, CrewContractKind::Facility, id); });
+    w.cancelConstruction(w.dormOwner, CrewContractKind::Facility, id);
+    require(p.cancelled && p.remaining == remaining && w.facilities[p.facility].demolished &&
+                !w.crewContracts[contract].active && p.worker == none &&
+                w.accounts[w.dormAccount].balance == payer + unspent &&
+                w.accounts[p.escrow].balance == 0 && w.residents[2].carrying == none &&
+                length(w.items[material].pos - dropped) < .01f,
+            "Cancellation altered progress, retained the crew, or lost refundable money or cargo");
+    rejects([&] { w.cancelConstruction(w.dormOwner, CrewContractKind::Facility, id); });
+    auto file = std::filesystem::temp_directory_path() / "mega-construction-salvage.mdsave";
+    w.save(file);
+    auto loaded = World::load(file);
+    std::filesystem::remove(file);
+    std::filesystem::remove(file.string() + ".meta.json");
+    place(loaded, 3, dropped + Vec3{8, 0, 0});
+    rejects([&] { loaded.collectConstructionSalvage(3, CrewContractKind::Facility, id); });
+    place(loaded, 3, dropped);
+    loaded.collectConstructionSalvage(3, CrewContractKind::Facility, id);
+    rejects([&] { loaded.returnConstructionSalvage(3, CrewContractKind::Facility, id); });
+    place(loaded, 3, loaded.facilities[p.source].pos);
+    Money beforeBuyback = loaded.accounts[w.dormAccount].balance;
+    loaded.returnConstructionSalvage(3, CrewContractKind::Facility, id);
+    require(loaded.facilities[p.source].stock == stock + p.materials &&
+                loaded.items[material].consumed &&
+                loaded.accounts[w.dormAccount].balance == beforeBuyback + 20000 * p.materials,
+            "Physical return did not restore stock and settle the buyback");
+    rejects([&] { loaded.returnConstructionSalvage(3, CrewContractKind::Facility, id); });
+    loaded.validate();
+  });
+  test("Cancelled housing and repair contracts leave their original assets unchanged", [] {
+    auto w = small();
+    rich(w);
+    auto payer = w.dormAccount;
+    auto actor = w.dormOwner;
+    Id bed = w.commissionBed(actor, 0, {70, 0, 100});
+    Id site = w.nearestAt({0, 0, 0}, FacilityKind::Food);
+    w.facilities[site].manager = actor;
+    w.facilities[site].owner = payer;
+    w.facilities[site].condition = .5f;
+    Id repair = w.requestRepair(actor, site);
+    auto cash = w.accounts[payer].balance;
+    auto refund = w.accounts[w.housingWorks[bed].escrow].balance +
+                  w.accounts[w.repairs[repair].escrow].balance;
+    w.cancelConstruction(actor, CrewContractKind::Housing, bed);
+    w.cancelConstruction(actor, CrewContractKind::Repair, repair);
+    require(w.housingWorks[bed].cancelled && !w.housing[w.housingWorks[bed].home].active &&
+                w.repairs[repair].cancelled && w.facilities[site].condition == .5f &&
+                w.accounts[payer].balance == cash + refund,
+            "Cancellation built a home, repaired the business, or misdirected a refund");
     w.validate();
   });
   test("Material delivery at clock-off remains delivered without unpaid construction", [] {
