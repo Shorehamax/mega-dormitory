@@ -1,0 +1,22 @@
+{
+  "recorded": "2026-11-29",
+  "task": "M06.1",
+  "code_predecessor": "e2ee1906073f96d5152e9d0bae2b50935c04b11b",
+  "installed_executable_sha256": "8cd43001c48fb6e6fe5c665dc29e12968b100c9a436ae54cdb17e1f53541279c",
+  "coverage": [
+    "Renovation and demolition notices show the property, floor and the affected resident's offer. Acceptances, refusals and counteroffers are saved. Automatic residents assess a revised amount; a manual resident's answer is still required.",
+    "Funding rejects a changed facility title or a change in which bed a tenant leases, even when the set of participants is unchanged. The previous owner and leaseholders do not bind successors. Reissuing a stale notice clears its responses; rejection never closes service or debits escrow.",
+    "Test coverage includes save/reload of a refusal, a renewed notice and eventual funding, a same-floor lease change, and automatic notice renewal for an inherited business with a disputed demolition proposal."
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(world_invariants|cooperative_construction_contracts|flexible_construction|browser_migration_and_personal_items|personal_estates_and_inheritance|company_capital_and_expansion|multilingual_ui|localization_catalogues|vulkan_partial_slab|vulkan_company_playthrough|vulkan_personal_estates)$' -j 4",
+      "result": "11/11 pass, including the existing successor-consent test and the new title, lease, and disputed-inheritance scenarios."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-slab-work --lang fr --width 1000 --height 720 --capture <path>",
+      "result": "Installed resources verified. French construction replay completed the paid slab cut and exact rebuild with physical crew attendance."
+    }
+  ],
+  "next": "M06.1 remains open: connect the notice workflow to separate owner buyout, tenant compensation and workplace lease claims, and reconcile housing responses with relocation."
+}

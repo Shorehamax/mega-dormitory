@@ -26,6 +26,10 @@
     {
       "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-crew --lang fr --width 1000 --height 720 --capture <path>",
       "coverage": "Installed resources verified. Inspected the localized planner quote, lead's workshop destination and helper's walking and start controls. The manual helper reached the assigned position and earned wages. The completed facility became usable and retained the payer's title. Maximum helper movement per frame: 0.721 m."
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^(cooperative_construction_contracts|flexible_construction)$' -j 2",
+      "coverage": "Both suites passed, including the manual foreman takeover and interrupted-lead regressions."
     }
   ],
   "next": "M06.1 — finish notices, buyouts, counteroffers, relocation and dispute state."

@@ -445,6 +445,61 @@ void World::submitVideo(Id id, const std::vector<int> &clips) {
   v.submitted = true;
   log("video.submitted", v.worker, id);
 }
+static std::map<Id, Id> projectTenancies(const World &w, int floor) {
+  std::map<Id, Id> tenancies;
+  auto homes = w.floorHomes.find(floor);
+  if (homes == w.floorHomes.end())
+    return tenancies;
+  for (Id id : homes->second) {
+    const auto &h = w.housing[id];
+    if (h.active && h.tenant != none && w.residents[h.tenant].alive && w.residents[h.tenant].present)
+      tenancies.emplace(id, h.tenant);
+  }
+  return tenancies;
+}
+static std::set<Id> projectParties(const World &w, const Project &p,
+                                 const std::map<Id, Id> &tenancies) {
+  std::set<Id> parties;
+  for (const auto &entry : tenancies)
+    parties.insert(entry.second);
+  const auto &f = w.facilities[p.facility];
+  if (f.owner == w.dormAccount || f.owner == w.residents[p.owner].account ||
+      w.directsCompany(p.owner, w.companyForAccount(f.owner), true))
+    return parties;
+  auto notify = [&](Id resident) {
+    if (resident != none && w.residents[resident].alive && w.residents[resident].present)
+      parties.insert(resident);
+  };
+  Id company = w.companyForAccount(f.owner);
+  if (company != none)
+    notify(w.companyController(company));
+  else
+    for (const auto &resident : w.residents)
+      if (resident.account == f.owner) {
+        notify(resident.id);
+        break;
+      }
+  notify(f.manager);
+  return parties;
+}
+bool World::projectNoticeCurrent(Id id) const {
+  const auto &p = projects.at(id);
+  const auto &f = facilities[p.facility];
+  auto tenancies = projectTenancies(*this, f.floor);
+  return (p.noticedTitle == none ||
+          (p.noticedTitle == f.owner && p.noticedTenancies == tenancies)) &&
+         p.affected == projectParties(*this, p, tenancies);
+}
+void World::issueProjectNotice(Project &p) {
+  const auto &f = facilities[p.facility];
+  p.noticedTitle = f.owner;
+  p.noticedTenancies = projectTenancies(*this, f.floor);
+  p.affected = projectParties(*this, p, p.noticedTenancies);
+  p.compensation = Money(p.affected.size()) * p.offer;
+  p.consented.clear();
+  p.refused.clear();
+  p.demands.clear();
+}
 Id World::proposeProject(Id owner, Id fid, bool demolition, Money budget) {
   auto &r = residents.at(owner);
   auto &f = facilities.at(fid);
@@ -477,28 +532,84 @@ Id World::proposeProject(Id owner, Id fid, bool demolition, Money budget) {
   p.materials = demolition ? 0 : 1;
   p.escrow = account("Construction escrow");
   p.state = ProjectState::AwaitingConsent;
-  for (auto &h : housing)
-    if (h.active && h.floor == f.floor && h.tenant != none)
-      p.affected.insert(h.tenant);
-  if (!owns && f.owner != dormAccount) {
-    for (auto &resident : residents)
-      if (resident.account == f.owner)
-        p.affected.insert(resident.id);
-  }
-  // A dorm manager cannot bypass a private business owner's consent.
-  if (!owns && f.owner != dormAccount && f.manager != none)
-    p.affected.insert(f.manager);
-  p.compensation = Money(p.affected.size()) * 5000;
+  issueProjectNotice(p);
   projects.push_back(p);
   log("construction.proposed", owner, p.id);
   return p.id;
 }
 void World::consentProject(Id id, Id resident) {
+  replyProjectNotice(id, resident, true);
+}
+void World::replyProjectNotice(Id id, Id resident, bool accepts) {
   auto &p = projects.at(id);
   if (p.state != ProjectState::AwaitingConsent || !p.affected.contains(resident) ||
       !residents.at(resident).alive || !residents.at(resident).present)
-    throw std::runtime_error("No outstanding consent for this resident");
-  p.consented.insert(resident);
+    throw std::runtime_error("structure.error.permission");
+  if (!projectNoticeCurrent(id))
+    throw std::runtime_error("build.notice_changed");
+  if (p.noticedTitle == none) {
+    p.noticedTitle = facilities[p.facility].owner;
+    p.noticedTenancies = projectTenancies(*this, facilities[p.facility].floor);
+  }
+  if (accepts) {
+    p.consented.insert(resident);
+    p.refused.erase(resident);
+  } else {
+    p.consented.erase(resident);
+    p.refused.insert(resident);
+  }
+}
+void World::counterProjectNotice(Id id, Id resident, Money demand) {
+  if (demand < 0 || demand > 1000000000)
+    throw std::runtime_error("structure.error.offer");
+  replyProjectNotice(id, resident, false);
+  projects[id].demands[resident] = demand;
+}
+void World::offerCompensation(Id owner, Id id, Money offer) {
+  auto &p = projects.at(id);
+  const auto &r = residents.at(owner);
+  const auto &f = facilities[p.facility];
+  if (p.owner != owner || !r.alive || !r.present || p.state != ProjectState::AwaitingConsent ||
+      (owner != dormOwner && f.owner != r.account &&
+       !directsCompany(owner, companyForAccount(f.owner), true)) ||
+      offer < p.offer || offer > 1000000000)
+    throw std::runtime_error("structure.error.offer");
+  if (!projectNoticeCurrent(id)) {
+    issueProjectNotice(p);
+  } else {
+    if (p.noticedTitle == none) {
+      p.noticedTitle = f.owner;
+      p.noticedTenancies = projectTenancies(*this, f.floor);
+    }
+    if (offer > p.offer)
+      p.refused.clear();
+  }
+  p.offer = offer;
+  p.compensation = offer * Money(p.affected.size());
+  for (Id who : p.affected) {
+    const auto &party = residents[who];
+    if (who == player || !party.automatic || p.consented.contains(who) || !party.alive ||
+        !party.present)
+      continue;
+    Money required = 5000 + Money(party.aggression * 15000);
+    Id home = residentHomes[who];
+    if (home != none)
+      required += housing[home].rent * 3;
+    if (f.owner == party.account || (f.owner != dormAccount && f.manager == who) ||
+        directsCompany(who, companyForAccount(f.owner), true))
+      required = std::max(required, std::max(Money(2000000), f.askingPrice));
+    auto demand = p.demands.find(who);
+    if (demand != p.demands.end())
+      required = std::max(required, demand->second);
+    if (offer >= required) {
+      p.consented.insert(who);
+      p.refused.erase(who);
+    } else {
+      p.refused.insert(who);
+      p.demands[who] = std::min(required, Money(1000000000));
+    }
+  }
+  log("construction.offer", owner, id);
 }
 Id World::projectPayer(Id id) const {
   const auto &p = projects.at(id);
@@ -513,8 +624,16 @@ Id World::projectPayer(Id id) const {
 }
 void World::fundProject(Id id, Id owner) {
   auto &p = projects.at(id);
-  if (p.owner != owner || p.state != ProjectState::AwaitingConsent || p.consented != p.affected)
+  const auto &proposer = residents.at(owner);
+  if (p.owner != owner || !proposer.alive || !proposer.present ||
+      p.state != ProjectState::AwaitingConsent || p.consented != p.affected)
     throw std::runtime_error("All affected occupants must consent");
+  if (!projectNoticeCurrent(id))
+    throw std::runtime_error("build.notice_changed");
+  const auto &facility = facilities[p.facility];
+  if (owner != dormOwner && facility.owner != proposer.account &&
+      !directsCompany(owner, companyForAccount(facility.owner), true))
+    throw std::runtime_error("structure.error.permission");
   if (activeFires.contains(p.facility))
     throw std::runtime_error("Construction must wait until the fire and smoke are cleared");
   if (leasedWorkspaces.contains(p.facility) || storageFacilityBusy(p.facility))

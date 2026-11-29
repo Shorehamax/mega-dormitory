@@ -883,6 +883,10 @@ struct Project {
   Id payer = none;
   bool cancelled = false;
   int openBeforeDemolition = -1;
+  Id noticedTitle = none;
+  std::map<Id, Id> noticedTenancies;
+  std::set<Id> refused;
+  std::map<Id, Money> demands;
   bool requiresMaterials() const { return newConstruction || materials > 0; }
   bool supplied() const { return !requiresMaterials() || materialsDelivered; }
 };
@@ -1590,7 +1594,15 @@ public:
   void invalidateGeometry(int floor);
   Id proposeProject(Id, Id, bool, Money);
   void consentProject(Id, Id);
+  void replyProjectNotice(Id project, Id resident, bool accepts);
+  void counterProjectNotice(Id project, Id resident, Money demand);
+  bool projectNoticeCurrent(Id project) const;
   void offerCompensation(Id owner, Id project, Money perResident);
+
+private:
+  void issueProjectNotice(Project &project);
+
+public:
   Id projectPayer(Id project) const;
   Money dormValuation() const;
   void listDorm(Id owner, Money price);

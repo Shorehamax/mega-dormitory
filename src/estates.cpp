@@ -216,14 +216,17 @@ void World::acceptEstate(Id actor, Id id) {
     if (lease.landlord == source)
       lease.landlord = destination;
   for (auto &p : projects) {
-    if (p.state == ProjectState::AwaitingConsent && p.affected.erase(e.deceased)) {
-      if (personalFacilities.contains(p.facility))
-        p.affected.insert(actor);
-      p.consented.erase(e.deceased);
-      p.compensation = Money(p.affected.size()) * p.offer;
-    }
-    if (p.owner == e.deceased && personalFacilities.contains(p.facility))
+    bool inherited = personalFacilities.contains(p.facility);
+    if (p.owner == e.deceased && inherited)
       p.owner = actor;
+    if (p.state == ProjectState::AwaitingConsent) {
+      if (inherited) {
+        issueProjectNotice(p);
+      } else if (p.noticedTitle == none && p.affected.erase(e.deceased)) {
+        p.consented.erase(e.deceased);
+        p.compensation = Money(p.affected.size()) * p.offer;
+      }
+    }
     if (p.contractor == source)
       p.contractor = destination;
   }

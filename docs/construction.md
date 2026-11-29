@@ -77,6 +77,8 @@ For whole-floor removal and rebuilding, the crew works from a supported lower la
 
 ## Compensation and eviction
 
+Facility renovation and demolition proposals show a notice with the property, floor and each affected resident's compensation offer. The recipient can accept, decline or request a different amount. A change to the title, affected parties or occupied leases requires a new notice and new responses before any money moves or a service closes. When a business is inherited, the successor receives a fresh notice automatically.
+
 Housing-removal proposals track separate moving compensation, property-owner buyout, replacement bed and outstanding demands. Affected residents can accept, refuse or counteroffer. Revised offers require renewed consent. Automatic residents compare offers with their requirements; a person who owns and occupies the bed must agree to both rights. Ownership or tenancy changes invalidate the old agreement.
 
 Choose a replacement bed ID, or zero for the nearest available bed. Funding checks availability again, requires enough money for the work, buyout, compensation and first replacement rent, and settles old rent arrears from the compensation before paying the resident the remainder. Replacement housing is assigned without teleporting the tenant. Withdrawal before funding preserves the home and lease.

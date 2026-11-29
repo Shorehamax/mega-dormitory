@@ -332,6 +332,76 @@ int main() {
             "Budget not charged");
     conserved(w);
   });
+  test("Facility notices preserve counteroffers and require fresh consent after a title change", [] {
+    auto w = small();
+    Id proposer = w.dormOwner, former = 2, incoming = 3;
+    Id facility = w.nearest(0, FacilityKind::Food);
+    w.facilities[facility].owner = w.residents[former].account;
+    w.facilities[facility].manager = former;
+    Id id = w.proposeProject(proposer, facility, true, 100000);
+    w.counterProjectNotice(id, former, 35000);
+    auto file = std::filesystem::temp_directory_path() / "mega-dormitory-facility-notice.mdsave";
+    w.save(file);
+    auto loaded = World::load(file);
+    std::filesystem::remove(file);
+    std::filesystem::remove(file.string() + ".meta.json");
+    auto &notice = loaded.projects[id];
+    require(notice.refused.contains(former) && notice.demands.at(former) == 35000 &&
+                !notice.consented.contains(former),
+            "A reload lost a refusal or counteroffer");
+    rejects([&] { loaded.fundProject(id, proposer); });
+    loaded.offerCompensation(proposer, id, 35000);
+    require(!notice.consented.contains(former), "A higher offer bypassed a manual response");
+    for (Id occupant : notice.affected)
+      loaded.consentProject(id, occupant);
+    loaded.facilities[facility].owner = loaded.residents[incoming].account;
+    loaded.facilities[facility].manager = incoming;
+    Money funds = loaded.accounts[loaded.dormAccount].balance;
+    rejects([&] { loaded.fundProject(id, proposer); });
+    require(loaded.accounts[loaded.dormAccount].balance == funds &&
+                loaded.facilities[facility].open,
+            "A stale title triggered payments or closed the business");
+    loaded.offerCompensation(proposer, id, notice.offer);
+    require(loaded.projectNoticeCurrent(id) && notice.affected.contains(incoming) &&
+                notice.consented.empty() && notice.demands.empty(),
+            "Renewed notice retained the previous title's responses");
+    for (Id occupant : notice.affected)
+      loaded.consentProject(id, occupant);
+    loaded.pay(0, loaded.dormAccount, notice.budget + notice.compensation, "test-construction-funds");
+    loaded.fundProject(id, proposer);
+    require(notice.state == ProjectState::Funded, "Reissued and accepted notice could not be funded");
+    loaded.validate();
+  });
+  test("A change of lease on the same floor invalidates accepted facility notices", [] {
+    auto w = small();
+    Id facility = w.nearest(0, FacilityKind::Food);
+    Id proposer = w.dormOwner;
+    auto floor = w.facilities[facility].floor;
+    Id oldHome = none, replacement = none;
+    for (Id home : w.floorHomes.at(floor)) {
+      if (w.housing[home].active && w.housing[home].tenant != none && oldHome == none)
+        oldHome = home;
+      else if (w.housing[home].active && w.housing[home].tenant == none)
+        replacement = home;
+    }
+    require(oldHome != none && replacement != none, "Fixture needs two separate homes");
+    w.facilities[facility].owner = w.dormAccount;
+    Id id = w.proposeProject(proposer, facility, false, 100000);
+    for (Id occupant : w.projects[id].affected)
+      w.consentProject(id, occupant);
+    Id tenant = w.housing[oldHome].tenant;
+    w.housing[oldHome].tenant = none;
+    w.housing[replacement].tenant = tenant;
+    w.residentHomes[tenant] = replacement;
+    require(w.projects[id].affected.contains(tenant) && !w.projectNoticeCurrent(id),
+            "An unchanged list of people concealed a new lease");
+    rejects([&] { w.fundProject(id, proposer); });
+    w.offerCompensation(proposer, id, w.projects[id].offer);
+    require(w.projects[id].noticedTenancies.at(replacement) == tenant &&
+                w.projects[id].consented.empty(),
+            "Renewing a lease notice inherited the previous consent");
+    w.validate();
+  });
   test("Only a real builder at the site progresses work", [] {
     auto w = small();
     w.dormOwner = 0;

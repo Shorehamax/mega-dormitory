@@ -26,7 +26,7 @@
   "current": {
     "milestone": "M06",
     "task": "M06.1",
-    "next_action": "Add persistent refusal and counteroffer records to facility proposals, then verify that ownership or tenancy changes require updated notices and consent."
+    "next_action": "Extend facility notices to separate owner buyout, tenant compensation and workplace lease claims; reconcile housing responses with actual relocation."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1091,7 +1091,9 @@
           "id": "M06.1",
           "title": "Finish notices, owner buyouts, tenant compensation, counteroffers, relocation and dispute state for every affected title/lease.",
           "done": false,
-          "evidence": []
+          "evidence": [
+            "docs/evidence/facility-displacement-notice-verification.json: saved facility refusals and counteroffers, stale-title and moved-lease holds, and renewed notice after inheritance."
+          ]
         },
         {
           "id": "M06.2",

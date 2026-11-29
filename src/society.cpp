@@ -931,8 +931,9 @@ void World::validate() const {
       throw std::runtime_error("Invalid incident");
   for (const auto &p : projects) {
     if (!residentValid(p.owner) || !facilityValid(p.facility) || !accountValid(p.escrow) ||
-        (p.worker != none && !residentValid(p.worker)) ||
-        (p.payer != none && !accountValid(p.payer)) ||
+         (p.worker != none && !residentValid(p.worker)) ||
+         (p.payer != none && !accountValid(p.payer)) ||
+         (p.noticedTitle != none && !accountValid(p.noticedTitle)) ||
         (p.source != none && !facilityValid(p.source)) || p.blocked.size() > 128 ||
         (p.cancelled && (p.state != ProjectState::Completed || p.worker != none ||
                          accounts[p.escrow].balance != 0)) ||
@@ -946,6 +947,18 @@ void World::validate() const {
     for (Id id : p.affected)
       if (!residentValid(id))
         throw std::runtime_error("Invalid compensation recipient");
+    for (Id who : p.consented)
+      if (!p.affected.contains(who))
+        throw std::runtime_error("Invalid construction consent");
+    for (Id who : p.refused)
+      if (!p.affected.contains(who) || p.consented.contains(who))
+        throw std::runtime_error("Invalid construction refusal");
+    for (const auto &[who, demand] : p.demands)
+      if (!p.affected.contains(who) || demand < 0 || demand > 1000000000)
+        throw std::runtime_error("Invalid construction counteroffer");
+    for (const auto &[home, tenant] : p.noticedTenancies)
+      if (home < 0 || std::size_t(home) >= housing.size() || !p.affected.contains(tenant))
+        throw std::runtime_error("Invalid construction notice tenancy");
   }
   for (auto &o : orders)
     if (!residentValid(o.buyer) || (o.courier != none && !residentValid(o.courier)) ||

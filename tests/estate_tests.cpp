@@ -145,6 +145,28 @@ int main() {
     rejects([&] { w.collectBelonging(2, i); });
     w.validate();
   });
+  test("An inherited facility reissues a disputed demolition notice to its new owner", [] {
+    auto w = small();
+    w.dormOwner = 0;
+    Id former = 3, heir = 2;
+    auto &facility = w.facilities[0];
+    facility.owner = w.residents[former].account;
+    facility.manager = former;
+    Id project = w.proposeProject(w.dormOwner, facility.id, true, 100000);
+    w.counterProjectNotice(project, former, 45000);
+    Id estate = death(w, former, heir);
+    mature(w);
+    require(w.projects[project].demands.at(former) == 45000,
+            "The dispute was discarded before the title changed");
+    w.acceptEstate(heir, estate);
+    require(facility.owner == w.residents[heir].account && w.projectNoticeCurrent(project) &&
+                w.projects[project].affected.contains(heir) &&
+                !w.projects[project].consented.contains(heir) &&
+                !w.projects[project].demands.contains(former),
+            "The new notice was not addressed to the current title holder");
+    rejects([&] { w.fundProject(project, w.dormOwner); });
+    w.validate();
+  });
   test("Occupied housing, vehicles and personal businesses keep real occupants", [] {
     auto w = small();
     Id source = w.residents[0].account, dest = w.residents[2].account;

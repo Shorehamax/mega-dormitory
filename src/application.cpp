@@ -250,6 +250,7 @@ public:
   std::optional<RepairDraft> repairDraft;
   bool structuralOpen = false, wallDoor = true;
   std::string wallAngle = "0", wallLength = "8", relocationCounter = "50000";
+  std::string projectCounter = "50000";
   std::string doorWidth = "1.6", doorOffset = "0";
   std::string slabWidth = "8", slabDepth = "8";
   bool slabPlanning = false;
@@ -5607,9 +5608,24 @@ public:
         y += 27;
       }
       if (p.state == ProjectState::AwaitingConsent) {
+        const auto &facility = w.facilities[p.facility];
+        auto key = std::to_string(p.id);
+        y = ui.wrap(x, y, width,
+                    t("build.notice") + " · " + t(facilityKey(facility.kind)) + " #" +
+                        std::to_string(facility.id + 1) + " · " + t("status.floor") + " " +
+                        std::to_string(facility.floor + 1),
+                    15, hex(0xe0bc76)) + 8;
         y = constructionQuoteSummary(x, y, width,
                                      {w.projectPayer(p.id), p.source, p.budget, 0, p.materials,
-                                      p.remaining, w.facilities[p.facility].pos});
+                                      p.remaining, facility.pos});
+        if (!w.projectNoticeCurrent(p.id)) {
+          y = ui.wrap(x, y, width, t("build.notice_changed"), 13, hex(0xd9a081)) + 8;
+          if (p.owner == w.player &&
+              ui.button("renewProjectNotice" + key, {x, y, width, 32}, t("build.renew_notice")))
+            act([&] { w.offerCompensation(w.player, p.id, p.offer); });
+          y += 40;
+          continue;
+        }
         y = ui.wrap(x, y, width, t("build.compensation_total") + " · " + money(p.compensation), 13,
                     hex(0x9fb6ba)) + 9;
         ui.text(x, y,
@@ -5617,16 +5633,54 @@ public:
                     std::to_string(p.affected.size()),
                 13, hex(0x9fb6ba));
         y += 28;
-        if (p.affected.contains(w.player) && !p.consented.contains(w.player) &&
-            ui.button("consent" + std::to_string(p.id), {x, y, width, 32}, t("build.consent_yes")))
-          act([&] { w.consentProject(p.id, w.player); });
-        y += 38;
-        if (p.owner == w.player && ui.button("offer" + std::to_string(p.id), {x, y, width, 32},
-                                             t("build.offer") + " · " + money(p.offer * 2)))
-          act([&] { w.offerCompensation(w.player, p.id, p.offer * 2); });
-        y += 40;
+        if (p.affected.contains(w.player)) {
+          y = ui.wrap(x, y, width, t("build.notice_offer") + " · " + money(p.offer), 13,
+                      hex(0xb9cfc4)) + 8;
+          if (!p.consented.contains(w.player)) {
+            if (ui.button("consent" + key, {x, y, width, 32}, t("build.consent_yes")))
+              act([&] { w.consentProject(p.id, w.player); });
+            y += 38;
+          }
+          if (p.refused.contains(w.player))
+            y = ui.wrap(x, y, width, t("build.notice_refused"), 13, hex(0xd9a081)) + 8;
+          else {
+            if (ui.button("refuseProjectNotice" + key, {x, y, width, 32}, t("build.refuse_offer")))
+              act([&] { w.replyProjectNotice(p.id, w.player, false); });
+            y += 38;
+          }
+          if (auto demand = p.demands.find(w.player); demand != p.demands.end())
+            y = ui.wrap(x, y, width, t("structure.counter") + " · " + money(demand->second),
+                        13, hex(0xb9cfc4)) + 8;
+          ui.input("counterProjectNotice" + key, {x, y, width, 32}, projectCounter, true);
+          y += 38;
+          if (ui.button("sendProjectCounter" + key, {x, y, width, 32}, t("structure.counter")))
+            act([&] {
+              std::size_t end = 0;
+              auto amount = std::stoll(projectCounter, &end);
+              if (end != projectCounter.size())
+                throw std::runtime_error("structure.error.offer");
+              w.counterProjectNotice(p.id, w.player, amount);
+            });
+          y += 40;
+        }
+        if (p.owner == w.player) {
+          Money revised = std::min(p.offer * 2, Money(1000000000));
+          for (Id who : p.refused) {
+            std::string detail = w.displayName(who, locale.language) + " · " + t("build.notice_refused");
+            if (auto demand = p.demands.find(who); demand != p.demands.end()) {
+              detail += " · " + money(demand->second);
+              revised = std::max(revised, demand->second);
+            }
+            y = ui.wrap(x, y, width, detail, 13, hex(0xd9a081)) + 8;
+          }
+          if (revised > p.offer) {
+            if (ui.button("offer" + key, {x, y, width, 32}, t("build.offer") + " · " + money(revised)))
+              act([&] { w.offerCompensation(w.player, p.id, revised); });
+            y += 40;
+          }
+        }
         if (p.owner == w.player &&
-            ui.button("fund" + std::to_string(p.id), {x, y, width, 32}, t("build.fund")))
+            ui.button("fund" + key, {x, y, width, 32}, t("build.fund")))
           act([&] { w.fundProject(p.id, w.player); });
         y += 40;
       }

@@ -186,7 +186,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Project, id, owner, facility, wo
                                                 consented, demolition, offer, newConstruction,
                                                 materialsDelivered, materialItem, source,
                                                 contractor, materials, workAt, blocked, payer,
-                                                cancelled, openBeforeDemolition)
+                                                cancelled, openBeforeDemolition, noticedTitle,
+                                                noticedTenancies, refused, demands)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HousingWork, id, actor, payer, contractor, workshop,
                                                 worker, home, escrow, material, replacement, kind,
                                                 state, budget, offer, floor, width, depth, site,

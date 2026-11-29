@@ -77,28 +77,6 @@ void World::seizeDorm(Id claimant) {
       other.happiness = std::max(0.f, other.happiness - .12f);
   // Existing crimes, victims and warden responses survive a change of ownership.
 }
-void World::offerCompensation(Id owner, Id id, Money offer) {
-  auto &p = projects.at(id);
-  if (p.owner != owner || p.state != ProjectState::AwaitingConsent || offer < p.offer ||
-      offer > 1000000000)
-    throw std::runtime_error("Only the proposer may increase an outstanding compensation offer");
-  p.offer = offer;
-  p.compensation = offer * Money(p.affected.size());
-  for (Id who : p.affected)
-    if (who != player && residents[who].automatic && residents[who].alive &&
-        residents[who].present) {
-      Money required = 5000 + Money(residents[who].aggression * 15000);
-      Id home = residentHomes[who];
-      if (home != none)
-        required += housing[home].rent * 3;
-      const auto &f = facilities[p.facility];
-      if (f.owner == residents[who].account || (f.owner != dormAccount && f.manager == who))
-        required = std::max(required, std::max(Money(2000000), f.askingPrice));
-      if (offer >= required)
-        consentProject(id, who);
-    }
-  log("construction.offer", owner, id);
-}
 void World::governanceTick() {
   int day = int(time / 86400);
   if (day <= governance.reviewedDay)
