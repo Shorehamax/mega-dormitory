@@ -24,11 +24,13 @@ Id World::report(CrimeKind kind, Id offender, Id victim, bool threat, bool publi
   c.lastKnown = c.pos;
   c.seenAt = published ? time : -1;
   c.reportedAt = published ? time : -1;
+  c.evictionWork = homeEvictionConflict(offender, victim);
   incidents.push_back(c);
   if (published)
     log(kind == CrimeKind::Murder         ? "crime.murder"
         : kind == CrimeKind::QueueCutting ? "crime.queue_cut"
         : kind == CrimeKind::Theft        ? "crime.theft"
+        : kind == CrimeKind::ForcedEviction ? "housing.eviction_started"
                                           : "crime.violence",
         offender, victim);
   return c.id;
@@ -119,6 +121,7 @@ void World::combatHit(Id attacker, Id victim, bool lethal, float reach) {
     kill(victim, attacker, justified);
     return;
   }
+  recordEvictionHarm(attacker, victim, damage, false);
   if (!helpless && chooseSocial(victim, attacker, ChoiceKind::Surrender).willing)
     surrender(victim);
 }
@@ -126,6 +129,7 @@ void World::surrender(Id id) {
   auto &r = residents.at(id);
   if (!r.alive || !r.present)
     throw std::runtime_error("Resident unavailable");
+  Id eviction = homeEvictionConflict(r.opponent, id);
   stopPersonalUse(id);
   r.pos = position(id);
   r.route.clear();
@@ -134,6 +138,14 @@ void World::surrender(Id id) {
   clockOut(id);
   r.surrendered = true;
   r.surrenderUntil = time + 900;
+  if (eviction != none) {
+    auto &p = housingWorks[eviction];
+    const auto &incident = incidents[p.evictionIncident];
+    if (p.state == ProjectState::AwaitingConsent && r.opponent == p.actor &&
+        incident.offender == p.actor && incident.victim == id && !incident.resolved &&
+        p.refused.contains(id))
+      p.evictionYieldUntil = r.surrenderUntil;
+  }
   r.activity = Activity::Surrendered;
   r.task = TaskKind::None;
   if (r.opponent != none) {
@@ -277,6 +289,7 @@ void World::kill(Id id, Id killer, bool justified) {
   auto &r = residents.at(id);
   if (!r.alive)
     return;
+  recordEvictionHarm(killer, id, 0, true);
   r.pos = position(id);
   LooseBody momentum;
   if (auto found = looseBodies.find(id); found != looseBodies.end())
@@ -403,9 +416,12 @@ void World::applyFall(Id id, float speed, Id pusher, bool justified) {
     return;
   float damage = fallDamage(speed);
   r.health -= damage;
-  if (r.health <= 0)
+  if (r.health <= 0) {
     kill(id, pusher, justified);
-  else if (pusher != none && damage > 0 && !justified &&
+    return;
+  }
+  recordEvictionHarm(pusher, id, damage, false);
+  if (pusher != none && damage > 0 && !justified &&
            std::none_of(incidents.begin(), incidents.end(), [&](const Incident &c) {
              return !c.resolved && c.offender == pusher && c.victim == id &&
                     c.kind == CrimeKind::Assault;
@@ -826,6 +842,22 @@ void World::validate() const {
                          (p.escrow != none &&
                           (!accountValid(p.escrow) || accounts[p.escrow].balance != 0)))))
       throw std::runtime_error("Invalid relocation offer");
+    if (!std::isfinite(p.evictionYieldUntil) || p.evictionYieldUntil < -1 ||
+        (p.evictionIncident == none && (p.evictionYieldUntil != -1 || !p.evictionHarm.empty())) ||
+        (p.evictionIncident != none &&
+         (p.kind != HousingWorkKind::RemoveBed || p.evictionIncident < 0 ||
+          std::size_t(p.evictionIncident) >= incidents.size() ||
+          incidents[p.evictionIncident].kind != CrimeKind::ForcedEviction ||
+          incidents[p.evictionIncident].evictionWork != p.id)))
+      throw std::runtime_error("Invalid eviction case");
+    std::set<std::pair<Id, Id>> harmPairs;
+    for (const auto &harm : p.evictionHarm)
+      if (!residentValid(harm.actor) || !residentValid(harm.victim) || harm.actor == harm.victim ||
+          !std::isfinite(harm.at) || harm.at < 0 || harm.at > time ||
+          !std::isfinite(harm.injury) || harm.injury < 0 || (!harm.fatal && harm.injury == 0) ||
+          (harm.fatal && residents[harm.victim].alive) ||
+          !harmPairs.emplace(harm.actor, harm.victim).second)
+        throw std::runtime_error("Invalid eviction harm");
     for (auto [who, demand] : p.demands)
       if (!residentValid(who) || demand < 0 || demand > 1000000000)
         throw std::runtime_error("Invalid relocation demand");

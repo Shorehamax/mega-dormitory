@@ -404,7 +404,7 @@ void World::validateCommunication() const {
         (info.kind == InformationKind::Trade && info.detail > int(ItemKind::RiceCooker)) ||
         (info.kind == InformationKind::Help && info.detail > 2) ||
         ((info.kind == InformationKind::Witness || info.kind == InformationKind::Threat) &&
-         info.detail > int(CrimeKind::Obstruction)))
+          info.detail > int(CrimeKind::ForcedEviction)))
       throw std::runtime_error("Invalid information record");
   };
   for (const auto &[actor, notes] : residentInformation) {

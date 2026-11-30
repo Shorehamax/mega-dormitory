@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M06.3** — Connect a resisted in-game eviction to a physical enforcement response and a persistent record of responsibility; keep work on hold until the site clears.
+**M06.4** — Connect displacement to reputation, happiness, migration, interrupted possessions and businesses, and contractor scheduling.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **6 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -358,7 +358,8 @@ Gate 3 evidence: Saved replacement, cancellation, one-time buyback and completed
   - Evidence: docs/evidence/displacement-clearance-verification.json: notice and voluntary return for protected locker leases, a replacement address and physical relocation resumption after reload.
 - [x] **M06.2** Fund compensation and replacement housing before ordinary work, preserving debts and genuine refusal rights.
   - Evidence: docs/evidence/displacement-funding-verification.json: rechecked replacement lease terms and reachable housing before funding, clearance before paid work, and preserved debt recipients across title transfers.
-- [ ] **M06.3** Make forced eviction require actual enforcement, physical clearance and responsibility for resistance, injury or death.
+- [x] **M06.3** Make forced eviction require actual enforcement, physical clearance and responsibility for resistance, injury or death.
+  - Evidence: docs/evidence/resisted-eviction-verification.json: on-site demand and case-specific surrender, witnessed warden response, persistent casualty responsibility, and a hold until physical clearance.
 - [ ] **M06.4** Connect displacement to reputation, happiness, migration, interrupted possessions/businesses and contractor scheduling.
 
 **Gate — all must pass**
@@ -1063,3 +1064,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-28** — Completed M05.3: damaged cargo holds, payer-funded replacement and top-ups, refunds, and physical salvage. M05.4 continues with playable planner, foreman and worker actions.
 - **2026-11-29** — Completed M05.4 and the M05 gate: Work exposes funded contracts and crew actions, interrupted leads can be replaced without a second crate, and the installed replay opens the facility under the payer's title. M06.1 continues with displacement notices and negotiation.
 - **2026-11-30** — Completed M06.1 and M06.2: persistent compensation and buyout terms, voluntary workplace and locker clearance, resumable physical moves, replacement checks before payment, and preserved debts. Next is M06.3, the in-game enforcement and responsibility workflow.
+- **2026-11-30** — Completed M06.3: forced relocation requires a response to an on-site demand, reports dispatch wardens, and violence and clearance survive save/reload. M06.4 connects displacement to social and operating consequences.

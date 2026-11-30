@@ -1480,7 +1480,7 @@ public:
     y += 42;
     static const char *kinds[] = {"security.queue",      "security.assault", "security.excessive",
                                   "security.murder",     "security.theft",   "security.escape",
-                                  "security.obstruction"};
+                                  "security.obstruction", "security.eviction"};
     for (int n = securityPage * 8; n < std::min(int(visible.size()), securityPage * 8 + 8); ++n) {
       Id id = visible[n];
       const auto &c = w.incidents[id];
@@ -2224,7 +2224,7 @@ public:
     } else {
       static const char *crimes[] = {
           "security.queue", "security.assault", "security.excessive",  "security.murder",
-          "security.theft", "security.escape",  "security.obstruction"};
+          "security.theft", "security.escape",  "security.obstruction", "security.eviction"};
       text += t(crimes[info.detail]) + " · #" + std::to_string(info.subject + 1) + " · " +
               (info.suspect == none ? t("info.unidentified")
                                     : world->displayName(info.suspect, locale.language));
@@ -5256,6 +5256,65 @@ public:
                        t("status.floor") + " " + std::to_string(world->housing[bed].floor + 1),
                    13, hex(0xb9cfc4)) + 8;
   }
+  float homeEvictionPanel(float x, float y, float width, const HousingWork &job, bool current) {
+    auto &w = *world;
+    Id tenant = w.housing[job.home].tenant;
+    bool planner = w.player == job.actor;
+    auto key = std::to_string(job.id);
+    const auto *incident = job.evictionIncident == none ? nullptr : &w.incidents[job.evictionIncident];
+    if (incident && (planner || incident->victim == w.player)) {
+      y = ui.wrap(x, y, width,
+                  t("security.eviction") + " #" + std::to_string(incident->id + 1) + " · " +
+                      t(incident->resolved ? "security.closed"
+                        : incident->reported ? "security.reported_state" : "security.unreported"),
+                  13, hex(0xd9a081)) + 8;
+      for (const auto &harm : job.evictionHarm)
+        if (harm.actor == w.player || harm.victim == w.player)
+          y = ui.wrap(x, y, width,
+                      t(harm.fatal ? "housing.eviction_death" : "housing.eviction_injury") + " · " +
+                          w.displayName(harm.victim, locale.language) + " · " +
+                          w.displayName(harm.actor, locale.language),
+                      13, hex(0xd9a081)) + 8;
+    }
+    if (!current || job.state != ProjectState::AwaitingConsent || tenant == none ||
+        !job.refused.contains(tenant))
+      return y;
+    bool active = incident && !incident->resolved &&
+                  incident->offender == job.actor && incident->victim == tenant;
+    if (planner) {
+      y = ui.wrap(x, y, width, t("housing.force_warning"), 13, hex(0xd9a081)) + 8;
+      if (ui.button("walkEviction" + key, {x, y, width, 32}, t("action.walk")))
+        act([&] {
+          w.travel(w.player, w.accessible(job.site + Vec3{1.5f, 0, 0}), TaskKind::None, none);
+          paused = false;
+        });
+      y += 38;
+      if (w.homeEvictionReady(job.id)) {
+        if (ui.button("forceRemoval" + key, {x, y, width, 32}, t("housing.force")))
+          act([&] { w.fundHomeRemoval(w.player, job.id, true); });
+        y += 38;
+      } else {
+        if (active)
+          y = ui.wrap(x, y, width, t("housing.eviction_pending"), 13, hex(0xd9a081)) + 8;
+        if (ui.button("beginEviction" + key, {x, y, width, 32}, t("housing.eviction_demand")))
+          act([&] { w.beginHomeEviction(w.player, job.id); });
+        y += 38;
+      }
+    }
+    if (active && w.player == tenant) {
+      if (job.evictionYieldUntil <= w.time) {
+        if (ui.button("yieldEviction" + key, {x, y, width, 32}, t("housing.eviction_yield")))
+          act([&] { w.yieldHomeEviction(w.player, job.id); });
+        y += 38;
+      }
+      if (!incident->reported) {
+        if (ui.button("reportEviction" + key, {x, y, width, 32}, t("security.file")))
+          act([&] { w.fileCrimeReport(w.player, incident->id); });
+        y += 38;
+      }
+    }
+    return y;
+  }
   float managementPanel(float x, float y, float width) {
     auto &w = *world;
     if (reviewingStructure())
@@ -5293,9 +5352,12 @@ public:
     }
     for (auto &job : w.housingWorks)
       if ((job.state != ProjectState::Completed ||
+           (job.evictionIncident != none &&
+            (job.actor == w.player || w.incidents[job.evictionIncident].victim == w.player)) ||
            (job.offeredTenant == w.player && w.homeRelocationPending(job.id)) ||
            (job.cancelled && w.usableConstructionMaterials(job.material))) &&
           (job.floor == currentFloor || job.actor == w.player || job.worker == w.player ||
+           (job.evictionIncident != none && w.incidents[job.evictionIncident].victim == w.player) ||
            (job.offeredTenant == w.player && w.homeRelocationPending(job.id)) ||
            (job.kind == HousingWorkKind::RemoveBed && job.state == ProjectState::AwaitingConsent &&
             (w.housing[job.home].tenant == w.player ||
@@ -5372,6 +5434,7 @@ public:
                           w.displayName(who, locale.language) + " · " + t("structure.counter") +
                               " " + money(demand),
                           13, hex(0xe0bc76)) + 10;
+          y = homeEvictionPanel(x, y, width, job, current);
           if (job.actor == w.player) {
             auto [input, fresh] = relocationInputs.try_emplace(job.id);
             if (fresh)
@@ -5402,16 +5465,10 @@ public:
                                      t("build.fund")))
               act([&] { w.fundHomeRemoval(w.player, job.id); });
             y += 40;
-            if (home.tenant != none && w.residents[home.tenant].surrendered &&
-                !job.consented.contains(home.tenant)) {
-              y = ui.wrap(x, y, width, t("housing.force_warning"), 13, hex(0xd9a081)) + 10;
-              if (ui.button("forceRemoval" + std::to_string(job.id), {x, y, width, 32},
-                            t("housing.force")))
-                act([&] { w.fundHomeRemoval(w.player, job.id, true); });
-              y += 40;
-            }
           }
         } else {
+          if (job.evictionIncident != none)
+            y = homeEvictionPanel(x, y, width, job, false);
           if (job.replacement != none && (job.actor == w.player || job.offeredTenant == w.player)) {
             y = housingRelocationAddress(x, y, width, job.replacement);
             if (w.homeRelocationPending(job.id)) {
@@ -5427,6 +5484,8 @@ public:
               }
             }
           }
+          if (job.state == ProjectState::Completed)
+            continue;
           ui.text(x, y,
                   std::to_string(int(100 * (1 - job.remaining / job.total))) + "% · " +
                       t(job.supplied ? "build.materials_ready" : "build.materials_wait"),
@@ -10183,6 +10242,49 @@ int runApplication(int argc, char **argv) {
         app.speed = 1;
         std::cout << "CROWD PLAYTEST: controlled resident pressed by sixteen actual approaching "
                      "pedestrians\n";
+      } else if (panel == "eviction") {
+        auto &w = *app.world;
+        Id planner = w.player, tenant = 4, guard = 7;
+        w.dormOwner = planner;
+        Id home = w.residentHomes[tenant];
+        w.housing[home].owner = w.dormAccount;
+        Vec3 site = w.homePosition(home);
+        auto place = [&](Id who, Vec3 at) {
+          auto &r = w.residents[who];
+          w.leaveQueue(who);
+          w.clockOut(who);
+          w.stopWalking(who);
+          w.crowd.erase(who);
+          r.pos = w.accessible(at);
+          r.automatic = false;
+          r.activity = Activity::Idle;
+          r.age = 30;
+          w.lives[who].born = w.time - r.age * 31536000.;
+        };
+        place(tenant, site + Vec3{0, 0, 1.2f});
+        place(planner, site + Vec3{1.4f, 0, 1.2f});
+        place(guard, site + Vec3{6, 0, 2});
+        w.chooseJob(guard, Role::Warden, w.nearestAt(site, FacilityKind::Jail));
+        Id work = w.proposeHomeRemoval(planner, home, 100000);
+        w.replyHomeRemoval(tenant, work, false);
+        w.beginHomeEviction(planner, work);
+        Id incident = w.housingWorks[work].evictionIncident;
+        w.wardenRespond(guard);
+        if (!w.canEnforce(w.incidents[incident]) || w.residents[guard].route.empty() ||
+            w.homeEvictionReady(work) || w.housing[home].tenant != tenant)
+          throw std::runtime_error("The resisted eviction did not preserve the lease and dispatch an officer");
+        w.validate();
+        app.selected = guard;
+        app.setFirstPerson(false);
+        app.currentFloor = w.housing[home].floor;
+        app.cameraFocus = site;
+        app.distance = 10;
+        app.pitch = .3f;
+        app.drawerOpen = true;
+        app.drawerSlide = 1;
+        app.tab = 0;
+        app.securityScreen = true;
+        std::cout << "EVICTION DEMO: witnessed dispute, active tenant lease, officer on foot\n";
       } else if (panel == "security-play") {
         auto &w = *app.world;
         auto place = [&](Id id, Vec3 at) {

@@ -143,7 +143,9 @@ enum class TaskKind {
   DependentWalk,
   GuardianSuccession
 };
-enum class CrimeKind { QueueCutting, Assault, ExcessiveForce, Murder, Theft, Escape, Obstruction };
+enum class CrimeKind {
+  QueueCutting, Assault, ExcessiveForce, Murder, Theft, Escape, Obstruction, ForcedEviction
+};
 enum class ProjectState { Proposed, AwaitingConsent, Funded, Working, Completed, Disputed };
 struct Config {
   int floors = 2000;
@@ -868,6 +870,7 @@ struct Incident {
   Vec3 scene{};
   bool sceneLocated = false;
   bool remoteProperty = false;
+  Id evictionWork = none;
 };
 struct Project {
   Id id = none, owner = none, facility = none, worker = none, escrow = none;
@@ -895,6 +898,12 @@ struct Project {
   bool supplied() const { return !requiresMaterials() || materialsDelivered; }
 };
 enum class HousingWorkKind { BuildBed, RemoveBed, AddFloor };
+struct EvictionHarm {
+  Id actor = none, victim = none;
+  double at = 0;
+  float injury = 0;
+  bool fatal = false;
+};
 struct HousingWork {
   static constexpr int materialUnits = 4;
   Id id = none, actor = none, payer = none, contractor = none, workshop = none, worker = none,
@@ -911,6 +920,9 @@ struct HousingWork {
   Id replacementOwner = none;
   Money replacementRent = -1;
   bool relocationArrived = false;
+  Id evictionIncident = none;
+  double evictionYieldUntil = -1;
+  std::vector<EvictionHarm> evictionHarm;
   std::map<Id, Money> demands;
   std::set<Id> refused;
   std::set<Id> consented;
@@ -1418,6 +1430,11 @@ public:
   bool homeRelocationPending(Id work) const;
   void resumeHomeRelocation(Id resident, Id work);
   bool homeRemovalWaitingForTenant(Id work) const;
+  void beginHomeEviction(Id actor, Id work);
+  void yieldHomeEviction(Id resident, Id work);
+  bool homeEvictionReady(Id work) const;
+  Id homeEvictionConflict(Id actor, Id victim) const;
+  void recordEvictionHarm(Id actor, Id victim, float injury, bool fatal);
   void cancelHomeRemoval(Id actor, Id work);
   Layout layout(int floor = 1) const;
   Id proposeRoad(Id actor, RoadKind kind, int from, int to, Vec3 pos, float length = 24);

@@ -123,6 +123,120 @@ bool World::homeRemovalNoticeCurrent(Id id) const {
   return next.active && next.tenant == none && next.owner == p.replacementOwner &&
          next.rent == p.replacementRent;
 }
+namespace {
+bool atDisputedHome(const World &w, const HousingWork &p, Id tenant) {
+  if (tenant == none || tenant == p.actor)
+    return false;
+  const auto &actor = w.residents[p.actor];
+  const auto &renter = w.residents[tenant];
+  if (!actor.alive || !actor.present || actor.age < 18 || actor.surrendered ||
+      actor.activity == Activity::Sleeping || !renter.alive || !renter.present ||
+      renter.activity == Activity::Sleeping || w.inCustody(p.actor) || w.inCustody(tenant) ||
+      actor.lift != none || actor.vehicle != none || actor.ambulance != none ||
+      renter.lift != none || renter.vehicle != none || renter.ambulance != none ||
+      actor.carriedBy != none || renter.carriedBy != none ||
+      w.looseBodies.contains(p.actor) || w.looseBodies.contains(tenant) ||
+      w.climbing(p.actor) || w.climbing(tenant) ||
+      (actor.opponent != none && actor.opponent != tenant) ||
+      (renter.opponent != none && renter.opponent != p.actor) ||
+      std::abs(w.position(p.actor).y - p.site.y) > .45f ||
+      std::abs(w.position(tenant).y - p.site.y) > .45f ||
+      !w.near(p.actor, p.site, 4) || !w.near(tenant, p.site, 4) ||
+      !w.near(p.actor, w.position(tenant), 2.5f))
+    return false;
+  Vec3 eye{0, 1.4f, 0};
+  return w.lineOfSight(w.position(p.actor) + eye, w.position(tenant) + eye);
+}
+} // namespace
+void World::beginHomeEviction(Id actor, Id id) {
+  auto &p = housingWorks.at(id);
+  if (p.actor != actor || p.state != ProjectState::AwaitingConsent ||
+      !homeRemovalNoticeCurrent(id))
+    throw std::runtime_error("structure.error.permission");
+  const auto &home = housing[p.home];
+  Id tenant = home.tenant;
+  if ((actor != dormOwner && home.owner != residents[actor].account) ||
+      !p.refused.contains(tenant) || !atDisputedHome(*this, p, tenant))
+    throw std::runtime_error("housing.eviction_meet");
+  Id incident = none;
+  if (p.evictionIncident != none) {
+    const auto &prior = incidents[p.evictionIncident];
+    if (!prior.resolved && prior.offender == actor && prior.victim == tenant)
+      incident = prior.id;
+  }
+  if (incident == none) {
+    incident = recordCrime(CrimeKind::ForcedEviction, actor, tenant, true);
+    incidents[incident].evictionWork = id;
+    p.evictionIncident = incident;
+    p.evictionYieldUntil = -1;
+    log("housing.eviction_started", actor, tenant);
+  } else if (p.evictionYieldUntil > time) {
+    throw std::runtime_error("housing.eviction_pending");
+  }
+  if (tenant != player && residents[tenant].automatic &&
+      chooseSocial(tenant, actor, ChoiceKind::Surrender, incident).willing)
+    yieldHomeEviction(tenant, id);
+}
+void World::yieldHomeEviction(Id tenant, Id id) {
+  auto &p = housingWorks.at(id);
+  if (p.state != ProjectState::AwaitingConsent || !homeRemovalNoticeCurrent(id) ||
+      p.evictionIncident == none || !p.refused.contains(tenant) ||
+      housing[p.home].tenant != tenant || !atDisputedHome(*this, p, tenant))
+    throw std::runtime_error("housing.eviction_meet");
+  const auto &incident = incidents[p.evictionIncident];
+  if (incident.resolved || incident.offender != p.actor || incident.victim != tenant ||
+      p.evictionYieldUntil > time)
+    throw std::runtime_error("housing.eviction_meet");
+  surrender(tenant);
+  p.evictionYieldUntil = residents[tenant].surrenderUntil;
+  log("housing.eviction_yielded", tenant, p.actor);
+}
+bool World::homeEvictionReady(Id id) const {
+  const auto &p = housingWorks.at(id);
+  if (p.state != ProjectState::AwaitingConsent || p.evictionIncident == none ||
+      p.evictionYieldUntil <= time || !homeRemovalNoticeCurrent(id))
+    return false;
+  const auto &incident = incidents[p.evictionIncident];
+  Id tenant = housing[p.home].tenant;
+  if (incident.resolved || incident.offender != p.actor || incident.victim != tenant ||
+      !p.refused.contains(tenant) || !atDisputedHome(*this, p, tenant))
+    return false;
+  const auto &renter = residents[tenant];
+  return renter.surrendered && renter.activity == Activity::Surrendered &&
+         renter.surrenderUntil == p.evictionYieldUntil;
+}
+Id World::homeEvictionConflict(Id actor, Id victim) const {
+  if (actor == none || victim == none || actor == victim)
+    return none;
+  for (const auto &p : housingWorks) {
+    if (p.evictionIncident == none || p.cancelled || p.state == ProjectState::Completed)
+      continue;
+    const auto &incident = incidents[p.evictionIncident];
+    auto involved = [&](Id who) {
+      return who == incident.offender || who == incident.victim || who == incident.warden;
+    };
+    if (involved(actor) && involved(victim) &&
+        (near(actor, p.site, 5) || near(victim, p.site, 5)))
+      return p.id;
+  }
+  return none;
+}
+void World::recordEvictionHarm(Id actor, Id victim, float injury, bool fatal) {
+  Id id = homeEvictionConflict(actor, victim);
+  if (id == none || (!fatal && injury <= 0))
+    return;
+  auto &harm = housingWorks[id].evictionHarm;
+  auto prior = std::find_if(harm.begin(), harm.end(), [&](const EvictionHarm &entry) {
+    return entry.actor == actor && entry.victim == victim;
+  });
+  if (prior == harm.end()) {
+    harm.push_back({actor, victim, time, injury, fatal});
+  } else {
+    prior->at = time;
+    prior->injury += injury;
+    prior->fatal = prior->fatal || fatal;
+  }
+}
 void World::fundHomeRemoval(Id actor, Id id, bool force) {
   auto &p = housingWorks.at(id);
   if (p.kind != HousingWorkKind::RemoveBed)
@@ -139,12 +253,11 @@ void World::fundHomeRemoval(Id actor, Id id, bool force) {
     if (r.account == h.owner && r.alive && r.present && !p.consented.contains(r.id))
       throw std::runtime_error("Property owner has not accepted the buyout");
   Id tenant = h.tenant, replacement = none;
+  if (force && !homeEvictionReady(id))
+    throw std::runtime_error("housing.eviction_requires_yield");
   if (tenant != none && residents[tenant].alive && residents[tenant].present) {
-    if (!p.consented.contains(tenant)) {
-      if (!force || !near(actor, position(tenant), 2.5f) || !residents[tenant].surrendered)
-        throw std::runtime_error(
-            "Tenant has not accepted relocation; force requires physical confrontation");
-    }
+    if (!p.consented.contains(tenant) && !force)
+      throw std::runtime_error("housing.eviction_requires_consent");
     auto reachable = [&](Id bed) {
       const auto &next = housing.at(bed);
       Vec3 destination = homePosition(bed);
@@ -208,9 +321,12 @@ void World::fundHomeRemoval(Id actor, Id id, bool force) {
     residents[tenant].home = next.floor;
   } else if (tenant != none)
     residentHomes[tenant] = none;
-  if (force && tenant != none && !p.consented.contains(tenant)) {
-    report(CrimeKind::Theft, actor, tenant, true);
-    residents[tenant].happiness = std::max(0.f, residents[tenant].happiness - .3f);
+  if (force) {
+    auto &renter = residents[tenant];
+    renter.happiness = std::max(0.f, renter.happiness - .3f);
+    renter.surrendered = false;
+    renter.surrenderUntil = 0;
+    renter.activity = Activity::Idle;
   }
   h.owner = p.payer;
   h.tenant = none;
@@ -249,9 +365,20 @@ void World::resumeHomeRelocation(Id resident, Id id) {
 }
 bool World::homeRemovalWaitingForTenant(Id id) const {
   const auto &p = housingWorks.at(id);
-  return p.kind == HousingWorkKind::RemoveBed && p.offeredTenant != none &&
-         residents[p.offeredTenant].alive && residents[p.offeredTenant].present &&
-         near(p.offeredTenant, p.site, 1.3f);
+  if (p.kind != HousingWorkKind::RemoveBed)
+    return false;
+  if (p.offeredTenant != none && residents[p.offeredTenant].alive &&
+      residents[p.offeredTenant].present && near(p.offeredTenant, p.site, 1.3f))
+    return true;
+  if (p.evictionIncident == none)
+    return false;
+  return std::any_of(remains.begin(), remains.end(), [&](const Remains &body) {
+    if (body.cremated || body.lost || body.storage != none || body.ambulance != none ||
+        body.lift != none)
+      return false;
+    Vec3 at = body.carrier == none ? body.pos : position(body.carrier);
+    return length(at - p.site) < 1.5f;
+  });
 }
 
 void World::replyHomeRemoval(Id resident, Id id, bool accept) {
@@ -271,6 +398,8 @@ void World::replyHomeRemoval(Id resident, Id id, bool accept) {
     p.consented.erase(resident);
     p.refused.insert(resident);
   }
+  if (resident == h.tenant)
+    p.evictionYieldUntil = -1;
 }
 void World::counterHomeRemoval(Id resident, Id id, Money demand) {
   if (demand < 0 || demand > 1000000000)
@@ -310,6 +439,7 @@ void World::reviseHomeRemoval(Id actor, Id id, Money tenantOffer, Money ownerOff
   p.replacement = replacement;
   p.replacementOwner = replacement == none ? none : housing[replacement].owner;
   p.replacementRent = replacement == none ? -1 : housing[replacement].rent;
+  p.evictionYieldUntil = -1;
   p.consented.clear();
   p.refused.clear();
   for (const auto &r : residents) {

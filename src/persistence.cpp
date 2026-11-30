@@ -180,7 +180,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Incident, id, offender, victim, 
                                                 time, resolved, threat, reported, inspected,
                                                 discovered, suspect, item, reporter, confidence,
                                                 lastKnown, seenAt, reportedAt, witnesses,
-                                                searchAfter, scene, sceneLocated, remoteProperty)
+                                                searchAfter, scene, sceneLocated, remoteProperty,
+                                                evictionWork)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Project, id, owner, facility, worker, escrow, state,
                                                 budget, spent, compensation, remaining, affected,
                                                 consented, demolition, offer, newConstruction,
@@ -190,13 +191,15 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Project, id, owner, facility, wo
                                                 noticedTenancies, refused, demands, ownerBuyout,
                                                 noticedLease, leaseRepresentative, leaseOffer,
                                                 leaseDemand, leaseAccepted, leaseRefused)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(EvictionHarm, actor, victim, at, injury, fatal)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HousingWork, id, actor, payer, contractor, workshop,
                                                 worker, home, escrow, material, replacement, kind,
                                                 state, budget, offer, floor, width, depth, site,
                                                 remaining, total, workedAt, supplied, forced,
                                                 consented, cancelled, ownerOffer, demands, refused,
                                                 offeredOwner, offeredTenant, blocked, movingDemand,
-                                                relocationArrived, replacementOwner, replacementRent)
+                                                relocationArrived, replacementOwner, replacementRent,
+                                                evictionIncident, evictionYieldUntil, evictionHarm)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Governance, askingPrice, successor, retiring,
                                                 reviewedDay)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(VideoJob, id, worker, client, employer, escrow, timeline, score,

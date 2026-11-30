@@ -522,7 +522,8 @@ void World::securityTick() {
       c.warden = none;
     if (c.resolved)
       continue;
-    if (c.kind == CrimeKind::Theft && !c.reported && residents[c.victim].alive &&
+    if ((c.kind == CrimeKind::Theft || c.kind == CrimeKind::ForcedEviction) &&
+        !c.reported && residents[c.victim].alive &&
         residents[c.victim].present && residents[c.victim].activity != Activity::Sleeping &&
         residents[c.victim].automatic && (!c.remoteProperty || near(c.victim, c.pos, 4))) {
       try {
@@ -663,7 +664,10 @@ void World::validateSecurity() const {
   auto facility = [&](Id id) { return id >= 0 && std::size_t(id) < facilities.size(); };
   for (std::size_t n = 0; n < incidents.size(); ++n) {
     const auto &c = incidents[n];
-    if (c.id != Id(n) || int(c.kind) < 0 || int(c.kind) > int(CrimeKind::Obstruction) ||
+    if (c.id != Id(n) || int(c.kind) < 0 || int(c.kind) > int(CrimeKind::ForcedEviction) ||
+        (c.evictionWork != none && (c.evictionWork < 0 ||
+                                    std::size_t(c.evictionWork) >= housingWorks.size() ||
+                                    housingWorks[c.evictionWork].kind != HousingWorkKind::RemoveBed)) ||
         !resident(c.offender) || !resident(c.victim) ||
         (c.suspect != none && !resident(c.suspect)) ||
         (c.reporter != none && !resident(c.reporter)) ||

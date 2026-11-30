@@ -78,6 +78,15 @@ static void place(World &w, Id id, Vec3 p) {
   r.task = TaskKind::None;
   w.crowd.erase(id);
 }
+static Id disputedBed(World &w, Id tenant) {
+  Id id = w.residentHomes[tenant];
+  auto &home = w.housing[id];
+  home.owner = w.dormAccount;
+  home.custom = true;
+  home.location = {70, home.floor * 3.f, 100};
+  w.invalidateGeometry(home.floor);
+  return id;
+}
 
 static Id workshop(World &w) {
   for (auto &f : w.facilities)
@@ -938,24 +947,107 @@ int main() {
     std::filesystem::remove(path.string() + ".meta.json");
     std::filesystem::remove(path.string() + ".bak");
   });
-  test(
-      "Forced relocation requires actual confrontation and preserves compensation and consequences",
-      [] {
-        auto w = small();
-        rich(w);
-        Id home = w.residentHomes[4];
-        Id p = w.proposeHomeRemoval(w.dormOwner, home, 100000);
-        w.replyHomeRemoval(4, p, false);
-        rejects([&] { w.fundHomeRemoval(w.dormOwner, p, true); });
-        w.residents[4].surrendered = true;
-        rejects([&] { w.fundHomeRemoval(w.dormOwner, p, true); });
-        place(w, w.dormOwner, w.position(4) + Vec3{1, 0, 0});
-        auto cash = w.accounts[w.residents[4].account].balance;
-        w.fundHomeRemoval(w.dormOwner, p, true);
-        require(w.accounts[w.residents[4].account].balance == cash + 100000 &&
-                    !w.incidents.empty() && w.housingWorks[p].forced,
-                "Forced displacement escaped payment or consequences");
-      });
+  test("A specific response at the disputed home is required for forced relocation", [] {
+    auto w = small();
+    rich(w);
+    Id tenant = 4, planner = w.dormOwner, home = disputedBed(w, tenant);
+    w.residents[planner].age = 30;
+    w.lives[planner].born = w.time - w.residents[planner].age * 31536000.;
+    Id id = w.proposeHomeRemoval(planner, home, 100000);
+    auto &p = w.housingWorks[id];
+    w.replyHomeRemoval(tenant, id, false);
+    rejects([&] { w.beginHomeEviction(planner, id); });
+    place(w, tenant, p.site + Vec3{0, 3, 1.2f});
+    place(w, planner, p.site + Vec3{1.4f, 3, 1.2f});
+    rejects([&] { w.beginHomeEviction(planner, id); });
+    place(w, tenant, p.site + Vec3{0, 0, 1.2f});
+    place(w, planner, p.site + Vec3{1.4f, 0, 1.2f});
+    w.surrender(tenant);
+    rejects([&] { w.fundHomeRemoval(planner, id, true); });
+    require(w.lineOfSight(w.position(planner) + Vec3{0, 1.4f, 0},
+                          w.position(tenant) + Vec3{0, 1.4f, 0}),
+            "Eviction fixture put an obstacle between the two residents");
+    w.beginHomeEviction(planner, id);
+    Id incident = p.evictionIncident;
+    require(incident != none && w.incidents[incident].evictionWork == id &&
+                !w.incidents[incident].reported && !w.incidents[incident].witnesses.empty(),
+            "The attempt needs real testimony rather than an automatic warrant");
+    auto cases = w.incidents.size();
+    w.beginHomeEviction(planner, id);
+    require(p.evictionIncident == incident && w.incidents.size() == cases,
+            "Repeating the on-site demand created a duplicate case");
+    rejects([&] { w.fundHomeRemoval(planner, id, true); });
+    require(p.escrow == none && w.housing[home].tenant == tenant,
+            "While the tenant resists, the lease and funds must stay in place");
+    w.yieldHomeEviction(tenant, id);
+    require(w.homeEvictionReady(id) && !p.consented.contains(tenant),
+            "Yielding was treated as ordinary consent");
+    auto cash = w.accounts[w.residents[tenant].account].balance;
+    w.fundHomeRemoval(planner, id, true);
+    require(w.accounts[w.residents[tenant].account].balance == cash + 100000 && p.forced &&
+                p.evictionIncident == incident && w.homeRelocationPending(id) &&
+                !w.residents[tenant].surrendered && w.housing[home].active,
+            "Forced displacement escaped payment, lost its case, or skipped physical departure");
+    w.validate();
+  });
+  test("A witnessed eviction dispute dispatches a warden and preserves its casualty", [] {
+    auto w = small();
+    rich(w);
+    Id tenant = 4, planner = w.dormOwner, guard = 7, home = disputedBed(w, tenant);
+    w.residents[planner].age = 30;
+    w.lives[planner].born = w.time - w.residents[planner].age * 31536000.;
+    Id id = w.proposeHomeRemoval(planner, home, 100000);
+    auto &p = w.housingWorks[id];
+    w.replyHomeRemoval(tenant, id, false);
+    place(w, tenant, p.site + Vec3{0, 0, 1.2f});
+    place(w, planner, p.site + Vec3{1.4f, 0, 1.2f});
+    place(w, guard, p.site + Vec3{6, 0, 2});
+    w.chooseJob(guard, Role::Warden, w.nearestAt(p.site, FacilityKind::Jail));
+    w.beginHomeEviction(planner, id);
+    Id incident = p.evictionIncident;
+    require(w.incidents[incident].reported && w.incidents[incident].suspect == planner &&
+                w.hasWarrant(planner) && !w.hasWarrant(tenant),
+            "A warden should respond to the witnessed demand, not the tenant's refusal");
+    w.wardenRespond(guard);
+    require(w.residents[guard].task == TaskKind::Investigate && !w.residents[guard].route.empty() &&
+                w.incidents[incident].warden == guard,
+            "The warden did not physically travel to the reported dispute");
+    w.residents[planner].strength = 60;
+    w.residents[tenant].health = 40;
+    w.attack(planner, tenant, false);
+    require(p.evictionHarm.size() == 1 && p.evictionHarm.front().injury > 0 &&
+                p.evictionHarm.front().actor == planner && !p.evictionHarm.front().fatal,
+            "Injury from the confrontation was not attributed");
+    w.time += 20;
+    w.attack(planner, tenant, true);
+    require(!w.residents[tenant].alive && p.evictionHarm.front().fatal &&
+                w.incidents.back().kind == CrimeKind::Murder &&
+                w.incidents.back().evictionWork == id && w.homeRemovalWaitingForTenant(id),
+            "Death lost the responsible actor or cleared the site");
+    rejects([&] { w.fundHomeRemoval(planner, id, true); });
+    require(p.escrow == none && w.housing[home].active,
+            "A casualty silently finalized the disputed project");
+    auto path = std::filesystem::temp_directory_path() / "mega-eviction-case.mdsave";
+    w.save(path);
+    auto loaded = World::load(path);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+    require(loaded.incidents[incident].warden == guard &&
+                loaded.housingWorks[id].evictionHarm.front().victim == tenant &&
+                loaded.housingWorks[id].evictionHarm.front().fatal &&
+                loaded.homeRemovalWaitingForTenant(id),
+            "Save/load lost enforcement, casualty history, or clearance");
+    Vec3 guardStart = loaded.position(guard);
+    loaded.advance(loaded.residents[guard].route.back().time - loaded.time + 2);
+    require(length(loaded.position(guard) - guardStart) > 2 &&
+                loaded.near(guard, loaded.position(planner), 2.5f),
+            "The officer did not reach the reported claimant on foot");
+    loaded.cancelHomeRemoval(planner, id);
+    require(loaded.incidents[incident].evictionWork == id &&
+                loaded.housingWorks[id].evictionHarm.front().fatal,
+            "Withdrawing the project erased the case");
+    loaded.validate();
+  });
   test("Manual residents cannot be conscripted into a crew and a player can voluntarily join", [] {
     auto w = small();
     rich(w);
