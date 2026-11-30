@@ -912,6 +912,7 @@ void World::structuralTick() {
         floorPlans[p.floor].deck = p.kind == StructuralKind::RestoreFloor;
         if (!floorPlans[p.floor].deck) {
           floorPlans[p.floor].openings.clear();
+          floorPlans[p.floor].slabIntegrity.clear();
           for (auto &f : facilities)
             if (f.kind == FacilityKind::Elevator)
               std::erase(f.stops, p.floor);
@@ -954,6 +955,7 @@ void World::structuralTick() {
 }
 
 void World::validateStructures() const {
+  validateStructuralIntegrity();
   auto ref = [](Id id, std::size_t size) { return id >= 0 && std::size_t(id) < size; };
   for (std::size_t i = 0; i < interiorWalls.size(); ++i) {
     const auto &w = interiorWalls[i];

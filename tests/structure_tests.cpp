@@ -177,6 +177,69 @@ static void finish(World &w, Id job) {
           "Physical crew did not finish");
 }
 int main() {
+  test("Unsafe slab sections reroute walking and failed sections open the same physical hole", [] {
+    auto w = small();
+    constexpr int floor = 5;
+    Vec3 start{68, 15, 100}, site{76, 15, 100}, finish{84, 15, 100};
+    require(w.clearPosition(site) && w.structuralDangerAt(site) == 0 &&
+                w.floorPath(start, finish).size() == 2,
+            "The fixture needs a healthy, unobstructed slab");
+    require(!w.damageSlab(0, {76, 0, 100}, 1) &&
+                !w.damageSlab(floor, {0, 15, 0}, 1),
+            "The entrance or existing shaft unexpectedly acquired slab damage");
+    require(w.damageSlab(floor, site, .7f) && w.clearPosition(site) &&
+                w.supportHeight(site, site.y) == site.y && w.structuralDangerAt(site) > .02f &&
+                w.fireDangerAt(site) == 0 && w.floorPath(start, finish).size() > 2,
+            "The unsafe section must still support weight while generating a walking detour");
+    Id resident = 7;
+    place(w, resident, site);
+    require(w.evacuate(resident) && w.residents[resident].task == TaskKind::Evacuate &&
+                w.structuralDangerAt(w.residents[resident].route.back().p) == 0,
+            "A resident standing on a warning section could not walk to safety");
+    auto before = w.position(resident);
+    require(w.damageSlab(floor, site, 1.f) && w.position(resident).x == before.x &&
+                w.position(resident).z == before.z && !w.clearPosition(site) &&
+                w.supportHeight(site, site.y) == site.y - 3 && w.fireOpening(floor, site),
+            "Failure must remove physical support without snapping a resident away");
+    auto layout = w.layout(floor);
+    auto slabs = layout.slabs(floor);
+    require(!supportedFootprint(layout, {site - Vec3{.5f, 0, .5f},
+                                         site + Vec3{.5f, 1, .5f}}, floor) &&
+                std::none_of(slabs.begin(), slabs.end(),
+                             [&](const Slab &piece) {
+                               return std::abs(site.x - piece.center.x) < piece.size.x / 2 &&
+                                      std::abs(site.z - piece.center.z) < piece.size.z / 2;
+                             }),
+            "A failed area was still accepted for construction or would still render solid");
+    Vec3 gallery{7, 15, 12};
+    require(w.damageSlab(floor, gallery, 1.f) &&
+                w.layout(floor).shaftRailSpans(1).size() == 2,
+            "The gallery kept a floating railing over its failed edge");
+    w.validate();
+  });
+  test("Slab and partition integrity survive saves and reject invalid state", [] {
+    auto w = small();
+    w.interiorWalls.push_back({0, w.dormAccount, 5, {68, 15, 87}, {68, 15, 93}, false, true});
+    Vec3 from{66, 16.4f, 90}, to{70, 16.4f, 90}, slab{76, 15, 100};
+    require(!w.lineOfSight(from, to) && w.damagePartition(0, .63f) && !w.lineOfSight(from, to) &&
+                w.damageSlab(5, slab, .7f),
+            "Unsafe elements should remain in place");
+    auto file = std::filesystem::temp_directory_path() / "mega-structural-integrity.mdsave";
+    w.save(file);
+    auto loaded = World::load(file);
+    std::filesystem::remove(file);
+    std::filesystem::remove(file.string() + ".meta.json");
+    require(loaded.interiorWalls[0].integrity == w.interiorWalls[0].integrity &&
+                loaded.floorPlans[5].slabIntegrity == w.floorPlans[5].slabIntegrity &&
+                loaded.structuralDangerAt(slab) == w.structuralDangerAt(slab),
+            "Reload lost damage or warnings");
+    require(loaded.damagePartition(0, 1) && loaded.lineOfSight(from, to) &&
+                !loaded.interiorWalls[0].active,
+            "A failed partition still blocked sight");
+    loaded.validate();
+    loaded.floorPlans[5].slabIntegrity[{900, 900}] = .1f;
+    rejects([&] { loaded.validate(); });
+  });
   test("Partition proposal is reversible and requires permission, supported space and funds", [] {
     auto w = small();
     Id p = partition(w);

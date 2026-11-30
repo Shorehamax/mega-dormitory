@@ -18,6 +18,7 @@ struct Layout {
   float width = 512, depth = 512;
   bool deck = true;
   std::vector<DeckCut> cuts;
+  std::vector<DeckCut> failures;
   float halfWidth() const { return version == 1 ? 21.f : width / 2; }
   float halfDepth() const { return version == 1 ? 17.f : depth / 2; }
   float shaftWidth() const { return version == 1 ? 3.8f : 6.f; }
@@ -46,6 +47,29 @@ struct Layout {
     p.z += p.z > 0 ? -1.5f : 1.5f;
     return p;
   }
+  std::vector<std::pair<float, float>> shaftRailSpans(int side, bool gate = false) const {
+    float edge = side * (shaftWidth() + .05f), depth = shaftDepth();
+    std::vector<std::pair<float, float>> spans = gate
+        ? std::vector<std::pair<float, float>>{{-depth, -1.6f}, {1.6f, depth}}
+        : std::vector<std::pair<float, float>>{{-depth, depth}};
+    for (const auto &cut : failures) {
+      if (edge < cut.x0 || edge > cut.x1)
+        continue;
+      std::vector<std::pair<float, float>> remaining;
+      for (auto [start, end] : spans) {
+        if (cut.z0 >= end || cut.z1 <= start) {
+          remaining.emplace_back(start, end);
+        } else {
+          if (start < cut.z0)
+            remaining.emplace_back(start, cut.z0);
+          if (cut.z1 < end)
+            remaining.emplace_back(cut.z1, end);
+        }
+      }
+      spans = std::move(remaining);
+    }
+    return spans;
+  }
   bool supported(Vec3 p) const {
     if (!deck)
       return false;
@@ -53,6 +77,9 @@ struct Layout {
       return false;
     for (const auto &cut : cuts)
       if (p.x > cut.x0 && p.x < cut.x1 && p.z > cut.z0 && p.z < cut.z1)
+        return false;
+    for (const auto &cut : failures)
+      if (p.x >= cut.x0 && p.x <= cut.x1 && p.z >= cut.z0 && p.z <= cut.z1)
         return false;
     if (p.y < .1f)
       return true;
@@ -89,7 +116,7 @@ struct Layout {
         add(1.9f, sw, 30.3f, 31.7f);
         add(-.5f, .5f, 30.3f, 31.7f);
       }
-    for (const auto &cut : cuts) {
+    auto subtract = [&](const DeckCut &cut) {
       std::vector<DeckCut> next;
       for (auto r : pieces) {
         float a = std::max(r.x0, cut.x0), b = std::min(r.x1, cut.x1), c = std::max(r.z0, cut.z0),
@@ -104,7 +131,11 @@ struct Layout {
             next.push_back(q);
       }
       pieces = std::move(next);
-    }
+    };
+    for (const auto &cut : cuts)
+      subtract(cut);
+    for (const auto &cut : failures)
+      subtract(cut);
     std::vector<Slab> out;
     for (auto r : pieces)
       out.push_back({{(r.x0 + r.x1) / 2, floor * 3.f - slabThickness / 2, (r.z0 + r.z1) / 2},
@@ -190,8 +221,9 @@ inline bool supportedFootprint(const Layout &layout, const Obstacle &plot, int f
           return false;
       }
   }
-  return std::none_of(layout.cuts.begin(), layout.cuts.end(),
-                      [&](const DeckCut &cut) { return covers(cut.x0, cut.x1, cut.z0, cut.z1); });
+  auto touches = [&](const DeckCut &cut) { return covers(cut.x0, cut.x1, cut.z0, cut.z1); };
+  return std::none_of(layout.cuts.begin(), layout.cuts.end(), touches) &&
+         std::none_of(layout.failures.begin(), layout.failures.end(), touches);
 }
 inline bool segmentHitsObstacle(Vec3 from, Vec3 to, const Obstacle &box, float margin = 0) {
   from = obstacleLocal(from, box);

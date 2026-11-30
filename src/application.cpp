@@ -126,6 +126,24 @@ static const char *encounterLabel(EncounterKind kind) {
   }
   return "social.greeting";
 }
+static Color integrityColor(float integrity) {
+  switch (structureCondition(integrity)) {
+  case StructureCondition::Sound: return hex(0x64787a);
+  case StructureCondition::Damaged: return hex(0xc79445);
+  case StructureCondition::Unsafe:
+  case StructureCondition::Failed: return hex(0xe36e49);
+  }
+  return hex(0x64787a);
+}
+static const char *integrityLabel(float integrity) {
+  switch (structureCondition(integrity)) {
+  case StructureCondition::Sound: return "structure.integrity_sound";
+  case StructureCondition::Damaged: return "structure.integrity_damaged";
+  case StructureCondition::Unsafe: return "structure.integrity_unsafe";
+  case StructureCondition::Failed: return "structure.integrity_failed";
+  }
+  return "structure.integrity_sound";
+}
 static std::string hoursLabel(double start, double duration) {
   char b[48];
   int a = int(start * 60) % 1440, z = int((start + duration) * 60) % 1440;
@@ -1234,7 +1252,7 @@ public:
               16, hex(0xa5cbb9));
       y += 30;
     }
-    if (w.dangerAt(w.position(w.player)) > .01f) {
+    if (w.fireDangerAt(w.position(w.player)) > .01f) {
       if (ui.button("evacuateNow", {x, y, width, 35}, t("fire.evacuate"), true))
         act([&] {
           if (!w.evacuate(w.player))
@@ -4667,6 +4685,40 @@ public:
       } else
         return structuralJobPanel(x, y + 40, width, w.structuralWorks[inspectedStructure]) + 16;
     }
+    const auto &floor = w.floorPlans[currentFloor];
+    y = ui.wrap(x, y, width, t("structure.integrity_title"), 15, hex(0xa5cbb9)) + 7;
+    auto inspect = [&](std::string key, std::string title, Vec3 at, float integrity) {
+      std::string text = title + " · " + t(integrityLabel(integrity)) + " · " +
+                         std::to_string(int(std::lround(integrity * 100))) + "%";
+      y = ui.wrap(x, y, width, text, 13, integrityColor(integrity)) + 5;
+      if (ui.button(key, {x, y, width, 29},
+                    t("structure.integrity_locate") + " · " + plotNumber(at.x) + " / " +
+                        plotNumber(at.z))) {
+        setFirstPerson(false);
+        currentFloor = int(std::round(at.y / 3));
+        cameraFocus = at;
+        observerHeight = 0;
+        distance = 14;
+        pitch = .62f;
+      }
+      y += 36;
+    };
+    for (const auto &[section, integrity] : floor.slabIntegrity) {
+      auto slab = slabSection(section.first, section.second);
+      inspect("inspectSlab" + std::to_string(section.first) + ":" + std::to_string(section.second),
+              t("structure.integrity_slab"),
+              {(slab.x0 + slab.x1) / 2, currentFloor * 3.f, (slab.z0 + slab.z1) / 2}, integrity);
+    }
+    bool wallDamage = false;
+    for (const auto &wall : w.interiorWalls)
+      if (wall.floor == currentFloor && wall.integrity < 1 && (wall.active || wall.integrity == 0)) {
+        inspect("inspectWall" + std::to_string(wall.id),
+                t("structure.partition") + " #" + std::to_string(wall.id + 1),
+                (wall.a + wall.b) * .5f, wall.integrity);
+        wallDamage = true;
+      }
+    if (floor.slabIntegrity.empty() && !wallDamage)
+      y = ui.wrap(x, y, width, t("structure.integrity_clear"), 13, hex(0x9fb4b7)) + 10;
     std::vector<Id> visiblePlans;
     for (const auto &job : w.structuralWorks)
       if (activeStructuralPlan(job) &&
@@ -6189,7 +6241,7 @@ public:
       glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
     }
     if (!w.activeFires.empty()) {
-      bool danger = w.dangerAt(w.position(selected)) > .04f;
+      bool danger = w.fireDangerAt(w.position(selected)) > .04f;
       if (ui.button("buildingAlarm", {20, 84, std::min(440.f, width - 40), 34},
                     t(w.smokeAt(w.position(selected)) > .03f ? "fire.smoke_warning"
                       : danger                               ? "fire.danger"
@@ -7226,8 +7278,7 @@ public:
       if (floor >= nearFirst && floor < nearLast)
         continue;
       auto l = world->layout(floor);
-      float y = floor * 3.f, hw = l.halfWidth(), hd = l.halfDepth(), sw = l.shaftWidth(),
-            sd = l.shaftDepth();
+      float y = floor * 3.f, hw = l.halfWidth(), hd = l.halfDepth(), sw = l.shaftWidth();
       Color slab = hex(0x39494e), steel = hex(0x63757c);
       if (!l.deck) {
         for (int side : {-1, 1})
@@ -7245,12 +7296,15 @@ public:
       for (const auto &wall : world->interiorWalls)
         if (wall.active && wall.floor == floor)
           for (const auto &part : world->wallSegments(wall))
-            add((part.min + part.max) * .5f, obstacleHalf(part) * 2, hex(0x64787a), part.yaw);
+            add((part.min + part.max) * .5f, obstacleHalf(part) * 2, integrityColor(wall.integrity),
+                part.yaw);
       for (const auto &piece : l.slabs(floor))
         add(piece.center, piece.size, slab);
       for (int side : {-1, 1})
-        for (float h : {.6f, 1.f})
-          add({side * (sw + .05f), y + h, 0}, {.06f, .06f, sd * 2}, steel);
+        for (auto [start, end] : l.shaftRailSpans(side))
+          for (float h : {.6f, 1.f})
+            add({side * (sw + .05f), y + h, (start + end) * .5f}, {.06f, .06f, end - start},
+                steel);
       for (int a : {-1, 1})
         for (int b : {-1, 1})
           add({a * (hw - .2f), y + 1.5f, b * (hd - .2f)}, {.4f, 3, .4f}, steel);
@@ -7323,7 +7377,8 @@ public:
         }
         continue;
       }
-      for (const auto &piece : l.slabs(f))
+      const auto slabs = l.slabs(f);
+      for (const auto &piece : slabs)
         box(v, piece.center, piece.size, floor);
       for (std::size_t i = slabStart; i < v.size(); ++i) {
         auto &vertex = v[i];
@@ -7336,30 +7391,40 @@ public:
         vertex.normalScale = -1;
       }
       if (world)
+        for (const auto &[section, integrity] : world->floorPlans[f].slabIntegrity) {
+          if (integrity == 0)
+            continue;
+          auto bounds = slabSection(section.first, section.second);
+          for (const auto &piece : slabs) {
+            Vec3 low = piece.center - piece.size * .5f, high = piece.center + piece.size * .5f;
+            float x0 = std::max(low.x, bounds.x0), x1 = std::min(high.x, bounds.x1);
+            float z0 = std::max(low.z, bounds.z0), z1 = std::min(high.z, bounds.z1);
+            if (x1 - x0 > .01f && z1 - z0 > .01f) {
+              Color tint = integrityColor(integrity);
+              box(v, {(x0 + x1) * .5f, y + .005f, (z0 + z1) * .5f},
+                  {x1 - x0, .01f, z1 - z0}, tint);
+            }
+          }
+        }
+      if (world)
         for (const auto &wall : world->interiorWalls)
           if (wall.active && wall.floor == f)
             for (const auto &part : world->wallSegments(wall))
-              orientedBox(v, (part.min + part.max) * .5f, obstacleHalf(part) * 2, hex(0x64787a),
-                          part.yaw);
+              orientedBox(v, (part.min + part.max) * .5f, obstacleHalf(part) * 2,
+                          integrityColor(wall.integrity), part.yaw);
       for (int side : {-1, 1}) {
-        for (float z = -l.shaftDepth(); z <= l.shaftDepth(); z += 4) {
-          cylinder(v, {side * (l.shaftWidth() + .05f), y, z},
-                   {side * (l.shaftWidth() + .05f), y + 1, z}, .045f, rail, 5);
-        }
         bool liftGate =
             world && side == 1 &&
             std::any_of(world->lifts.begin(), world->lifts.end(), [&](const LiftCar &car) {
               auto &stops = world->facilities[car.facility].stops;
               return std::find(stops.begin(), stops.end(), f) != stops.end();
             });
-        for (float height : {.5f, 1.f}) {
-          if (liftGate)
-            for (int half : {-1, 1})
-              cylinder(v, {l.shaftWidth() + .05f, y + height, half * 1.6f},
-                       {l.shaftWidth() + .05f, y + height, half * l.shaftDepth()}, .04f, rail, 6);
-          else
-            cylinder(v, {side * (l.shaftWidth() + .05f), y + height, -l.shaftDepth()},
-                     {side * (l.shaftWidth() + .05f), y + height, l.shaftDepth()}, .04f, rail, 6);
+        float edge = side * (l.shaftWidth() + .05f);
+        for (auto [start, end] : l.shaftRailSpans(side, liftGate)) {
+          for (float z = start; z <= end; z += 4)
+            cylinder(v, {edge, y, z}, {edge, y + 1, z}, .045f, rail, 5);
+          for (float height : {.5f, 1.f})
+            cylinder(v, {edge, y + height, start}, {edge, y + height, end}, .04f, rail, 6);
         }
         if (liftGate) {
           box(v, {l.shaftWidth() + .05f, y + 1.6f, 1.5f}, {.16f, 3.2f, .16f}, hex(0xb08f56));
@@ -10248,6 +10313,26 @@ int runApplication(int argc, char **argv) {
         app.speed = 1;
         std::cout << "CROWD PLAYTEST: controlled resident pressed by sixteen actual approaching "
                      "pedestrians\n";
+      } else if (panel == "integrity") {
+        auto &w = *app.world;
+        int floor = std::min(5, w.config.floors - 1);
+        Vec3 gallery{7, floor * 3.f, 12}, failure{7, floor * 3.f, 4};
+        if (!w.damageSlab(floor, gallery, .72f) ||
+            !w.damageSlab(floor, gallery + Vec3{8, 0, 0}, .27f) ||
+            !w.damageSlab(floor, failure, 1.f) || w.structuralDangerAt(gallery) <= 0 ||
+            w.clearPosition(failure) || w.supportHeight(failure, failure.y) >= failure.y)
+          throw std::runtime_error("Structural integrity scenario did not produce an unsafe gallery and a hole");
+        w.validate();
+        app.setFirstPerson(false);
+        app.currentFloor = floor;
+        app.cameraFocus = {10, gallery.y, 8};
+        app.distance = 23;
+        app.pitch = .84f;
+        app.orbit = .65f;
+        app.drawerOpen = app.structuralOpen = true;
+        app.drawerSlide = 1;
+        app.tab = 4;
+        std::cout << "INTEGRITY DEMO: unsafe gallery, damaged slab, and failed section\n";
       } else if (panel == "eviction") {
         auto &w = *app.world;
         Id planner = w.player, tenant = 4, guard = 7;

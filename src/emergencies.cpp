@@ -59,6 +59,9 @@ void World::triggerFire(Id actor, Id fid) {
   ignite(fid);
 }
 float World::dangerAt(Vec3 p) const {
+  return std::min(2.f, fireDangerAt(p) + structuralDangerAt(p));
+}
+float World::fireDangerAt(Vec3 p) const {
   float total = smokeAt(p) * .35f;
   for (const auto &[fid, id] : activeFires) {
     const auto &fire = fires[id];
@@ -242,7 +245,7 @@ bool World::evacuate(Id actor) {
       try {
         stopExtinguish(actor);
         travel(actor, goal, TaskKind::Evacuate, none);
-        log("fire.evacuating", actor);
+        log(structuralDangerAt(start) > 0 ? "structure.evacuating" : "fire.evacuating", actor);
         return true;
       } catch (const std::runtime_error &) {
       }
@@ -338,7 +341,7 @@ void World::emergencyTick() {
     for (auto &r : residents) {
       if (!r.alive || !r.present)
         continue;
-      float danger = dangerAt(position(r.id));
+      float danger = fireDangerAt(position(r.id));
       if (danger <= .01f)
         continue;
       bool protectedCrew = r.role == Role::Firefighter && extinguisher(r.id) != none;

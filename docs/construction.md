@@ -99,6 +99,16 @@ Business demolition funding waits for parcels already in transit. When the site 
 
 Each clearance contract is independent. Cancelling a later slab-removal proposal does not undo already completed buyouts, relocation or demolition.
 
+## Structural inspection
+
+Open **Management → Interior & structural works → Structural inspection** to see recorded slab, gallery and partition damage on the viewed floor. Each entry shows remaining integrity and locates its section. Amber slabs and walls are damaged; orange marks unsafe structure. A failed slab is an actual opening, and a failed partition no longer blocks movement or sight.
+
+Elevated concrete is divided into local 8 × 8 metre sections, clipped to the existing deck. Gallery edges and bridges use those same sections. Each section is carried independently by the building's permanent frame; an interior partition is non-load-bearing. This is a local gameplay model: opening one section does not simulate the total load on the tower or weaken untouched sections. The ground-floor foundation cannot develop a collapse opening. Planned cuts, shafts and ladder holes are independent of structural damage.
+
+Integrity starts at 100%. Above 40%, damaged structure stays usable. At 40% or less it is unsafe; residents seek a safer route while support remains. At zero, the same failed section is excluded from deck geometry, standing positions, pathfinding and smoke barriers. A shaft rail over a failed section no longer spans the gap. Unrelated fit-out does not reset integrity. Saved floors and partitions from before this system start at full integrity.
+
+`--demo --panel integrity` opens an isolated inspection with a damaged slab, an unsafe gallery and a failed section. Sustained fire and overload are the next source of structural damage; the inspection scenario sets integrity directly so each state can be compared.
+
 ## Persistence and verification
 
 Walls, doorway dimensions, pending edits, plot holds, slab presence and partial openings, crews, contracts, delivered materials, attendance, counteroffers and refusals are saved. Older doorway records default to a centered 1.6-metre opening. Older native floor plans keep their slab presence and default to no partial work; older housing contracts keep their previous buyout defaults. The controls and errors are localized in English, French and Chinese.

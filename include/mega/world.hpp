@@ -167,13 +167,18 @@ struct FloorPlan {
   int width = 512, depth = 512;
   bool deck = true;
   std::vector<DeckCut> openings{};
+  std::map<std::pair<int, int>, float> slabIntegrity{};
 };
+enum class StructureCondition { Sound, Damaged, Unsafe, Failed };
+StructureCondition structureCondition(float integrity);
+DeckCut slabSection(int x, int z);
 struct InteriorWall {
   Id id = none, owner = none;
   int floor = 0;
   Vec3 a{}, b{};
   bool door = true, active = false;
   float doorWidth = 1.6f, doorOffset = 0;
+  float integrity = 1;
 };
 enum class StructuralKind {
   Partition,
@@ -1277,6 +1282,7 @@ public:
   std::vector<FirePlume> firePlumes() const;
   std::array<std::uint32_t, 32> smokeVisibility(int floor, Vec3 origin) const;
   float dangerAt(Vec3 position) const;
+  float fireDangerAt(Vec3 position) const;
   void requestFireResponse(Id actor, Id fire);
   Id issueExtinguisher(Id actor, Id station);
   Id extinguisher(Id actor) const;
@@ -1439,6 +1445,10 @@ public:
   void recordEvictionHarm(Id actor, Id victim, float injury, bool fatal);
   void cancelHomeRemoval(Id actor, Id work);
   Layout layout(int floor = 1) const;
+  bool damageSlab(int floor, Vec3 at, float damage);
+  bool damagePartition(Id wall, float damage);
+  float structuralDangerAt(Vec3 at) const;
+  void validateStructuralIntegrity() const;
   Id proposeRoad(Id actor, RoadKind kind, int from, int to, Vec3 pos, float length = 24);
   Id proposeRoadRemoval(Id actor, Id road);
   void activateRoad(Id road, bool active);

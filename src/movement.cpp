@@ -88,12 +88,9 @@ const std::vector<Obstacle> &World::floorObstacles(int floor) const {
                     const auto &stops = facilities[c.facility].stops;
                     return std::find(stops.begin(), stops.end(), floor) != stops.end();
                   });
-      if (door) {
-        for (int half : {-1, 1})
-          add({l.shaftWidth() + .05f, y + .52f, half * (l.shaftDepth() / 2 + .8f)},
-              {.12f, 1.04f, l.shaftDepth() - 1.6f});
-      } else
-        add({side * (l.shaftWidth() + .05f), y + .52f, 0}, {.12f, 1.04f, l.shaftDepth() * 2});
+      for (auto [start, end] : l.shaftRailSpans(side, door))
+        add({side * (l.shaftWidth() + .05f), y + .52f, (start + end) * .5f},
+            {.12f, 1.04f, end - start});
     }
   auto fit = floorFacilities.find(floor);
   if (fit != floorFacilities.end())
@@ -166,6 +163,9 @@ bool World::clearPosition(Vec3 p, float radius) const {
     for (const auto &cut : floorPlans[f].openings)
       if (obstacleClearance(p, {{cut.x0, p.y, cut.z0}, {cut.x1, p.y + 1, cut.z1}}) < radius)
         return false;
+  for (const auto &cut : l.failures)
+    if (obstacleClearance(p, {{cut.x0, p.y, cut.z0}, {cut.x1, p.y + 1, cut.z1}}) < radius)
+      return false;
   (void)floorObstacles(f);
   if (radius <= .4f) {
     auto it = obstacleCells.find(obstacleKey(f, int(std::floor(p.x)), int(std::floor(p.z))));
@@ -195,6 +195,7 @@ std::vector<Vec3> World::floorPath(Vec3 from, Vec3 to, bool avoidHazards, Id veh
   from = accessible(from);
   to = accessible(to);
   float allowedDanger = avoidHazards ? dangerAt(from) + .025f : 10.f;
+  bool scoreDanger = avoidHazards && (!activeFires.empty() || !floorPlans[floor].slabIntegrity.empty());
   std::vector<Vec3> trafficPeople;
   float trafficRadius = 0;
   std::vector<Obstacle> workOpenings;
@@ -309,7 +310,7 @@ std::vector<Vec3> World::floorPath(Vec3 from, Vec3 to, bool avoidHazards, Id veh
             continue;
           if (dx && dz && (!walkable(i + dx) || !walkable(i + dz * width)))
             continue;
-          float risk = avoidHazards && !activeFires.empty() ? dangerAt(point(j)) : 0.f;
+          float risk = scoreDanger ? dangerAt(point(j)) : 0.f;
           float c = cost[i] + step * (dx && dz ? 1.414214f : 1.f) * (1 + risk * 12);
           if (c >= cost[j] || !clearLine(point(i), point(j)))
             continue;
@@ -421,7 +422,9 @@ void World::replanGeometryRoutes(int floor, const std::vector<Obstacle> &plots, 
       continue;
     const Vec3 goal = r.route.back().p;
     try {
-      if (!clearPosition(goal))
+      const Vec3 actual = position(r.id);
+      if (!clearPosition(goal) ||
+          (std::abs(actual.y - floor * 3.f) <= .1f && !layout(floor).supported(actual)))
         throw std::runtime_error("structure.error.route");
       routeTo(r.id, goal);
       double at = r.route.back().time;

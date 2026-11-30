@@ -28,12 +28,16 @@ std::vector<Opening> openings(const World &w, int floor, Vec3 origin) {
         add(p.x, p.z, .45f);
       }
   }
-  for (const auto &cut : l.cuts) {
+  auto addCut = [&](const DeckCut &cut) {
     float flow = std::clamp(std::sqrt((cut.x1 - cut.x0) * (cut.z1 - cut.z0)) / 4, .2f, 1.f);
     add((cut.x0 + cut.x1) * .5f, (cut.z0 + cut.z1) * .5f, flow);
     add(std::clamp(origin.x, cut.x0 + .2f, cut.x1 - .2f),
         std::clamp(origin.z, cut.z0 + .2f, cut.z1 - .2f), flow);
-  }
+  };
+  for (const auto &cut : l.cuts)
+    addCut(cut);
+  for (const auto &cut : l.failures)
+    addCut(cut);
   return out;
 }
 float planar(Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.z - b.z); }

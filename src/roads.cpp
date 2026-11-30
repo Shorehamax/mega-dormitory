@@ -45,6 +45,9 @@ Layout World::layout(int floor) const {
     l.depth = float(floorPlans[floor].depth);
     l.deck = floorPlans[floor].deck;
     l.cuts = floorPlans[floor].openings;
+    for (const auto &[section, integrity] : floorPlans[floor].slabIntegrity)
+      if (integrity == 0)
+        l.failures.push_back(slabSection(section.first, section.second));
   }
   for (const auto &r : roads)
     if (r.active && floor >= r.from && floor <= r.to &&

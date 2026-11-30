@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M07.1** — Define structural support and integrity for editable slabs, galleries and structural elements, and expose unsafe areas in the live building.
+**M07.2** — Apply sustained fire, overloaded sections and destructive impacts to local slab and partition integrity through the running simulation.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **7 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -387,11 +387,12 @@ Gate 3 evidence: A witnessed dispute sends a warden, affects migration only afte
 
 ### M07 — Structural damage, failure and repair
 
-**Status:** ready · **Depends on:** M06 · **Phase:** P2
+**Status:** in_progress · **Depends on:** M06 · **Phase:** P2
 
 **Tasks**
 
-- [ ] **M07.1** Add a documented support/integrity model for editable slabs, galleries and structural elements, with visible unsafe states.
+- [x] **M07.1** Add a documented support/integrity model for editable slabs, galleries and structural elements, with visible unsafe states.
+  - Evidence: docs/evidence/structural-integrity-verification.json: localized inspection, persistent slab and partition integrity, warning detours and shared failure geometry.
 - [ ] **M07.2** Connect sustained fire, overloading and destructive events to actual property/structure damage and support loss.
 - [ ] **M07.3** Make failure affect residents, vehicles, possessions, access and evacuation through real gravity and collisions.
 - [ ] **M07.4** Implement funded shoring, clearance, salvage and reconstruction using actual crews/materials and safe completion checks.
@@ -404,7 +405,7 @@ Gate 3 evidence: A witnessed dispute sends a warden, affects migration only afte
 
 **Requirement coverage:** R04, R19, R23, R26, R29, R30
 
-**Starting references:** [src/structures.cpp](../src/structures.cpp), [src/airborne.cpp](../src/airborne.cpp), [src/roads.cpp](../src/roads.cpp), [src/emergencies.cpp](../src/emergencies.cpp)
+**Starting references:** [src/structural_integrity.cpp](../src/structural_integrity.cpp), [src/structures.cpp](../src/structures.cpp), [src/airborne.cpp](../src/airborne.cpp), [src/roads.cpp](../src/roads.cpp), [src/emergencies.cpp](../src/emergencies.cpp)
 
 <a id="m08"></a>
 
@@ -1077,3 +1078,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-30** — Completed M06.1 and M06.2: persistent compensation and buyout terms, voluntary workplace and locker clearance, resumable physical moves, replacement checks before payment, and preserved debts. Next is M06.3, the in-game enforcement and responsibility workflow.
 - **2026-11-30** — Completed M06.3: forced relocation requires a response to an on-site demand, reports dispatch wardens, and violence and clearance survive save/reload. M06.4 connects displacement to social and operating consequences.
 - **2026-11-30** — Completed M06.4 and the M06 gate: reputation, happiness and migration respond to coercion; builders and helpers wait for physical clearance; businesses settle interrupted operations. Next is the structural integrity model in M07.1.
+- **2026-11-30** — Completed M07.1: structural inspection locates saved slab, gallery and partition damage, unsafe slabs affect walking, and failed geometry stops providing support. Next is damage from live hazards and loads in M07.2.
