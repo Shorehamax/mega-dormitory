@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M07.3** — Make collapsing support displace residents, parked vehicles and loose possessions through gravity, and interrupt unsafe routes and access.
+**M07.4** — Commission and fund shoring, clearance, salvage and reconstruction of damaged sections through paid crew work, with live site and property checks.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **7 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -395,7 +395,8 @@ Gate 3 evidence: A witnessed dispute sends a warden, affects migration only afte
   - Evidence: docs/evidence/structural-integrity-verification.json: localized inspection, persistent slab and partition integrity, warning detours and shared failure geometry.
 - [x] **M07.2** Connect sustained fire, overloading and destructive events to actual property/structure damage and support loss.
   - Evidence: docs/evidence/live-structural-damage-verification.json: ordinary fire ticks, floor and ceiling exposure, real parked/landed load, physical vehicle impacts and business holds that preserve ownership.
-- [ ] **M07.3** Make failure affect residents, vehicles, possessions, access and evacuation through real gravity and collisions.
+- [x] **M07.3** Make failure affect residents, vehicles, possessions, access and evacuation through real gravity and collisions.
+  - Evidence: docs/evidence/structural-collapse-verification.json: persistent body, parked-vehicle, item and remains falls, impact damage, lease protection and landing diversions.
 - [ ] **M07.4** Implement funded shoring, clearance, salvage and reconstruction using actual crews/materials and safe completion checks.
 
 **Gate — all must pass**
@@ -1081,3 +1082,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-30** — Completed M06.4 and the M06 gate: reputation, happiness and migration respond to coercion; builders and helpers wait for physical clearance; businesses settle interrupted operations. Next is the structural integrity model in M07.1.
 - **2026-11-30** — Completed M07.1: structural inspection locates saved slab, gallery and partition damage, unsafe slabs affect walking, and failed geometry stops providing support. Next is damage from live hazards and loads in M07.2.
 - **2026-11-30** — Completed M07.2: sustained heat, parked vehicle and freight loads, and vehicle impacts damage real structure. Unsafe businesses suspend operations and retain their claims. Next is physical displacement and access during collapse in M07.3.
+- **2026-11-30** — Completed M07.3: collapsing support releases occupants and possessions into persistent gravity, interrupts unsafe access and preserves property claims. Next is M07.4, physical shoring, clearance and reconstruction.

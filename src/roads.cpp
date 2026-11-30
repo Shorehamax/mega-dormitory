@@ -650,7 +650,7 @@ void World::vehicleTick() {
   for (auto &[id, j] : vehicleJourneys) {
     auto &v = vehicles[id];
     auto &r = residents[j.driver];
-    if (!operationalDriver(r) || v.driver != j.driver) {
+    if (!operationalDriver(r) || v.driver != j.driver || v.airborne) {
       done.push_back(id);
       continue;
     }

@@ -25,8 +25,8 @@
   ],
   "current": {
     "milestone": "M07",
-    "task": "M07.3",
-    "next_action": "Make collapsing support displace residents, parked vehicles and loose possessions through gravity, and interrupt unsafe routes and access."
+    "task": "M07.4",
+    "next_action": "Commission and fund shoring, clearance, salvage and reconstruction of damaged sections through paid crew work, with live site and property checks."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1181,8 +1181,10 @@
         {
           "id": "M07.3",
           "title": "Make failure affect residents, vehicles, possessions, access and evacuation through real gravity and collisions.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/structural-collapse-verification.json: persistent body, parked-vehicle, item and remains falls, impact damage, lease protection and landing diversions."
+          ]
         },
         {
           "id": "M07.4",
@@ -2766,6 +2768,10 @@
     {
       "date": "2026-11-30",
       "change": "Completed M07.2: sustained heat, parked vehicle and freight loads, and vehicle impacts damage real structure. Unsafe businesses suspend operations and retain their claims. Next is physical displacement and access during collapse in M07.3."
+    },
+    {
+      "date": "2026-11-30",
+      "change": "Completed M07.3: collapsing support releases occupants and possessions into persistent gravity, interrupts unsafe access and preserves property claims. Next is M07.4, physical shoring, clearance and reconstruction."
     }
   ],
   "open_defects": [

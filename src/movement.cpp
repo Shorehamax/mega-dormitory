@@ -371,6 +371,19 @@ std::vector<Waypoint> World::walkingRoute(Id id, Vec3 p, Vec3 dest) const {
     int ladder =
         config.layoutVersion == 1 ? 0 : (p.z + dest.z >= 0 ? 0 : 2) + (dest.y < p.y ? 1 : 0);
     auto l = layout();
+    auto served = [&](int candidate) {
+      auto from = l.landing(candidate, p.y), to = l.landing(candidate, dest.y);
+      return layout(int(std::round(from.y / 3))).supported(from) &&
+             layout(int(std::round(to.y / 3))).supported(to);
+    };
+    if (!served(ladder)) {
+      int alternate = 0;
+      while (alternate < l.ladderCount() && !served(alternate))
+        ++alternate;
+      if (alternate == l.ladderCount())
+        throw std::runtime_error("structure.error.route");
+      ladder = alternate;
+    }
     path(l.landing(ladder, p.y));
     point(l.ladder(ladder, p.y));
     point(l.ladder(ladder, dest.y));
@@ -839,7 +852,8 @@ void World::releaseLadder(Id id) {
     return;
   if (std::abs(r.pos.y - std::round(r.pos.y / 3) * 3) > .15f)
     throw std::runtime_error("Reach a floor landing before dismounting");
-  if (!layout(int(std::round(r.pos.y / 3))).deck)
+  auto layoutHere = layout(int(std::round(r.pos.y / 3)));
+  if (!layoutHere.supported(layoutHere.landing(r.ladder, r.pos.y)))
     throw std::runtime_error("structure.error.floor");
   r.ladderExit = true;
 }
@@ -852,6 +866,10 @@ void World::climb(Id id, float direction, float seconds) {
   auto l = layout();
   Vec3 target =
       r.ladderExit ? l.landing(r.ladder, std::round(p.y / 3) * 3) : l.ladder(r.ladder, p.y);
+  if (r.ladderExit && !layout(int(std::round(p.y / 3))).supported(target)) {
+    r.ladderExit = false;
+    return;
+  }
   Vec3 d = target - p;
   if (length(d) > .015f)
     p = moveCapsule(id, p, normalized(d) * std::min(length(d), seconds * 2.2f));

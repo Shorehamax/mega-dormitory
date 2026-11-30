@@ -1,0 +1,30 @@
+{
+  "recorded": "2026-11-30",
+  "task": "M07.3",
+  "code_predecessor": "a2de318daf1ae573fa34a8ceb1934159201c8cf5",
+  "installed_executable_sha256": "b390c23678378eef97f116b0e8b9a605d6b96137a37ba763547b67586cb409a7",
+  "coverage": [
+    "A failed section releases a sleeping resident, unoccupied vehicle, loose possession and unattended remains at their actual positions. Each moves through intermediate heights, survives save/reload in flight and lands on the next deck. Impact damages the resident, vehicle and possession without changing ownership or remains identity.",
+    "An inaccessible bed preserves the tenant and title while blocking sleep and new rental. Walkers select another ladder landing, and an occupied elevator diverts to a supported stop rather than putting passengers through the opening.",
+    "Falling objects cannot be collected midair; construction cargo that leaves its site is no longer recorded as delivered. The original item and contract remain available for physical recovery after landing."
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(persistent_body_physics|flexible_construction|vehicle_traffic|fire_spread_and_property|vertical_fire_smoke_and_cargo|world_invariants)$' -j 4",
+      "result": "All six focused suites passed."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "result": "All 59 native suites passed, including the occupied-lift diversion and saved simultaneous falls."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(persistent_body_physics|flexible_construction|world_invariants|vehicle_traffic|cooperative_construction_contracts|browser_migration_and_personal_items|localization_catalogues)$' -j 4",
+      "result": "All seven final regression suites passed, including recovery of the original crate after it falls from a supplied worksite."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --demo --panel integrity-fall --floors 20 --population 40 --lang fr --width 1100 --height 720 --frames 1 --capture <path>",
+      "result": "The installed package verified its resources. The French scenario rendered a resident, parked car and loose laptop partway through an actual fall, and checked that all three land on the lower floor."
+    }
+  ],
+  "next": "M07.4 — fund shoring, clearance, salvage and reconstruction through the existing physical construction workflow."
+}

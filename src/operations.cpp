@@ -185,7 +185,7 @@ void World::collectFreight(Id worker, Id id) {
     throw std::runtime_error("facility.structural_hold");
   if (!r.alive || !r.present || s.worker != worker || s.state != FreightState::Collecting ||
       time < s.readyAt || !near(worker, i.pos) || r.carrying != none || i.carrier != none ||
-      i.consumed)
+      i.consumed || airborneItems.contains(i.id))
     throw std::runtime_error("Reach the supply crate with an empty trolley");
   if (s.waste && s.source != none) {
     facilities[s.source].waste = std::max(0, facilities[s.source].waste - s.remaining());
@@ -222,7 +222,7 @@ void World::deliverFreight(Id worker, Id id) {
   serve(f.id);
   log("business.stock_arrived", worker, f.id);
 }
-void World::ruinFreight(Id id) {
+void World::ruinFreight(Id id, bool fell) {
   auto &s = freight.at(id);
   auto &item = items.at(s.item);
   if (s.finished() || item.durability > 0)
@@ -249,8 +249,9 @@ void World::ruinFreight(Id id) {
   s.source = none;
   s.readyAt = 0;
   s.state = FreightState::Lost;
-  refundFreight(*this, s, item, "burned-freight-unearned-refund");
-  log("fire.freight_lost", s.worker, id);
+  refundFreight(*this, s, item,
+                fell ? "fallen-freight-unearned-refund" : "burned-freight-unearned-refund");
+  log(fell ? "structure.freight_lost" : "fire.freight_lost", s.worker, id);
 }
 void World::listHome(Id actor, Id home, Money price) {
   auto &h = housing.at(home);
@@ -300,6 +301,8 @@ Id World::immigrate(Id unit, Money capital) {
   if (!h.active || h.tenant != none || residents.size() >= 500000 || capital < h.rent ||
       capital > 10000000)
     throw std::runtime_error("A vacant bed and sufficient incoming capital are required");
+  if (homeStructuralHold(unit))
+    throw std::runtime_error("housing.structural_hold");
   for (const auto &work : housingWorks)
     if (work.kind == HousingWorkKind::RemoveBed && work.home == unit &&
         (work.state == ProjectState::Funded || work.state == ProjectState::Working))
@@ -535,6 +538,7 @@ void World::economyTick() {
     std::vector<Id> empty;
     for (Id i = 0; i < Id(housing.size()); ++i)
       if (housing[i].active && housing[i].tenant == none && !reserved.contains(i) &&
+          !homeStructuralHold(i) &&
           housing[i].rent <= std::min(Money(10000000), Money(config.startingCash * 1.7f)))
         empty.push_back(i);
     int count = std::min({int(empty.size()), std::max(1, int(living() / 2000)), 100,

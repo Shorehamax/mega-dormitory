@@ -2,6 +2,19 @@
 #include <algorithm>
 #include <cmath>
 namespace mega {
+namespace {
+bool usableLanding(const World &w, int floor) {
+  Vec3 at = w.liftDoor(floor);
+  return w.layout(floor).supported(at) && w.structuralDangerAt(at) == 0;
+}
+int nearestLanding(const World &w, const Facility &facility, int floor) {
+  int best = -1;
+  for (int stop : facility.stops)
+    if (usableLanding(w, stop) && (best < 0 || std::abs(stop - floor) < std::abs(best - floor)))
+      best = stop;
+  return best;
+}
+} // namespace
 void World::generateLifts() {
   for (auto &f : facilities)
     if (f.kind == FacilityKind::Elevator && !f.stops.empty() &&
@@ -84,12 +97,9 @@ bool World::planLift(Id id, Vec3 destination, TaskKind task, Id target) {
           continue;
       }
     }
-    int a = *std::min_element(f.stops.begin(), f.stops.end(), [&](int x, int y) {
-      return std::abs(x - floor) < std::abs(y - floor);
-    });
-    int b = *std::min_element(f.stops.begin(), f.stops.end(), [&](int x, int y) {
-      return std::abs(x - goal) < std::abs(y - goal);
-    });
+    int a = nearestLanding(*this, f, floor), b = nearestLanding(*this, f, goal);
+    if (a < 0 || b < 0)
+      continue;
     float gain =
         std::abs(floor - goal) - std::abs(floor - a) - std::abs(goal - b) - std::abs(a - b) * .25f;
     gain -= float(l.calls.size()) * .4f;
@@ -110,12 +120,11 @@ void World::goByLift(Id id, Id cabin, int destination) {
   const auto &l = lifts.at(cabin);
   const auto &f = facilities[l.facility];
   int floor = int(std::round(position(id).y / 3));
-  if (f.stops.empty() || std::find(f.stops.begin(), f.stops.end(), destination) == f.stops.end())
+  if (std::find(f.stops.begin(), f.stops.end(), destination) == f.stops.end() ||
+      !usableLanding(*this, destination))
     throw std::runtime_error("Unserved lift destination");
-  int start = *std::min_element(f.stops.begin(), f.stops.end(), [&](int a, int b) {
-    return std::abs(a - floor) < std::abs(b - floor);
-  });
-  if (start == destination)
+  int start = nearestLanding(*this, f, floor);
+  if (start < 0 || start == destination)
     throw std::runtime_error("Choose a different lift stop");
   travel(id, liftDoor(start), TaskKind::LiftWait, cabin);
   liftJourneys[id] = {cabin, destination, liftDoor(destination), TaskKind::None, none};
@@ -132,7 +141,8 @@ void World::requestLift(Id id, Id cabin, int destination) {
       r.activity == Activity::Escorted || inCustody(id) || !operational(f.id) ||
       !accessAllowed(id, f.id) || !near(id, liftDoor(floor), 3) || floor == destination ||
       l.calls.size() >= 64 || std::find(f.stops.begin(), f.stops.end(), floor) == f.stops.end() ||
-      std::find(f.stops.begin(), f.stops.end(), destination) == f.stops.end())
+      std::find(f.stops.begin(), f.stops.end(), destination) == f.stops.end() ||
+      !usableLanding(*this, floor) || !usableLanding(*this, destination))
     throw std::runtime_error("Reach a served lift landing and choose another stop");
   if (std::any_of(l.calls.begin(), l.calls.end(),
                   [&](const LiftCall &c) { return c.resident == id; }))
@@ -184,6 +194,18 @@ void World::liftTick() {
         it = l.passengers.erase(it);
         continue;
       }
+      if (!usableLanding(*this, p.destination)) {
+        p.exiting = false;
+        p.until = time;
+        p.from = p.seat + Vec3{0, l.y, 0};
+        int alternative = nearestLanding(*this, f, p.destination);
+        if (alternative < 0) {
+          ++it;
+          continue;
+        }
+        p.destination = alternative;
+        liftJourneys.erase(r.id); // The old destination cannot resume from the diversion.
+      }
       if (p.destination == floor && !p.exiting && time >= p.until) {
         p.exiting = true;
         p.from = liftDoor(floor);
@@ -220,7 +242,8 @@ void World::liftTick() {
         it = l.calls.erase(it);
         continue;
       }
-      if (!operational(f.id) || time - call.called > 3 * 3600) {
+      if (!operational(f.id) || !usableLanding(*this, call.from) ||
+          !usableLanding(*this, call.to) || time - call.called > 3 * 3600) {
         auto j = liftJourneys.at(r.id);
         liftJourneys.erase(r.id);
         r.pos = position(r.id);
@@ -228,6 +251,9 @@ void World::liftTick() {
         r.activity = Activity::Idle;
         it = l.calls.erase(it);
         try {
+          int destination = int(std::round(j.goal.y / 3));
+          if (!layout(call.from).supported(r.pos) || !layout(destination).supported(j.goal))
+            throw std::runtime_error("structure.error.route");
           routeTo(r.id, j.goal);
           r.task = j.task;
           r.target = j.target;

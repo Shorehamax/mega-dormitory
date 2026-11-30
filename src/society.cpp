@@ -292,6 +292,8 @@ void World::kill(Id id, Id killer, bool justified) {
   recordEvictionHarm(killer, id, 0, true);
   r.pos = position(id);
   LooseBody momentum;
+  bool falling = looseBodies.contains(id) ||
+                 (r.vehicle != none && vehicles[r.vehicle].airborne);
   if (auto found = looseBodies.find(id); found != looseBodies.end())
     momentum = found->second;
   momentum.updated = time;
@@ -375,10 +377,14 @@ void World::kill(Id id, Id killer, bool justified) {
     if (items[item].carrier == id) {
       items[item].carrier = none;
       items[item].pos = r.pos;
+      if (falling)
+        startItemFall(item, std::max(0.f, -momentum.velocity.y));
     }
   if (r.carrying != none) {
     items[r.carrying].carrier = none;
     items[r.carrying].pos = r.pos;
+    if (falling)
+      startItemFall(r.carrying, std::max(0.f, -momentum.velocity.y));
     for (auto &o : orders)
       if (o.item == r.carrying && o.state == OrderState::ToCustomer)
         o.state = OrderState::Lost;

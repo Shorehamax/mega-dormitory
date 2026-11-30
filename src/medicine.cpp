@@ -566,6 +566,8 @@ void World::sleepAtHome(Id id) {
   Id home = residentHomes.at(id);
   if (home == none || !housing[home].active || housing[home].tenant != id)
     throw std::runtime_error("No occupied bed is available");
+  if (homeStructuralHold(home))
+    throw std::runtime_error("housing.structural_hold");
   travel(id, homePosition(home), TaskKind::Home, id);
 }
 } // namespace mega

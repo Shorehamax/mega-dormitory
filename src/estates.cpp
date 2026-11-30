@@ -349,7 +349,8 @@ void World::collectBelonging(Id actor, Id id) {
       r.activity == Activity::Fighting || r.activity == Activity::Jailed ||
       r.activity == Activity::Restrained || r.activity == Activity::Escorted || r.vehicle != none ||
       r.lift != none || r.ambulance != none || r.carriedBy != none || looseBodies.contains(actor) ||
-      item.owner != r.account || item.carrier != none || item.consumed || item.reservedAt != none ||
+       item.owner != r.account || item.carrier != none || item.consumed || airborneItems.contains(id) ||
+       item.reservedAt != none ||
       item.storedAt != none || item.seller != none || item.kind == ItemKind::Materials ||
       item.kind == ItemKind::Waste || !near(actor, item.pos, 1.8f) ||
       std::abs(position(actor).y - item.pos.y) > .5f ||

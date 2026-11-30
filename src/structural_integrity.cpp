@@ -65,11 +65,13 @@ bool World::damageSlab(int floor, Vec3 at, float damage) {
   }
   auto oldCondition = structureCondition(before);
   auto condition = structureCondition(part->second);
-  if (condition == StructureCondition::Failed)
+  auto bounds = slabSection(section.first, section.second);
+  if (condition == StructureCondition::Failed) {
     invalidateGeometry(floor);
+    releaseCollapsedSupport(floor, bounds);
+  }
   if (condition != oldCondition &&
       (condition == StructureCondition::Unsafe || condition == StructureCondition::Failed)) {
-    auto bounds = slabSection(section.first, section.second);
     replanGeometryRoutes(floor,
                          {{{bounds.x0, at.y, bounds.z0}, {bounds.x1, at.y + 2.7f, bounds.z1}}});
   }
@@ -207,9 +209,20 @@ float World::structuralDangerAt(Vec3 at) const {
 bool World::facilityStructuralHold(Id id) const {
   const auto &f = facilities.at(id);
   const auto &plan = floorPlans[f.floor];
-  if (plan.slabIntegrity.empty() || f.kind == FacilityKind::Ramp || f.kind == FacilityKind::FreightLift)
+  if (plan.slabIntegrity.empty() || f.kind == FacilityKind::Ramp ||
+      f.kind == FacilityKind::FreightLift || f.kind == FacilityKind::Elevator)
     return false;
   auto part = plan.slabIntegrity.find(sectionAt(f.pos));
+  return part != plan.slabIntegrity.end() && part->second <= .4f;
+}
+
+bool World::homeStructuralHold(Id id) const {
+  const auto &home = housing.at(id);
+  const auto &plan = floorPlans[home.floor];
+  if (plan.slabIntegrity.empty())
+    return false;
+  Vec3 at = homePosition(id);
+  auto part = plan.slabIntegrity.find(sectionAt(at));
   return part != plan.slabIntegrity.end() && part->second <= .4f;
 }
 

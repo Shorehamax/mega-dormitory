@@ -27,7 +27,7 @@ bool World::recoverConstructionMaterials(Id worker, Id material) {
   auto &r = residents[worker];
   auto &shipment = items[material];
   if (!r.alive || !r.present || inCustody(worker) ||
-      shipment.carrier != none || r.carrying != none ||
+      shipment.carrier != none || r.carrying != none || airborneItems.contains(material) ||
       !near(worker, shipment.pos))
     return false;
   shipment.carrier = worker;

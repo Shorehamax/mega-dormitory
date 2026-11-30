@@ -4365,13 +4365,16 @@ public:
               16, hex(0xe1e6dc));
       ui.text(x + 12, y + 40, money(h.rent) + " / " + t("housing.rent"), 13, hex(0x94aaad));
       ui.text(x + 12, y + 65, money(h.price), 16, hex(0xa5cbb9));
-      if (h.tenant == none &&
+      bool unsafe = w.homeStructuralHold(Id(i));
+      if (unsafe)
+        ui.text(x + 12, y + 94, t("housing.structural_hold"), 12, hex(0xe0a484));
+      if (h.tenant == none && !unsafe &&
           ui.button("rent" + std::to_string(i), {x + 12, y + 91, 90, 25}, t("action.rent")))
         act([&] { w.rentHome(w.player, Id(i)); });
       if (h.listed && ui.button("buyhome" + std::to_string(i), {x + width - 100, y + 91, 88, 25},
                                 t("action.buy")))
         act([&] { w.buyHome(w.player, Id(i)); });
-      if (h.tenant == w.player)
+      if (h.tenant == w.player && !unsafe)
         ui.text(x + 12, y + 94, t("housing.yours"), 12, hex(0x8eb9a3));
       if (h.owner == w.residents[w.player].account && !h.listed &&
           ui.button("listHome" + std::to_string(i), {x + width - 116, y + 91, 104, 25},
@@ -8029,7 +8032,7 @@ public:
     Vec3 itemFocus =
         firstPerson ? w.position(selected) : Vec3{cameraFocus.x, floorY, cameraFocus.z};
     int renderedItems = 0;
-    for (Id id : looseItemList) {
+    auto drawLooseItem = [&](Id id) {
       const auto &item = w.items[id];
       Vec3 p = item.pos;
       if (item.carrier == none && !item.consumed)
@@ -8037,7 +8040,7 @@ public:
       if (item.consumed || item.carrier != none || item.storedAt != none ||
           item.reservedAt != none || length(p - itemFocus) > 40 || p.y >= ceilingCut ||
           renderedItems++ >= 256)
-        continue;
+        return;
       Color color = item.durability <= 0 ? hex(0x363a38) : palette(item.look.primary);
       if (item.kind == ItemKind::Laptop) {
         box(v, p + Vec3{0, .025f, 0}, {.3f, .035f, .23f}, hex(0x47575c));
@@ -8057,7 +8060,12 @@ public:
             item.kind == ItemKind::Food ? hex(0xad9b6d) : color);
         box(v, p + Vec3{0, .112f, 0}, {.045f, .004f, .16f}, hex(0x738d85));
       }
-    }
+    };
+    for (Id id : looseItemList)
+      if (!w.airborneItems.contains(id))
+        drawLooseItem(id);
+    for (const auto &[id, _] : w.airborneItems)
+      drawLooseItem(id);
     for (const auto &[actor, gesture] : pickupGestures) {
       if (actor < 0 || std::size_t(actor) >= w.residents.size() || gesture.item < 0 ||
           std::size_t(gesture.item) >= w.items.size())
@@ -10366,6 +10374,46 @@ int runApplication(int argc, char **argv) {
         app.drawerOpen = app.structuralOpen = true;
         app.drawerSlide = 1;
         app.tab = 4;
+      } else if (panel == "integrity-fall") {
+        auto &w = *app.world;
+        int floor = std::min(5, w.config.floors - 1);
+        Vec3 site{76, floor * 3.f, 100};
+        auto &resident = w.residents[w.player];
+        w.leaveQueue(resident.id);
+        w.clockOut(resident.id);
+        w.stopWalking(resident.id);
+        w.crowd.erase(resident.id);
+        resident.pos = site + Vec3{-2, 0, 0};
+        resident.activity = Activity::Sleeping;
+        resident.automatic = false;
+        resident.health = 100;
+        w.vehicles[2].pos = site + Vec3{1, 0, 1};
+        Item parcel;
+        parcel.id = Id(w.items.size());
+        parcel.owner = resident.account;
+        parcel.kind = ItemKind::Laptop;
+        parcel.pos = site + Vec3{0, 0, -2};
+        w.items.push_back(parcel);
+        if (!w.damageSlab(floor, site, 1) || !w.looseBodies.contains(resident.id) ||
+            !w.vehicles[2].airborne || !w.airborneItems.contains(parcel.id))
+          throw std::runtime_error("A collapsed floor left its occupants suspended");
+        double scale = 1440 / w.config.dayMinutes;
+        w.advance(.52 * scale);
+        if (w.position(resident.id).y >= site.y || w.position(resident.id).y <= site.y - 3 ||
+            w.vehicles[2].pos.y >= site.y || w.items[parcel.id].pos.y >= site.y)
+          throw std::runtime_error("The fall did not advance through intermediate positions");
+        auto landed = w;
+        landed.advance(scale);
+        if (landed.position(resident.id).y != site.y - 3 || landed.vehicles[2].airborne ||
+            landed.airborneItems.contains(parcel.id) || landed.items[parcel.id].owner != parcel.owner)
+          throw std::runtime_error("The collapse did not land against the intact floor below");
+        app.setFirstPerson(false);
+        app.currentFloor = floor;
+        app.cameraFocus = site;
+        app.distance = 12;
+        app.pitch = .55f;
+        app.orbit = .75f;
+        std::cout << "INTEGRITY FALL PASS: resident, parked car and loose laptop fall to lower support\n";
       } else if (panel == "eviction") {
         auto &w = *app.world;
         Id planner = w.player, tenant = 4, guard = 7;

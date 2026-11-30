@@ -105,6 +105,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Estate, id, deceased, beneficiar
                                                 belongings)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(PersonalUse, item, ingredient, remaining, workedAt, origin)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LooseBody, velocity, pusher, justified, updated)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FallingItem, speed, updated)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Company, id, owner, account, leader, name,
                                                 assignments, completed, revenue, shares, parent,
                                                 autoExpand, nextExpansionAt)
@@ -265,6 +266,7 @@ void World::save(const std::filesystem::path &path) const {
             {"remains", remains},
             {"looseBodies", looseBodies},
             {"airborneRemains", airborneRemains},
+            {"airborneItems", airborneItems},
             {"nextPhysicsAt", nextPhysicsAt},
             {"parking", parking},
             {"orders", orders},
@@ -586,6 +588,8 @@ static World readSave(const std::filesystem::path &path) {
     j.at("looseBodies").get_to(w.looseBodies);
   if (j.contains("airborneRemains"))
     j.at("airborneRemains").get_to(w.airborneRemains);
+  if (j.contains("airborneItems"))
+    j.at("airborneItems").get_to(w.airborneItems);
   w.nextPhysicsAt = j.value("nextPhysicsAt", -1.0);
   READ(parking);
   READ(orders);

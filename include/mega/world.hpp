@@ -983,6 +983,10 @@ struct LooseBody {
   bool justified = false;
   double updated = 0;
 };
+struct FallingItem {
+  float speed = 0;
+  double updated = 0;
+};
 struct EstateDebt {
   Id creditor = none;
   Money remaining = 0;
@@ -1091,6 +1095,7 @@ public:
   std::vector<Ambulance> ambulances;
   std::vector<Remains> remains;
   std::map<Id, LooseBody> looseBodies, airborneRemains;
+  std::map<Id, FallingItem> airborneItems;
   double nextPhysicsAt = -1;
   Id physicsController = none; // transient: the active first-person input controller
   bool inCustody(Id resident) const;
@@ -1102,6 +1107,8 @@ public:
   void ensurePhysicsTick();
   void physicsTick();
   void clearPhysics(Id resident);
+  void startItemFall(Id item, float speed = 0);
+  void releaseCollapsedSupport(int floor, DeckCut area);
   void shove(Id actor, Id victim);
   void loseRemains(Id body);
   void validatePhysics() const;
@@ -1453,6 +1460,7 @@ public:
   void vehiclePartitionImpact(Id vehicle, Vec3 at, float yaw, float speed);
   float structuralDangerAt(Vec3 at) const;
   bool facilityStructuralHold(Id facility) const;
+  bool homeStructuralHold(Id home) const;
   void validateStructuralIntegrity() const;
   Id proposeRoad(Id actor, RoadKind kind, int from, int to, Vec3 pos, float length = 24);
   Id proposeRoadRemoval(Id actor, Id road);
@@ -1713,7 +1721,7 @@ public:
   void freightTick();
   void collectFreight(Id worker, Id freight);
   void deliverFreight(Id worker, Id freight);
-  void ruinFreight(Id);
+  void ruinFreight(Id id, bool fell = false);
   Id immigrate(Id home, Money capital);
   void listHome(Id actor, Id home, Money price);
   Vec3 homePosition(Id home) const;

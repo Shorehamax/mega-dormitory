@@ -113,6 +113,10 @@ Businesses whose operating point is on an unsafe or failed section suspend work,
 
 `--demo --panel integrity` compares damaged, unsafe and failed sections. `--demo --panel integrity-fire --floors 20 --population 40` runs an isolated fire to show the warning and business hold before an actual opening appears.
 
+When support fails, people, parked vehicles, loose possessions and unattended remains on the footprint fall from where they actually are. Travel, shifts and services at the point of collapse are interrupted. Falls continue through additional openings and stop at the next supporting surface, where the impact can injure occupants or damage property. Ownership, lease records, and item identities survive. If a supplied crate falls out of a worksite, the remaining work waits for the physical cargo to be recovered. Mid-fall velocity and position survive reload.
+
+Walking diverts to a supported ladder landing, and passengers stay aboard a lift if its stop becomes unsafe; the cabin looks for its nearest safe stop. The housing panel marks unusable beds and blocks new rentals or sleep there. `--demo --panel integrity-fall --floors 20 --population 40` shows a resident, parked car and loose laptop partway through a fall and verifies their landing on the floor below.
+
 ## Persistence and verification
 
 Walls, doorway dimensions, pending edits, plot holds, slab presence and partial openings, crews, contracts, delivered materials, attendance, counteroffers and refusals are saved. Older doorway records default to a centered 1.6-metre opening. Older native floor plans keep their slab presence and default to no partial work; older housing contracts keep their previous buyout defaults. The controls and errors are localized in English, French and Chinese.

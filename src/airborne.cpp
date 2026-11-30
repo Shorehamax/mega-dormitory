@@ -4,20 +4,26 @@ namespace mega {
 namespace {
 bool attached(const Resident &r) {
   return r.ladder >= 0 || r.vehicle != none || r.lift != none || r.ambulance != none ||
-         r.carriedBy != none || r.medicalDuty != none || r.activity == Activity::Jailed ||
-         r.activity == Activity::Restrained || r.activity == Activity::Escorted;
+         r.carriedBy != none;
+}
+bool restrained(const Resident &r) {
+  return r.activity == Activity::Jailed || r.activity == Activity::Restrained ||
+         r.activity == Activity::Escorted;
+}
+bool physicsPending(const World &w) {
+  return !w.looseBodies.empty() || !w.airborneRemains.empty() || !w.airborneItems.empty();
 }
 bool finite(Vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 } // namespace
 void World::ensurePhysicsTick() {
-  if ((!looseBodies.empty() || !airborneRemains.empty()) && nextPhysicsAt < 0) {
+  if (physicsPending(*this) && nextPhysicsAt < 0) {
     nextPhysicsAt = time + .02 * (1440 / config.dayMinutes);
     schedule(nextPhysicsAt, EventKind::PhysicsTick, 0);
   }
 }
 void World::clearPhysics(Id id) {
   looseBodies.erase(id);
-  if (looseBodies.empty() && airborneRemains.empty())
+  if (!physicsPending(*this))
     nextPhysicsAt = -1;
 }
 bool World::canStepBody(Id id) const {
@@ -25,15 +31,17 @@ bool World::canStepBody(Id id) const {
     return false;
   const auto &r = residents[id];
   return r.alive && r.present && !attached(r) && r.route.empty() && r.queuedAt == none &&
+         (looseBodies.contains(id) || (!restrained(r) && r.medicalDuty == none)) &&
          (r.activity == Activity::Idle || r.activity == Activity::Fighting ||
-          r.activity == Activity::Surrendered);
+          r.activity == Activity::Surrendered || restrained(r));
 }
 bool World::canControlBody(Id id) const {
   if (id < 0 || std::size_t(id) >= residents.size())
     return false;
   const auto &r = residents[id];
   auto state = looseBodies.find(id);
-  return r.alive && r.present && !attached(r) && !r.surrendered && !inCustody(id) &&
+  return r.alive && r.present && !attached(r) && !restrained(r) && r.medicalDuty == none &&
+         !r.surrendered && !inCustody(id) &&
          (state == looseBodies.end() || state->second.pusher == none);
 }
 std::optional<Body> World::stepControlledBody(Id id, Vec3 desired, float seconds, bool jump) {
@@ -113,6 +121,116 @@ Body World::stepBody(Id id, Vec3 desired, float seconds, bool jump) {
   }
   return body;
 }
+
+void World::startItemFall(Id id, float speed) {
+  const auto &item = items.at(id);
+  if (item.consumed || item.carrier != none || item.storedAt != none)
+    return;
+  airborneItems.try_emplace(id, FallingItem{speed, time});
+  ensurePhysicsTick();
+}
+
+void World::releaseCollapsedSupport(int floor, DeckCut area) {
+  float y = floor * 3.f;
+  auto unsupported = [&](Vec3 at) {
+    return std::abs(at.y - y) <= .25f && at.x >= area.x0 && at.x <= area.x1 &&
+           at.z >= area.z0 && at.z <= area.z1 && supportHeight(at, at.y + .03f) < at.y - .05f;
+  };
+  for (auto &r : residents) {
+    if (!r.alive || !r.present || attached(r) || looseBodies.contains(r.id) || climbing(r.id))
+      continue;
+    Vec3 at = position(r.id);
+    if (!unsupported(at))
+      continue;
+    cancelLift(r.id);
+    stopExtinguish(r.id);
+    stopPersonalUse(r.id);
+    clockOut(r.id);
+    leaveQueue(r.id);
+    if (r.opponent != none) {
+      auto &other = residents[r.opponent];
+      if (other.opponent == r.id) {
+        other.opponent = none;
+        if (other.activity == Activity::Fighting)
+          other.activity = Activity::Idle;
+      }
+      r.opponent = none;
+    }
+    r.pos = at;
+    r.route.clear();
+    ++r.routeVersion;
+    r.task = TaskKind::None;
+    if (r.activity != Activity::Jailed)
+      r.target = none;
+    if (!restrained(r))
+      r.activity = r.surrendered ? Activity::Surrendered : Activity::Idle;
+    crowd.erase(r.id);
+    looseBodies.try_emplace(r.id, LooseBody{{}, none, false, time});
+    log("structure.occupant_falling", r.id);
+  }
+  for (auto &v : vehicles)
+    if (!v.airborne && v.freightLift == none && unsupported(v.pos)) {
+      if (v.towing != none) {
+        vehicles[v.towing].towedBy = none;
+        v.towing = none;
+      }
+      if (v.towedBy != none) {
+        vehicles[v.towedBy].towing = none;
+        v.towedBy = none;
+      }
+      v.road = none;
+      v.airborne = true;
+      v.verticalSpeed = 0;
+      v.updatedAt = time;
+    }
+  for (Id id = 0; id < Id(remains.size()); ++id) {
+    auto &body = remains[id];
+    if (body.cremated || body.lost || body.carrier != none || body.storage != none ||
+        body.ambulance != none || body.lift != none || !unsupported(body.pos))
+      continue;
+    if (body.worker != none) {
+      auto &worker = residents[body.worker];
+      if (worker.task == TaskKind::BodyPickup && worker.target == id)
+        stopWalking(worker.id);
+    }
+    body.worker = body.destination = none;
+    airborneRemains.try_emplace(id, LooseBody{{}, none, false, time});
+  }
+  std::set<Id> inbound;
+  for (const auto &shipment : freight)
+    if (shipment.readyAt > 0)
+      inbound.insert(shipment.item);
+  for (const auto &item : items)
+    if (!item.consumed && item.carrier == none && item.storedAt == none &&
+        !inbound.contains(item.id) && unsupported(item.pos))
+      startItemFall(item.id);
+  for (auto &work : structuralWorks)
+    if ((work.state == StructuralState::Funded || work.state == StructuralState::Working) &&
+        airborneItems.contains(work.material)) {
+      work.supplied = false;
+      work.attendance.clear();
+    }
+  for (auto &work : projects)
+    if ((work.state == ProjectState::Funded || work.state == ProjectState::Working) &&
+        airborneItems.contains(work.materialItem)) {
+      work.materialsDelivered = false;
+      work.workAt = -1;
+    }
+  for (auto &work : housingWorks)
+    if ((work.state == ProjectState::Funded || work.state == ProjectState::Working) &&
+        airborneItems.contains(work.material)) {
+      work.supplied = false;
+      work.workedAt = -1;
+    }
+  for (auto &work : expansions)
+    if (!work.complete && airborneItems.contains(work.material)) {
+      work.supplied = false;
+      work.workAt = -1;
+    }
+  ensurePhysicsTick();
+  ensureVehicleTick();
+}
+
 void World::physicsTick() {
   nextPhysicsAt = -1;
   std::vector<Id> ids;
@@ -132,7 +250,7 @@ void World::physicsTick() {
     }
     if (!r.route.empty() || r.queuedAt != none ||
         (r.activity != Activity::Idle && r.activity != Activity::Fighting &&
-         r.activity != Activity::Surrendered)) {
+         r.activity != Activity::Surrendered && !restrained(r))) {
       // A deferred job/service callback cannot replace a physical fall with a static task.
       stopPersonalUse(id);
       clockOut(id);
@@ -140,12 +258,14 @@ void World::physicsTick() {
       r.route.clear();
       ++r.routeVersion;
       r.task = TaskKind::None;
-      r.target = none;
-      r.activity = r.surrendered ? Activity::Surrendered : Activity::Idle;
+      if (r.activity != Activity::Jailed)
+        r.target = none;
+      if (!restrained(r))
+        r.activity = r.surrendered ? Activity::Surrendered : Activity::Idle;
       if (auto near = crowd.find(id); near != crowd.end())
         near->second.pos = r.pos;
     }
-    if (id == physicsController) {
+    if (id == physicsController && canControlBody(id)) {
       found->second.updated = time;
       continue;
     }
@@ -182,8 +302,49 @@ void World::physicsTick() {
     else if (physical.grounded)
       airborneRemains.erase(id);
   }
+  for (auto it = airborneItems.begin(); it != airborneItems.end();) {
+    auto &[id, fall] = *it;
+    auto &item = items[id];
+    if (item.consumed || item.carrier != none || item.storedAt != none) {
+      it = airborneItems.erase(it);
+      continue;
+    }
+    float dt = std::clamp(float((time - fall.updated) / (1440 / config.dayMinutes)), 0.f, .1f);
+    fall.updated = time;
+    fall.speed += 9.81f * dt;
+    float support = supportHeight(item.pos, item.pos.y + .001f);
+    item.pos.y -= fall.speed * dt;
+    bool landed = support > -9000 && item.pos.y <= support;
+    if (landed)
+      item.pos.y = support;
+    if (landed || item.pos.y < -100) {
+      float damage = landed ? std::clamp((fall.speed - 5) * .035f, 0.f, 1.f) : 1.f;
+      it = airborneItems.erase(it);
+      if (damage > 0) {
+        item.durability = std::max(0.f, item.durability - damage);
+        if (item.durability == 0) {
+          item.askingPrice = 0;
+          item.seller = none;
+          itemOffers.erase(id);
+          for (const auto &shipment : freight)
+            if (!shipment.finished() && shipment.item == id) {
+              ruinFreight(shipment.id, true);
+              break;
+            }
+          if (item.order != none) {
+            const auto &order = orders[item.order];
+            if (order.state == OrderState::Waiting || order.state == OrderState::ToPickup)
+              cancelOrder(order.id, order.buyer);
+          }
+          log("structure.item_ruined", none, id);
+        }
+      }
+    } else {
+      ++it;
+    }
+  }
   // stepBody may already schedule the next event; one marker suppresses stale ticks.
-  if (looseBodies.empty() && airborneRemains.empty())
+  if (!physicsPending(*this))
     nextPhysicsAt = -1;
   ensurePhysicsTick();
 }
@@ -208,7 +369,7 @@ void World::loseRemains(Id id) {
       }
     }
   airborneRemains.erase(id);
-  if (airborneRemains.empty() && looseBodies.empty())
+  if (!physicsPending(*this))
     nextPhysicsAt = -1;
   body.lost = true;
   body.carrier = body.worker = body.storage = body.destination = body.ambulance = body.lift = none;
@@ -219,7 +380,8 @@ void World::shove(Id actor, Id victim) {
   auto &a = residents.at(actor);
   auto &v = residents.at(victim);
   if (actor == victim || !a.alive || !a.present || !v.alive || !v.present || attached(a) ||
-      attached(v) || a.surrendered || v.activity == Activity::Sleeping || time < a.nextHit ||
+      attached(v) || restrained(a) || restrained(v) || a.medicalDuty != none ||
+      v.medicalDuty != none || a.surrendered || v.activity == Activity::Sleeping || time < a.nextHit ||
       a.energy < .08f || !near(actor, position(victim), 1.8f) || looseBodies.contains(actor))
     throw std::runtime_error("physics.error.shove");
   Vec3 direction = position(victim) - position(actor);
@@ -275,8 +437,8 @@ void World::shove(Id actor, Id victim) {
 void World::validatePhysics() const {
   if (!std::isfinite(nextPhysicsAt) || nextPhysicsAt < -1 ||
       (nextPhysicsAt >= 0 && nextPhysicsAt < time) ||
-      (looseBodies.empty() && airborneRemains.empty() && nextPhysicsAt != -1) ||
-      ((!looseBodies.empty() || !airborneRemains.empty()) && nextPhysicsAt < 0))
+      (!physicsPending(*this) && nextPhysicsAt != -1) ||
+      (physicsPending(*this) && nextPhysicsAt < 0))
     throw std::runtime_error("Invalid physics scheduler");
   for (const auto &[id, state] : looseBodies) {
     if (id < 0 || std::size_t(id) >= residents.size() || !residents[id].alive ||
@@ -301,7 +463,12 @@ void World::validatePhysics() const {
          (state.pusher < 0 || std::size_t(state.pusher) >= residents.size())))
       throw std::runtime_error("Invalid airborne remains");
   }
-  if (!looseBodies.empty() || !airborneRemains.empty()) {
+  for (const auto &[id, fall] : airborneItems)
+    if (id < 0 || std::size_t(id) >= items.size() || !std::isfinite(fall.speed) ||
+        fall.speed < 0 || fall.speed > 2000 || !std::isfinite(fall.updated) ||
+        fall.updated < 0 || fall.updated > time)
+      throw std::runtime_error("Invalid falling item");
+  if (physicsPending(*this)) {
     auto copy = events;
     bool found = false;
     while (!copy.empty()) {

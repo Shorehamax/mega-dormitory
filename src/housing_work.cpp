@@ -267,7 +267,8 @@ void World::fundHomeRemoval(Id actor, Id id, bool force) {
       const auto &next = housing.at(bed);
       Vec3 destination = homePosition(bed);
       if (bed == p.home || !next.active || next.tenant != none ||
-          structuralFloorLocked(next.floor) || !layout(next.floor).supported(destination) ||
+          structuralFloorLocked(next.floor) || homeStructuralHold(bed) ||
+          !layout(next.floor).supported(destination) ||
           dangerAt(destination) > .02f ||
           std::any_of(housingWorks.begin(), housingWorks.end(), [&](const HousingWork &work) {
             return work.home == bed && work.state != ProjectState::Completed;

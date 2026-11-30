@@ -1,4 +1,5 @@
 #include "mega/world.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <functional>
 #include <iostream>
@@ -86,6 +87,103 @@ static Id idleReservation(World &w) {
   return fid;
 }
 int main() {
+  test("Slab failure moves bodies, parked vehicles and possessions through saved gravity", [] {
+    auto w = small();
+    Id sleeper = 0, victim = 1, car = 2;
+    Vec3 site{76, 15, 100};
+    place(w, sleeper, site + Vec3{-2, 0, 0});
+    w.residents[sleeper].activity = Activity::Sleeping;
+    place(w, victim, site + Vec3{2, 0, 0});
+    w.kill(victim);
+    auto &v = w.vehicles[car];
+    v.pos = site + Vec3{.6f, 0, 2};
+    Id vehicleOwner = v.owner;
+    Item phone;
+    phone.id = Id(w.items.size());
+    phone.owner = w.residents[sleeper].account;
+    phone.kind = ItemKind::Phone;
+    phone.pos = site + Vec3{0, 0, -2};
+    w.items.push_back(phone);
+    require(w.damageSlab(5, site, 1), "Failed to remove support");
+    require(w.looseBodies.contains(sleeper) && w.airborneRemains.contains(0) &&
+                w.airborneItems.contains(phone.id) && v.airborne && v.driver == none &&
+                w.position(sleeper).y == 15 && w.residents[sleeper].activity == Activity::Idle &&
+                w.items[phone.id].pos.y == 15,
+            "Occupants were teleported or were not registered in the fall simulation");
+    rejects([&] { w.travel(sleeper, {90, 15, 100}, TaskKind::None, none); });
+    rejects([&] { w.collectBelonging(sleeper, phone.id); });
+    advance(w, .35);
+    require(w.position(sleeper).y < 15 && w.position(sleeper).y > 12 &&
+                w.vehicles[car].pos.y < 15 && w.items[phone.id].pos.y < 15,
+            "Actors did not move continuously before landing");
+    auto file = std::filesystem::temp_directory_path() / "mega-collapse-in-flight.mdsave";
+    w.save(file);
+    auto loaded = World::load(file);
+    std::filesystem::remove(file);
+    std::filesystem::remove(file.string() + ".meta.json");
+    require(loaded.airborneItems.at(phone.id).speed == w.airborneItems.at(phone.id).speed &&
+                loaded.looseBodies.contains(sleeper) && loaded.vehicles[car].airborne &&
+                loaded.airborneRemains.contains(0),
+            "Reload lost one or more active falls");
+    advance(loaded, 1);
+    require(loaded.position(sleeper).y == 12 && loaded.residents[sleeper].health < 100 &&
+                loaded.vehicles[car].pos.y == 12 && !loaded.vehicles[car].airborne &&
+                loaded.vehicles[car].owner == vehicleOwner && loaded.vehicles[car].condition < 1 &&
+                loaded.remains[0].pos.y == 12 && loaded.remains[0].resident == victim &&
+                loaded.items[phone.id].pos.y == 12 && loaded.items[phone.id].durability < 1 &&
+                loaded.items[phone.id].owner == phone.owner && loaded.airborneItems.empty(),
+            "Falling entities did not land against the lower floor or keep their identities");
+    loaded.validate();
+  });
+  test("A failed bed retains its lease and a missing ladder landing diverts walking", [] {
+    auto w = small();
+    Id tenant = 4, home = w.residentHomes[tenant];
+    auto &bed = w.housing[home];
+    Id owner = bed.owner;
+    Vec3 where = w.homePosition(home);
+    require(w.damageSlab(bed.floor, where, 1) && w.homeStructuralHold(home) &&
+                bed.active && bed.tenant == tenant && bed.owner == owner,
+            "Failure removed the lease or left the bed available");
+    rejects([&] { w.sleepAtHome(tenant); });
+    constexpr int floor = 5;
+    auto layout = w.layout(floor);
+    auto landing = layout.landing(0, floor * 3.f);
+    auto shaft = layout.ladder(0, floor * 3.f);
+    require(w.damageSlab(floor, landing, 1), "Could not fail the selected ladder landing");
+    place(w, 3, shaft);
+    w.residents[3].ladder = 0;
+    rejects([&] { w.releaseLadder(3); });
+    auto route = w.walkingRoute(2, {65, 12, 100}, {65, 15, 100});
+    require(std::none_of(route.begin(), route.end(),
+                         [&](const Waypoint &point) { return length(point.p - landing) < .05f; }),
+            "Walking still tried to dismount onto the failed landing");
+    w.validate();
+  });
+  test("An occupied lift diverts rather than opening onto a failed landing", [] {
+    auto w = small();
+    require(!w.lifts.empty(), "Fixture has no elevator");
+    auto &lift = w.lifts.front();
+    auto &facility = w.facilities[lift.facility];
+    facility.stops = {0, 5, 9};
+    facility.publicAccess = facility.open = true;
+    facility.openHours = 24;
+    facility.staffNeeded = 0;
+    facility.price = 0;
+    lift.y = lift.targetY = lift.startY = 0;
+    place(w, 0, w.liftDoor(0));
+    w.requestLift(0, lift.id, 5);
+    w.liftTick();
+    require(w.residents[0].lift == lift.id, "Passenger never physically boarded");
+    require(w.damageSlab(5, w.liftDoor(5), 1), "Could not fail the elevator landing");
+    for (int tick = 0; tick < 60 && w.residents[0].lift != none; ++tick) {
+      w.time += 60;
+      w.liftTick();
+    }
+    require(w.residents[0].lift == none && w.position(0).y == 27 && !w.looseBodies.contains(0) &&
+                w.layout(9).supported(w.position(0)),
+            "The cabin did not carry its passenger to a supported landing");
+    w.validate();
+  });
   test("Jump survives save and lands without a camera controller", [] {
     auto w = small();
     place(w, 0, {50, 0, 50});

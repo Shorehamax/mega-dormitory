@@ -149,6 +149,7 @@ void World::reserveParking(Id resident, Id id, Id bid) {
   auto &bay = parking.at(bid);
   auto &f = facilities.at(bay.facility);
   if (!available(r) || v.owner != r.account || v.bay != none || bay.vehicle != none || !f.open ||
+      facilityStructuralHold(f.id) ||
       bodyWidth(v.kind) > bay.width || (!hasDevice(resident) && !near(resident, f.pos, 3)))
     throw std::runtime_error("No suitable available parking space, or no "
                              "access to its booking desk");
@@ -285,7 +286,6 @@ void World::driveVehicle(Id resident, float throttle, float steering, float seco
       if (v.airborne && v.verticalSpeed < -7) {
         landingImpact = -v.verticalSpeed;
         v.condition = std::max(0.f, v.condition - v.verticalSpeed * v.verticalSpeed * .003f);
-        applyFall(resident, -v.verticalSpeed);
       }
       next.y = support;
       v.verticalSpeed = 0;
@@ -383,9 +383,14 @@ void World::driveVehicle(Id resident, float throttle, float steering, float seco
       v.yaw = yaw;
       v.road = road;
       v.pitch = road == none ? 0 : std::atan(3 / roads[road].length) * std::cos(yaw);
-      if (landingImpact > 0 && v.road == none && v.freightLift == none &&
-          vehicleSlabImpact(v.id, v.pos, landingImpact))
-        v.airborne = true;
+      if (landingImpact > 0) {
+        r.pos = v.pos;
+        if (v.road == none && v.freightLift == none && vehicleSlabImpact(v.id, v.pos, landingImpact))
+          v.airborne = true;
+        applyFall(resident, landingImpact);
+        if (!r.alive)
+          break;
+      }
       if (v.towing != none) {
         auto &t = vehicles[v.towing];
         t.pos = trailer;

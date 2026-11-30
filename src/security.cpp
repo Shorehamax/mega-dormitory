@@ -253,7 +253,7 @@ void World::recoverEvidence(Id warden, Id id, Id item) {
   auto &i = items.at(item);
   auto &g = residents.at(warden);
   if (!guardReady(*this, warden) || g.carrying != none || i.consumed || i.reservedAt != none ||
-      itemInUse(item))
+      itemInUse(item) || airborneItems.contains(item))
     throw std::runtime_error("security.error.property");
   bool stolen = i.stolenFrom != none, contraband = i.kind == ItemKind::Handgun ||
                                                    i.kind == ItemKind::Ammunition ||

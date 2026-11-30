@@ -128,7 +128,7 @@ void World::pickup(Id oid, Id courier) {
   auto &o = orders.at(oid);
   auto &r = residents.at(courier);
   if (o.courier != courier || o.state != OrderState::ToPickup || !r.alive || !r.present ||
-      !near(courier, items[o.item].pos) || r.carrying != none)
+      !near(courier, items[o.item].pos) || r.carrying != none || airborneItems.contains(o.item))
     throw std::runtime_error("Courier must reach the parcel");
   if (!operational(o.shop)) {
     releaseDeliveryPickup(oid);
@@ -365,6 +365,8 @@ void World::leaseHome(Id id, Id unit, Id payer) {
   auto &h = housing.at(unit);
   if (!r.alive || !r.present || !h.active || (h.tenant != none && h.tenant != id))
     throw std::runtime_error("Home unavailable");
+  if (homeStructuralHold(unit))
+    throw std::runtime_error("housing.structural_hold");
   for (const auto &p : housingWorks)
     if (p.home == unit && p.kind == HousingWorkKind::RemoveBed &&
         (p.state == ProjectState::Funded || p.state == ProjectState::Working))

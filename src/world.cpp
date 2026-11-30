@@ -767,7 +767,8 @@ void World::decide(Id id, bool scheduleNext) {
     r.pos = accessible(r.pos);
     r.activity = Activity::Idle;
   }
-  if (sleepTime(id) && !urgent && !onShift(id)) {
+  if (sleepTime(id) && !urgent && !onShift(id) &&
+      (residentHomes[id] == none || !homeStructuralHold(residentHomes[id]))) {
     auto h = residentHomes[id];
     if (h >= 0 && dangerAt(homePosition(h)) > .02f)
       return;
@@ -778,7 +779,8 @@ void World::decide(Id id, bool scheduleNext) {
   bool workWindow = onShift(id) && r.jobSite != none && !activeFires.contains(r.jobSite) &&
                     (r.role == Role::Firefighter || dangerAt(facilities[r.jobSite].pos) <= .02f);
   if (r.role == Role::Chef && r.jobSite != none && facilities[r.jobSite].open &&
-      !activeFires.contains(r.jobSite) && dangerAt(facilities[r.jobSite].pos) <= .02f &&
+      !facilityStructuralHold(r.jobSite) && !activeFires.contains(r.jobSite) &&
+      dangerAt(facilities[r.jobSite].pos) <= .02f &&
       facilities[r.jobSite].stock > 0 && accounts[r.account].balance >= 480 &&
       (r.hunger > .55f || r.thirst > .6f)) {
     if (near(id, facilities[r.jobSite].pos, 3))
@@ -791,7 +793,7 @@ void World::decide(Id id, bool scheduleNext) {
   // On-site staff can buy a prepared ration from their own stocked kitchen/shop,
   // and a bottle from workplace supplies. This avoids a chef waiting forever
   // in the queue they are the sole person qualified to serve.
-  if (r.jobSite != none && near(id, facilities[r.jobSite].pos, 3) &&
+  if (r.jobSite != none && !facilityStructuralHold(r.jobSite) && near(id, facilities[r.jobSite].pos, 3) &&
       ((workWindow && r.activity == Activity::Working) || r.role == Role::Chef)) {
     auto &f = facilities[r.jobSite];
     if (r.hunger > .55f &&
@@ -882,7 +884,7 @@ void World::decide(Id id, bool scheduleNext) {
   }
   if (!workWindow && dailyLeisure(id))
     return;
-  if (r.energy < .25f) {
+  if (r.energy < .25f && (residentHomes[id] == none || !homeStructuralHold(residentHomes[id]))) {
     auto h = residentHomes[id];
     if (h >= 0 && dangerAt(homePosition(h)) > .02f)
       return;
@@ -1537,6 +1539,8 @@ void World::arrive(Id id) {
       routeDelivery(target);
   } else if (task == TaskKind::Home) {
     if (Id home = residentHomes[id]; home != none) {
+      if (homeStructuralHold(home))
+        return;
       Vec3 bed = homePosition(home);
       for (auto &p : housingWorks)
         if (p.offeredTenant == id && p.replacement == home && homeRelocationPending(p.id)) {

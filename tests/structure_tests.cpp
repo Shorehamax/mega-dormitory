@@ -177,6 +177,32 @@ static void finish(World &w, Id job) {
           "Physical crew did not finish");
 }
 int main() {
+  test("A delivered crate that falls must be recovered before its contract can resume", [] {
+    auto w = small();
+    rich(w);
+    Id id = w.proposePartition(w.dormOwner, 5, {71, 15, 100}, {78, 15, 100}, true);
+    auto &work = w.structuralWorks[id];
+    Id team = crew(w, work.workshop);
+    w.fundStructuralWork(w.dormOwner, id);
+    w.assignStructuralTeam(w.dormOwner, id, team);
+    supply(w, id);
+    Id crate = work.material;
+    auto owner = w.items[crate].owner;
+    Id worker = work.hauler;
+    place(w, worker, {84, 15, 100});
+    w.residents[worker].automatic = false;
+    auto remaining = work.remaining;
+    require(w.damageSlab(5, work.site, 1) && w.airborneItems.contains(crate) && !work.supplied,
+            "A displaced crate still counted as delivered");
+    w.advance(1.2 * (1440 / w.config.dayMinutes));
+    require(w.items[crate].pos.y == 12 && w.items[crate].owner == owner &&
+                work.remaining == remaining && !work.supplied,
+            "The displaced shipment or work progressed without real attendance and cargo");
+    place(w, worker, w.items[crate].pos);
+    require(w.recoverConstructionMaterials(worker, crate) && w.residents[worker].carrying == crate,
+            "The contractor could not physically recover the original crate");
+    w.validate();
+  });
   test("Real parked weight and landed freight overload a gallery only while present", [] {
     auto w = small();
     Vec3 gallery{7, 15, 12};
