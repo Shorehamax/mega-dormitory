@@ -373,31 +373,47 @@ bool World::estateDecision(Id actor) {
     return false;
   Id best = none;
   float distance = 1e9f;
+  auto consider = [&](const Item &item) {
+    if (item.owner != r.account || item.consumed || item.carrier != none ||
+        item.storedAt != none || item.reservedAt != none || item.seller != none ||
+        item.kind == ItemKind::Materials || item.kind == ItemKind::Waste ||
+        (item.order != none && orders[item.order].state != OrderState::Delivered &&
+         orders[item.order].state != OrderState::Lost))
+      return;
+    Vec3 delta = item.pos - position(actor);
+    if (std::abs(delta.y) > 36 || std::hypot(delta.x, delta.z) > 140)
+      return;
+    float d = length(delta);
+    if (d < distance) {
+      best = item.id;
+      distance = d;
+    }
+  };
   for (const auto &e : estates)
     if (e.accepted && e.beneficiary == actor)
-      for (Id id : e.belongings) {
-        const auto &item = items[id];
-        if (item.owner != r.account || item.consumed || item.carrier != none ||
-            item.storedAt != none || item.reservedAt != none || item.seller != none ||
-            item.kind == ItemKind::Materials || item.kind == ItemKind::Waste)
-          continue;
-        Vec3 delta = item.pos - position(actor);
-        if (std::abs(delta.y) > 36 || std::hypot(delta.x, delta.z) > 140)
-          continue;
-        float d = length(delta);
-        if (d < distance) {
-          best = id;
-          distance = d;
-        }
-      }
+      for (Id id : e.belongings)
+        consider(items[id]);
+  for (const auto &work : housingWorks)
+    if (work.kind == HousingWorkKind::RemoveBed && work.offeredTenant == actor &&
+        (work.state == ProjectState::Funded || work.state == ProjectState::Working) &&
+        !homeRelocationPending(work.id)) {
+      auto plot = bedPlot(work.site);
+      for (const auto &item : items)
+        if (item.owner == r.account && overlaps(item.pos, plot, .1f, .25f))
+          consider(item);
+    }
   if (best == none)
     return false;
   residentPlans[actor].nextEstate = time + 1800;
   try {
     if (near(actor, items[best].pos, 1.8f))
-      collectBelonging(actor, best);
-    else
-      travel(actor, belongingApproach(actor, best), TaskKind::BelongingCollect, best);
+      try {
+        collectBelonging(actor, best);
+        return true;
+      } catch (const std::runtime_error &) {
+        // A nearby possession may still need an unobstructed approach.
+      }
+    travel(actor, belongingApproach(actor, best), TaskKind::BelongingCollect, best);
     return true;
   } catch (const std::runtime_error &) {
     return false;

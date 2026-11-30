@@ -169,6 +169,11 @@ void World::beginHomeEviction(Id actor, Id id) {
     incidents[incident].evictionWork = id;
     p.evictionIncident = incident;
     p.evictionYieldUntil = -1;
+    rememberEncounter(actor, tenant, EncounterKind::Eviction, 0, -.4f);
+    residents[tenant].happiness = std::max(0.f, residents[tenant].happiness - .12f);
+    for (const auto &statement : incidents[incident].witnesses)
+      if (statement.witness != tenant && statement.identifies)
+        rememberEncounter(actor, statement.witness, EncounterKind::Eviction, 0, -.18f);
     log("housing.eviction_started", actor, tenant);
   } else if (p.evictionYieldUntil > time) {
     throw std::runtime_error("housing.eviction_pending");
@@ -327,6 +332,9 @@ void World::fundHomeRemoval(Id actor, Id id, bool force) {
     renter.surrendered = false;
     renter.surrenderUntil = 0;
     renter.activity = Activity::Idle;
+  } else if (replacement != none) {
+    auto &renter = residents[tenant];
+    renter.happiness = std::max(0.f, renter.happiness - .05f);
   }
   h.owner = p.payer;
   h.tenant = none;
@@ -379,6 +387,19 @@ bool World::homeRemovalWaitingForTenant(Id id) const {
     Vec3 at = body.carrier == none ? body.pos : position(body.carrier);
     return length(at - p.site) < 1.5f;
   });
+}
+const char *World::homeRemovalHold(Id id) const {
+  const auto &p = housingWorks.at(id);
+  if (p.kind != HousingWorkKind::RemoveBed)
+    return nullptr;
+  if (homeRemovalWaitingForTenant(id))
+    return "housing.waiting_for_clearance";
+  try {
+    checkPlotContents(bedPlot(p.site), p.material);
+  } catch (const std::runtime_error &) {
+    return "structure.error.contents";
+  }
+  return nullptr;
 }
 
 void World::replyHomeRemoval(Id resident, Id id, bool accept) {
@@ -551,12 +572,12 @@ void World::housingWorkTick() {
         p.workedAt = -1;
         continue;
       }
-      if (homeRemovalWaitingForTenant(p.id)) {
+      if (const char *hold = homeRemovalHold(p.id)) {
         p.workedAt = -1;
-        p.blocked = "housing.waiting_for_clearance";
+        p.blocked = hold;
         continue;
       }
-      if (p.blocked == "housing.waiting_for_clearance")
+      if (p.kind == HousingWorkKind::RemoveBed)
         p.blocked.clear();
       if (!p.supplied) {
         if (p.material == none) {

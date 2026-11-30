@@ -1,0 +1,44 @@
+{
+  "recorded": "2026-11-30",
+  "milestone": "M06",
+  "task": "M06.4",
+  "code_predecessor": "69b3b3beca3bf233a962d9302612a8321c741185",
+  "installed_executable_sha256": "744251970fa6ec5c7241fdf3a235adc519f1c7cf77b863cc6e667af0c4bc3b1f",
+  "acceptance": [
+    {
+      "criterion": "Neither ownership transfer nor construction bypasses an existing lease or deletes an unconsenting resident.",
+      "evidence": "The title, workplace and locker regressions cover separate lease consent and buyouts, replacement notice after ownership changes, physical locker collection and preserved rent creditors. The housing tests reject an unrelated surrender and keep the original tenant and escrow intact while the tenant resists."
+    },
+    {
+      "criterion": "An agreed relocation uses actual travel and paid settlement; a failed/withdrawn project leaves claims intact.",
+      "evidence": "A paid tenant keeps a resumable route to the replacement across reload. The contractor's work and escrow stay fixed while the tenant or an old possession is on site; real pickup resumes work and preserves ownership. An incoming resident cannot be partly created for the demolition site. Shop closure waits for in-transit deliveries and refunds orders that were not collected."
+    },
+    {
+      "criterion": "A resisted eviction can stop work and trigger evidence-based consequences; casualties retain their causal history.",
+      "evidence": "A warden follows the witnessed report to the claimant; the tenant's private grievance and recognizing witnesses' opinions are local. A repeated demand does not duplicate consequences. The public/private report comparison verifies an actual difference in arrivals. The interrupted case and its casualties survive reload and withdrawal."
+    }
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(flexible_construction|world_invariants)$' -j 2",
+      "coverage": "Both focused suites passed with the possession-clearance, reserved housing, migration and shop-demolition regressions."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "coverage": "All 59 native suites passed on the final build."
+    },
+    {
+      "command": "mega_dormitory --verify-runtime",
+      "coverage": "The installed package verified its runtime resources."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --demo --panel eviction --animate --fixed-step .0333 --lang fr --width 1000 --height 720 --frames 32 --capture <path>",
+      "coverage": "The installed French eviction scenario rendered the witnessed dispute, active lease and warden on foot."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-slab-work --lang fr --width 1000 --height 720 --capture <path>",
+      "coverage": "The installed French construction replay verified walking, material collection and delivery, paid crew work, and cutting and rebuilding an intermediate slab."
+    }
+  ],
+  "next": "M07.1 — document and implement structural support and integrity, with visible unsafe states."
+}

@@ -8,9 +8,9 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M06.4** — Connect displacement to reputation, happiness, migration, interrupted possessions and businesses, and contractor scheduling.
+**M07.1** — Define structural support and integrity for editable slabs, galleries and structural elements, and expose unsafe areas in the live building.
 
-This register contains **33 milestones / 132 tasks** for remaining work. **6 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
+This register contains **33 milestones / 132 tasks** for remaining work. **7 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
 The JSON [progress tracker](completion-progress.json) is authoritative. To update this document, edit that tracker and run `python3 tools/render_completion_plan.py` from the project root; use `--check` to check for drift. Root [AGENTS.md](../AGENTS.md) tells implementation sessions to resume this pointer.
 
@@ -348,7 +348,7 @@ Gate 3 evidence: Saved replacement, cancellation, one-time buyback and completed
 
 ### M06 — Complete displacement, compensation and forced eviction
 
-**Status:** in_progress · **Depends on:** M05 · **Phase:** P2
+**Status:** complete · **Depends on:** M05 · **Phase:** P2
 
 **Tasks**
 
@@ -360,7 +360,8 @@ Gate 3 evidence: Saved replacement, cancellation, one-time buyback and completed
   - Evidence: docs/evidence/displacement-funding-verification.json: rechecked replacement lease terms and reachable housing before funding, clearance before paid work, and preserved debt recipients across title transfers.
 - [x] **M06.3** Make forced eviction require actual enforcement, physical clearance and responsibility for resistance, injury or death.
   - Evidence: docs/evidence/resisted-eviction-verification.json: on-site demand and case-specific surrender, witnessed warden response, persistent casualty responsibility, and a hold until physical clearance.
-- [ ] **M06.4** Connect displacement to reputation, happiness, migration, interrupted possessions/businesses and contractor scheduling.
+- [x] **M06.4** Connect displacement to reputation, happiness, migration, interrupted possessions/businesses and contractor scheduling.
+  - Evidence: docs/evidence/displacement-completion-verification.json: local grievances and reported migration effects, physical possessions clearance, business interruptions and contractor holds.
 
 **Gate — all must pass**
 
@@ -372,11 +373,21 @@ Gate 3 evidence: Saved replacement, cancellation, one-time buyback and completed
 
 **Starting references:** [src/housing_work.cpp](../src/housing_work.cpp), [src/structures.cpp](../src/structures.cpp), [src/governance.cpp](../src/governance.cpp), [src/security.cpp](../src/security.cpp)
 
+**Recorded milestone evidence:**
+
+- docs/evidence/displacement-completion-verification.json: verified M06 acceptance gate and displacement regressions.
+
+Gate 1 evidence: Notice, live consent and lease protections precede funding or closure; an unrelated surrender cannot authorize relocation. See docs/evidence/displacement-completion-verification.json acceptance[0].
+
+Gate 2 evidence: Physical, resumable paid relocation keeps settlement and belongings intact; clearance holds construction wages and work. See docs/evidence/displacement-completion-verification.json acceptance[1].
+
+Gate 3 evidence: A witnessed dispute sends a warden, affects migration only after a credible report, and retains responsibility for harm after reload or withdrawal. See docs/evidence/displacement-completion-verification.json acceptance[2].
+
 <a id="m07"></a>
 
 ### M07 — Structural damage, failure and repair
 
-**Status:** pending · **Depends on:** M06 · **Phase:** P2
+**Status:** ready · **Depends on:** M06 · **Phase:** P2
 
 **Tasks**
 
@@ -1065,3 +1076,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-29** — Completed M05.4 and the M05 gate: Work exposes funded contracts and crew actions, interrupted leads can be replaced without a second crate, and the installed replay opens the facility under the payer's title. M06.1 continues with displacement notices and negotiation.
 - **2026-11-30** — Completed M06.1 and M06.2: persistent compensation and buyout terms, voluntary workplace and locker clearance, resumable physical moves, replacement checks before payment, and preserved debts. Next is M06.3, the in-game enforcement and responsibility workflow.
 - **2026-11-30** — Completed M06.3: forced relocation requires a response to an on-site demand, reports dispatch wardens, and violence and clearance survive save/reload. M06.4 connects displacement to social and operating consequences.
+- **2026-11-30** — Completed M06.4 and the M06 gate: reputation, happiness and migration respond to coercion; builders and helpers wait for physical clearance; businesses settle interrupted operations. Next is the structural integrity model in M07.1.

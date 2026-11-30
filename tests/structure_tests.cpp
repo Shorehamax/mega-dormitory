@@ -973,9 +973,13 @@ int main() {
                 !w.incidents[incident].reported && !w.incidents[incident].witnesses.empty(),
             "The attempt needs real testimony rather than an automatic warrant");
     auto cases = w.incidents.size();
+    float mood = w.residents[tenant].happiness;
+    float regard = w.trust(tenant, planner);
+    require(mood < 1 && regard < -.35f, "Coercion did not change the tenant's mood and trust");
     w.beginHomeEviction(planner, id);
-    require(p.evictionIncident == incident && w.incidents.size() == cases,
-            "Repeating the on-site demand created a duplicate case");
+    require(p.evictionIncident == incident && w.incidents.size() == cases &&
+                w.residents[tenant].happiness == mood && w.trust(tenant, planner) == regard,
+            "Repeating the on-site demand duplicated the case or its consequences");
     rejects([&] { w.fundHomeRemoval(planner, id, true); });
     require(p.escrow == none && w.housing[home].tenant == tenant,
             "While the tenant resists, the lease and funds must stay in place");
@@ -1047,6 +1051,72 @@ int main() {
                 loaded.housingWorks[id].evictionHarm.front().fatal,
             "Withdrawing the project erased the case");
     loaded.validate();
+  });
+  test("Reported coercion deters incoming residents while private disputes stay private", [] {
+    auto w = small();
+    rich(w);
+    Id tenant = 4, planner = w.dormOwner, home = disputedBed(w, tenant);
+    w.residents[planner].age = 30;
+    w.lives[planner].born = w.time - w.residents[planner].age * 31536000.;
+    Id job = w.proposeHomeRemoval(planner, home, 100000);
+    w.replyHomeRemoval(tenant, job, false);
+    Vec3 site = w.housingWorks[job].site;
+    place(w, tenant, site + Vec3{0, 0, 1.2f});
+    place(w, planner, site + Vec3{1.4f, 0, 1.2f});
+    w.beginHomeEviction(planner, job);
+    Id incident = w.housingWorks[job].evictionIncident;
+    require(!w.incidents[incident].reported, "The intake test needs a private dispute");
+    for (auto &r : w.residents)
+      r.happiness = .55f;
+    w.time += 86400;
+    auto reported = w;
+    reported.fileCrimeReport(tenant, incident);
+    require(reported.incidents[incident].confidence >= .6f, "The report must identify the claimant");
+    auto before = w.residents.size();
+    w.economyTick();
+    reported.economyTick();
+    require(w.residents.size() > before && reported.residents.size() == before,
+            "Migration ignored the report or reacted to information that was still private");
+    reported.validate();
+  });
+  test("Shop clearance protects collected deliveries and refunds uncollected orders", [] {
+    auto w = small();
+    rich(w);
+    Id buyer = w.player, courier = 7, planner = w.dormOwner;
+    Id shop = w.nearest(buyer, FacilityKind::Shop);
+    auto &store = w.facilities[shop];
+    Id oldOwner = store.owner;
+    place(w, buyer, w.accessible(store.pos + Vec3{2.f, 0, 0}));
+    place(w, courier, w.accessible(store.pos + Vec3{1.6f, 0, 0}));
+    w.residents[courier].age = 30;
+    w.lives[courier].born = w.time - w.residents[courier].age * 31536000.;
+    w.chooseJob(courier, Role::Courier, shop);
+    w.pay(0, w.residents[buyer].account, 1000000, "test-order-capital");
+    Id inTransit = w.order(buyer, shop, ItemKind::Food);
+    w.assignDelivery(inTransit, courier);
+    place(w, courier, store.pos + Vec3{1.6f, 0, 0});
+    w.pickup(inTransit, courier);
+    Id waiting = w.order(buyer, shop, ItemKind::Food);
+    Id work = w.proposeProject(planner, shop, true, 100000);
+    for (Id resident : w.projects[work].affected)
+      w.consentProject(work, resident);
+    rejects([&] { w.fundProject(work, planner); });
+    require(store.open && store.owner == oldOwner &&
+                w.orders[inTransit].state == OrderState::ToCustomer,
+            "Funding moved a seller's title while a delivery was still in transit");
+    place(w, courier, w.position(buyer));
+    w.deliver(inTransit, courier);
+    Money balance = w.accounts[w.residents[buyer].account].balance;
+    const auto &uncollected = w.orders[waiting];
+    w.fundProject(work, planner);
+    require(!store.open && uncollected.state == OrderState::Cancelled &&
+                w.accounts[uncollected.escrow].balance == 0 &&
+                w.accounts[w.residents[buyer].account].balance >=
+                    balance + uncollected.price + uncollected.deliveryFee &&
+                w.items[w.orders[inTransit].item].carrier == buyer &&
+                w.facilityDemolitionHold(work) == nullptr,
+            "Demolition closure did not settle the orders and preserve the real delivery");
+    w.validate();
   });
   test("Manual residents cannot be conscripted into a crew and a player can voluntarily join", [] {
     auto w = small();

@@ -757,7 +757,8 @@ enum class EncounterKind {
   Assault,
   Theft,
   Rescue,
-  QueueCut
+  QueueCut,
+  Eviction
 };
 enum class RelationshipStatus { Stranger, Acquaintance, Friend, Rival };
 struct EncounterMemory {
@@ -1430,6 +1431,7 @@ public:
   bool homeRelocationPending(Id work) const;
   void resumeHomeRelocation(Id resident, Id work);
   bool homeRemovalWaitingForTenant(Id work) const;
+  const char *homeRemovalHold(Id work) const;
   void beginHomeEviction(Id actor, Id work);
   void yieldHomeEviction(Id resident, Id work);
   bool homeEvictionReady(Id work) const;
@@ -1648,6 +1650,7 @@ public:
   void fundProject(Id, Id);
   void assignBuilder(Id, Id);
   void workProject(Id, double);
+  const char *facilityDemolitionHold(Id work) const;
   Id report(CrimeKind, Id, Id, bool threat = false, bool published = true);
   void attack(Id, Id, bool lethal = false);
   void combatHit(Id, Id, bool lethal, float reach);

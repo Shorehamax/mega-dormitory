@@ -9,6 +9,7 @@ struct Job {
   Id workshop = none, lead = none, payer = none, escrow = none, contractor = none;
   Vec3 site{};
   double remaining = 0;
+  const char *hold = nullptr;
   bool finished = false, supplied = false;
 };
 Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
@@ -22,6 +23,7 @@ Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
     j.payer = w.projectPayer(p.id);
     j.escrow = p.escrow;
     j.finished = p.state != ProjectState::Funded && p.state != ProjectState::Working;
+    j.hold = w.facilityDemolitionHold(p.id);
     j.supplied = p.supplied() &&
                  (p.materialItem == none || w.usableConstructionMaterials(p.materialItem));
     j.remaining = p.remaining;
@@ -36,8 +38,9 @@ Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
     j.escrow = p.escrow;
     j.finished =
         p.cancelled || (p.state != ProjectState::Funded && p.state != ProjectState::Working);
-    j.supplied = p.supplied && (p.material == none || w.usableConstructionMaterials(p.material)) &&
-                 !w.homeRemovalWaitingForTenant(p.id);
+    if (!j.finished)
+      j.hold = w.homeRemovalHold(p.id);
+    j.supplied = p.supplied && (p.material == none || w.usableConstructionMaterials(p.material));
     j.remaining = p.remaining;
     break;
   }
@@ -257,7 +260,7 @@ bool World::crewContractDecision(Id worker) {
         continue;
       auto accept = [&](CrewContractKind kind, Id work) {
         auto candidate = job(*this, kind, work);
-        if (candidate.finished || candidate.workshop != t.workshop ||
+        if (candidate.finished || candidate.hold || candidate.workshop != t.workshop ||
             (kind == CrewContractKind::Repair && candidate.lead == none))
           return false;
         try {
@@ -289,7 +292,11 @@ bool World::crewContractDecision(Id worker) {
     return false;
   auto &c = crewContracts[id];
   auto j = job(*this, c.kind, c.work, c.workshop);
-  if (worker == j.lead || j.finished)
+  if (j.finished)
+    return false;
+  if (j.hold)
+    return true;
+  if (worker == j.lead)
     return false;
   if (constructionRecovery(c.kind, c.work))
     return true;
@@ -327,7 +334,7 @@ void World::crewContractTick() {
     });
     if (!t.members.contains(t.foreman))
       t.foreman = t.members.empty() ? none : *t.members.begin();
-    if (constructionRecovery(c.kind, c.work)) {
+    if (j.hold || constructionRecovery(c.kind, c.work)) {
       c.attendance.clear();
       continue;
     }

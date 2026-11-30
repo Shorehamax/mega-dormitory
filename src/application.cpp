@@ -121,6 +121,8 @@ static const char *encounterLabel(EncounterKind kind) {
     return "social.rescue";
   case EncounterKind::QueueCut:
     return "social.queue_cut";
+  case EncounterKind::Eviction:
+    return "security.eviction";
   }
   return "social.greeting";
 }
@@ -5491,7 +5493,9 @@ public:
                       t(job.supplied ? "build.materials_ready" : "build.materials_wait"),
                   13, hex(0x9cbdab));
           y += 28;
-          if (!job.blocked.empty())
+          if (const char *hold = w.homeRemovalHold(job.id))
+            y = ui.wrap(x, y, width, t(hold), 13, hex(0xd9a081)) + 10;
+          else if (!job.blocked.empty())
             y = ui.wrap(x, y, width, t(job.blocked), 13, hex(0xd9a081)) + 10;
           if (job.worker == none && w.residents[w.player].role == Role::Builder &&
               ui.button("housingWork" + std::to_string(job.id), {x, y, width, 32},
@@ -5741,7 +5745,9 @@ public:
       y += 30;
       y = constructionRecoveryPanel(x, y, width, CrewContractKind::Facility, p.id);
       y = constructionSettlementPanel(x, y, width, CrewContractKind::Facility, p.id);
-      if (!p.blocked.empty())
+      if (const char *hold = w.facilityDemolitionHold(p.id))
+        y = ui.wrap(x, y, width, t(hold), 13, hex(0xd9a081)) + 10;
+      else if (!p.blocked.empty())
         y = ui.wrap(x, y, width, t(p.blocked), 13, hex(0xd9a081)) + 10;
       if (p.requiresMaterials()) {
         ui.text(x, y, t(p.materialsDelivered ? "build.materials_ready" : "build.materials_wait"),

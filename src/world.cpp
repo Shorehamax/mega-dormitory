@@ -1018,7 +1018,13 @@ void World::decide(Id id, bool scheduleNext) {
     for (auto &p : housingWorks)
       if ((p.state == ProjectState::Funded || p.state == ProjectState::Working) &&
           (p.material == none || usableConstructionMaterials(p.material)) &&
-          (p.worker == id || (p.worker == none && std::abs(position(id).y - p.site.y) <= 60))) {
+          (p.worker == id || (p.worker == none && !builderCommitted(id) &&
+                              std::abs(position(id).y - p.site.y) <= 60))) {
+        if (homeRemovalHold(p.id)) {
+          if (p.worker == id)
+            return;
+          continue;
+        }
         if (p.worker == none)
           assignHousingWork(id, p.id);
         Vec3 destination = housingWorkDestination(p.id);
@@ -1042,7 +1048,8 @@ void World::decide(Id id, bool scheduleNext) {
       }
     for (auto &p : projects)
       if (p.state == ProjectState::Working && p.worker == id) {
-        if (p.materialItem != none && !usableConstructionMaterials(p.materialItem))
+        if (facilityDemolitionHold(p.id) ||
+            (p.materialItem != none && !usableConstructionMaterials(p.materialItem)))
           return;
         if (p.supplied() && near(id, facilities[p.facility].pos))
           beginProjectWork(id, p.id);
@@ -1052,6 +1059,7 @@ void World::decide(Id id, bool scheduleNext) {
       }
     for (auto &p : projects)
       if (p.state == ProjectState::Funded && p.worker == none &&
+          !facilityDemolitionHold(p.id) &&
           (p.materialItem == none || usableConstructionMaterials(p.materialItem)) &&
           std::abs(position(id).y - facilities[p.facility].pos.y) <= 60) {
         assignBuilder(p.id, id);

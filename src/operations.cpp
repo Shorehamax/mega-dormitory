@@ -292,6 +292,10 @@ Id World::immigrate(Id unit, Money capital) {
   if (!h.active || h.tenant != none || residents.size() >= 500000 || capital < h.rent ||
       capital > 10000000)
     throw std::runtime_error("A vacant bed and sufficient incoming capital are required");
+  for (const auto &work : housingWorks)
+    if (work.kind == HousingWorkKind::RemoveBed && work.home == unit &&
+        (work.state == ProjectState::Funded || work.state == ProjectState::Working))
+      throw std::runtime_error("This bed is reserved for removal");
   Resident r;
   r.id = Id(residents.size());
   r.personality = Personality::generated(config.seed, r.id);
@@ -460,6 +464,15 @@ void World::economyTick() {
   if (day <= lastEconomyDay)
     return;
   lastEconomyDay = day;
+  std::set<Id> evictionVictims;
+  float reportedInsecurity = 0;
+  constexpr double evictionRecall = 3 * 86400.;
+  for (const auto &incident : incidents)
+    if (incident.kind == CrimeKind::ForcedEviction && time - incident.time < evictionRecall) {
+      evictionVictims.insert(incident.victim);
+      if (incident.reported && incident.confidence >= .6f)
+        reportedInsecurity += .09f * float(1 - (time - incident.time) / evictionRecall);
+    }
   for (auto &r : residents)
     if (r.alive && r.present) {
       settleRent(r.id);
@@ -478,7 +491,8 @@ void World::economyTick() {
       if (r.id != player && r.id != dormOwner && r.automatic && !r.leaving &&
           r.medicalDuty == none && r.carrying == none && r.ambulance == none &&
           r.carriedBy == none && day >= 2 &&
-          (r.happiness < .22f || (accounts[r.account].balance < 500 && r.hunger > 1)) &&
+          (r.happiness < (evictionVictims.contains(r.id) ? .4f : .22f) ||
+           (accounts[r.account].balance < 500 && r.hunger > 1)) &&
           random() < .35f) {
         r.leaving = true;
         log("resident.leaving", r.id);
@@ -503,18 +517,27 @@ void World::economyTick() {
       Money rent = f.kind == FacilityKind::Office ? 2500 : 500;
       pay(f.owner, dormAccount, std::min(rent, accounts[f.owner].balance), "workspace-ground-rent");
     }
-  float mood = happiness();
+  float mood = happiness() - std::min(.18f, reportedInsecurity);
   if (mood > .5f) {
+    std::set<Id> reserved;
+    for (const auto &work : housingWorks)
+      if (work.kind == HousingWorkKind::RemoveBed &&
+          (work.state == ProjectState::Funded || work.state == ProjectState::Working))
+        reserved.insert(work.home);
     std::vector<Id> empty;
     for (Id i = 0; i < Id(housing.size()); ++i)
-      if (housing[i].active && housing[i].tenant == none)
+      if (housing[i].active && housing[i].tenant == none && !reserved.contains(i) &&
+          housing[i].rent <= std::min(Money(10000000), Money(config.startingCash * 1.7f)))
         empty.push_back(i);
-    int count = std::min({int(empty.size()), std::max(1, int(living() / 2000)), 100});
+    int count = std::min({int(empty.size()), std::max(1, int(living() / 2000)), 100,
+                          500000 - int(residents.size())});
     for (int n = 0; n < count; ++n) {
       int which = int(random() * empty.size());
       Id unit = empty[which];
       empty.erase(empty.begin() + which);
-      immigrate(unit, Money(config.startingCash * (.7f + random())));
+      Money capital = std::clamp(Money(config.startingCash * (.7f + random())), housing[unit].rent,
+                                 Money(10000000));
+      immigrate(unit, capital);
     }
   }
 }

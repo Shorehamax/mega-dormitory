@@ -803,7 +803,7 @@ void World::validate() const {
       throw std::runtime_error("Invalid directional relationship");
     double previous = 0;
     for (const auto &memory : b.memories) {
-      if (int(memory.kind) < 0 || int(memory.kind) > int(EncounterKind::QueueCut) ||
+      if (int(memory.kind) < 0 || int(memory.kind) > int(EncounterKind::Eviction) ||
           (memory.actor != b.a && memory.actor != b.b) || !std::isfinite(memory.time) ||
           memory.time < previous || memory.time > time || !std::isfinite(memory.changeA) ||
           !std::isfinite(memory.changeB) || std::abs(memory.changeA) > 2 ||

@@ -379,6 +379,7 @@
   "build.revise_terms": "Revise buyout or lease terms",
   "build.notify_lockers": "Propose demolition and notify locker renters",
   "build.locker_clearance": "Funding waits until renters collect their belongings and return their locker leases.",
+  "build.delivery_clearance": "Wait for the shop's collected deliveries to reach their customers before funding demolition.",
   "storage.displacement_notice": "This locker site has a demolition proposal. You can collect your belongings and return the lease; your items remain protected.",
   "build.consent_yes": "Accept the compensation offer",
   "build.fund": "Fund the approved project",

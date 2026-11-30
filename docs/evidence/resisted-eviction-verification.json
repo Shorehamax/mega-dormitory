@@ -18,6 +18,10 @@
       "result": "Installed resources verified."
     },
     {
+      "command": "ASAN_OPTIONS=detect_leaks=1 ctest --test-dir <sanitized-build> --output-on-failure -R '^(flexible_construction|evidence_and_custody)$' -j 2",
+      "result": "Both suites passed on the M06.3 checkpoint."
+    },
+    {
       "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --demo --panel eviction --animate --fixed-step .0333 --lang fr --width 1000 --height 720 --frames 32 --capture <path>",
       "result": "The installed French scenario rendered the witnessed dispute and dispatched officer with the tenant's lease active and construction unfunded."
     }

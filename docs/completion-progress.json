@@ -24,9 +24,9 @@
     "Creative mode (superseded by Survival, Manager and Cheat)"
   ],
   "current": {
-    "milestone": "M06",
-    "task": "M06.4",
-    "next_action": "Connect displacement to reputation, happiness, migration, interrupted possessions and businesses, and contractor scheduling."
+    "milestone": "M07",
+    "task": "M07.1",
+    "next_action": "Define structural support and integrity for editable slabs, galleries and structural elements, and expose unsafe areas in the live building."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1068,7 +1068,7 @@
       "id": "M06",
       "phase": "P2",
       "title": "Complete displacement, compensation and forced eviction",
-      "status": "in_progress",
+      "status": "complete",
       "depends_on": [
         "M05"
       ],
@@ -1116,8 +1116,10 @@
         {
           "id": "M06.4",
           "title": "Connect displacement to reputation, happiness, migration, interrupted possessions/businesses and contractor scheduling.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/displacement-completion-verification.json: local grievances and reported migration effects, physical possessions clearance, business interruptions and contractor holds."
+          ]
         }
       ],
       "acceptance": [
@@ -1125,16 +1127,22 @@
         "An agreed relocation uses actual travel and paid settlement; a failed/withdrawn project leaves claims intact.",
         "A resisted eviction can stop work and trigger evidence-based consequences; casualties retain their causal history."
       ],
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/displacement-completion-verification.json: verified M06 acceptance gate and displacement regressions."
+      ],
       "blocker": null,
-      "acceptance_evidence": [],
-      "completed_on": null
+      "acceptance_evidence": [
+        "Notice, live consent and lease protections precede funding or closure; an unrelated surrender cannot authorize relocation. See docs/evidence/displacement-completion-verification.json acceptance[0].",
+        "Physical, resumable paid relocation keeps settlement and belongings intact; clearance holds construction wages and work. See docs/evidence/displacement-completion-verification.json acceptance[1].",
+        "A witnessed dispute sends a warden, affects migration only after a credible report, and retains responsibility for harm after reload or withdrawal. See docs/evidence/displacement-completion-verification.json acceptance[2]."
+      ],
+      "completed_on": "2026-11-30"
     },
     {
       "id": "M07",
       "phase": "P2",
       "title": "Structural damage, failure and repair",
-      "status": "pending",
+      "status": "ready",
       "depends_on": [
         "M06"
       ],
@@ -2741,6 +2749,10 @@
     {
       "date": "2026-11-30",
       "change": "Completed M06.3: forced relocation requires a response to an on-site demand, reports dispatch wardens, and violence and clearance survive save/reload. M06.4 connects displacement to social and operating consequences."
+    },
+    {
+      "date": "2026-11-30",
+      "change": "Completed M06.4 and the M06 gate: reputation, happiness and migration respond to coercion; builders and helpers wait for physical clearance; businesses settle interrupted operations. Next is the structural integrity model in M07.1."
     }
   ],
   "open_defects": [

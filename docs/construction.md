@@ -89,7 +89,13 @@ Choose a replacement bed ID, or zero for the nearest reachable, safe vacancy. Th
 
 After a refusal, **Demand departure at the home** requires both residents to be physically present at the disputed address. The tenant can hold their refusal or **Yield under pressure**. An unrelated surrender does not authorize funding, and yielding does not count as voluntary consent. A funded forced move still requires the owner's agreement, a reachable replacement bed and compensation.
 
-Witnesses can report the demand through **Security**. Wardens travel to investigate the reported claimant; a tenant's refusal does not create a warrant. The housing contract retains the case and records injuries and deaths attributed by the combat and fall systems. Resistance keeps the lease and funds in place. Work waits for physical clearance, including remains at the site. Withdrawing the proposal preserves its security and casualty records.
+Witnesses can report the demand through **Security**. Wardens travel to investigate the reported claimant; a tenant's refusal does not create a warrant. The housing contract retains the case and records injuries and deaths attributed by the combat and fall systems. Resistance keeps the lease and funds in place. Withdrawing the proposal preserves its security and casualty records.
+
+The tenant and witnesses who recognized the claimant remember the coercion. It lowers the tenant's happiness and can make a dissatisfied tenant more likely to leave. Credible reports can deter arrivals for up to three days. A vacant bed already funded for demolition is unavailable to newcomers.
+
+Builders and helpers wait for physical clearance, including possessions and remains. Unassigned automatic crews take available contracts before returning to blocked sites; assigned crews retain their contract and earn no construction wages during the hold. A former tenant can return to collect belongings, and automatic residents can do so after reaching their replacement bed.
+
+Business demolition funding waits for parcels already in transit. When the site closes, uncollected orders are refunded, customer plans react to the closure, and on-site shifts end. Remaining employees can return if the closure is cancelled; they lose the job when demolition completes. Existing lease-exit settlements retain their own terms.
 
 Each clearance contract is independent. Cancelling a later slab-removal proposal does not undo already completed buyouts, relocation or demolition.
 

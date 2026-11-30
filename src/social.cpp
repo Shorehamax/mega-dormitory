@@ -70,7 +70,7 @@ void World::rememberEncounter(Id actor, Id other, EncounterKind kind, float acto
                               float otherChange, bool otherAware) {
   auto person = [&](Id who) { return who >= 0 && std::size_t(who) < residents.size(); };
   if (!person(actor) || !person(other) || actor == other || int(kind) < 0 ||
-      int(kind) > int(EncounterKind::QueueCut) || !std::isfinite(actorChange) ||
+      int(kind) > int(EncounterKind::Eviction) || !std::isfinite(actorChange) ||
       !std::isfinite(otherChange))
     throw std::runtime_error("Invalid social encounter");
   auto *bond = ensureRelationship(actor, other);

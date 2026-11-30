@@ -2547,13 +2547,35 @@ int main() {
     }
     require(removal.remaining == work && w.accounts[removal.escrow].balance == escrow &&
                 removal.blocked == "housing.waiting_for_clearance",
-            "A builder worked or earned wages while the old bed was still occupied");
+             "A builder worked or earned wages while the old bed was still occupied");
+    place(w, 3, {0, 0, 0});
+    Id belonging = Id(w.items.size());
+    Item item;
+    item.id = belonging;
+    item.kind = ItemKind::Fan;
+    item.owner = w.residents[3].account;
+    item.pos = old + Vec3{1.3f, 0, 0};
+    w.items.push_back(item);
+    w.housingWorkTick();
+    w.time += 60;
+    w.housingWorkTick();
+    require(removal.remaining == work && w.accounts[removal.escrow].balance == escrow &&
+                removal.blocked == "structure.error.contents",
+            "A leftover possession did not hold the contractor's schedule and budget");
+    auto people = w.residents.size(), wallets = w.accounts.size();
+    rejects([&] { w.immigrate(home, 1000000); });
+    require(w.residents.size() == people && w.accounts.size() == wallets,
+            "An incoming resident was partly created for a demolition site");
+    place(w, 3, w.belongingApproach(3, belonging));
+    w.collectBelonging(3, belonging);
     place(w, 3, {0, 0, 0});
     for (int n = 0; n < 63; ++n) {
       w.time += 60;
       w.housingWorkTick();
     }
-    require(!w.housing[home].active, "Vacated bed was not removed");
+    require(!w.housing[home].active && w.items[belonging].carrier == 3 &&
+                w.items[belonging].owner == item.owner,
+            "Clearing the site failed to resume demolition or preserve the collected possession");
     w.validate();
     conserved(w);
   });

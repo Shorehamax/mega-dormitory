@@ -717,6 +717,10 @@ void World::fundProject(Id id, Id owner) {
   }
   if (storageFacilityBusy(p.facility))
     throw std::runtime_error("build.locker_clearance");
+  if (p.demolition && std::any_of(orders.begin(), orders.end(), [&](const Order &order) {
+        return order.shop == p.facility && order.state == OrderState::ToCustomer;
+      }))
+    throw std::runtime_error("build.delivery_clearance");
   if (p.requiresMaterials() && (p.source == none || facilities[p.source].demolished))
     throw std::runtime_error("structure.error.workshop");
   Id from = projectPayer(id);
@@ -761,11 +765,29 @@ void World::fundProject(Id id, Id owner) {
     }
     p.openBeforeDemolition = f.open;
     f.open = false;
+    for (Id who : f.employees) {
+      auto &employee = residents[who];
+      if (employee.routine.workSince >= 0)
+        clockOut(who);
+      if (employee.task == TaskKind::Work && employee.target == f.id)
+        stopWalking(who);
+      recordPlanChange(who, PlanChange::Closed, f.id);
+    }
     auto waiting = f.queue;
     for (auto &s : f.serving)
       waiting.push_back(s.resident);
-    for (Id who : waiting)
-      leaveQueue(who);
+    for (Id who : waiting) {
+      if (residents[who].automatic && who != player)
+        redirectService(who, f.id, PlanChange::Closed);
+      else {
+        leaveQueue(who);
+        recordPlanChange(who, PlanChange::Closed, f.id);
+      }
+    }
+    for (const auto &order : orders)
+      if (order.shop == f.id &&
+          (order.state == OrderState::Waiting || order.state == OrderState::ToPickup))
+        cancelOrder(order.id, order.buyer);
   }
   log("construction.funded", owner, id);
 }
@@ -813,6 +835,20 @@ Vec3 World::projectWorkDestination(Id id) const {
     return facilities[p.facility].pos + Vec3{0, 0, 1.6f};
   return item.pos;
 }
+const char *World::facilityDemolitionHold(Id id) const {
+  const auto &p = projects.at(id);
+  if (!p.demolition || (p.state != ProjectState::Funded && p.state != ProjectState::Working))
+    return nullptr;
+  const auto &f = facilities[p.facility];
+  if (!f.queue.empty() || !f.serving.empty())
+    return "structure.error.clearance";
+  try {
+    checkPlotContents(facilityPlot(f.pos), p.materialItem);
+  } catch (const std::runtime_error &) {
+    return "structure.error.contents";
+  }
+  return nullptr;
+}
 void World::workProject(Id id, double seconds) {
   auto &p = projects.at(id);
   if (p.state != ProjectState::Working || p.worker == none || !std::isfinite(seconds) ||
@@ -824,6 +860,13 @@ void World::workProject(Id id, double seconds) {
     p.blocked = "structure.error.replacement_materials";
     return;
   }
+  if (const char *hold = facilityDemolitionHold(id)) {
+    p.workAt = -1;
+    p.blocked = hold;
+    return;
+  }
+  if (p.demolition)
+    p.blocked.clear();
   if (!canAttendConstruction(r.id, Role::Builder) || r.activity != Activity::Working ||
       !near(r.id, facilities[p.facility].pos) || !p.supplied()) {
     p.workAt = -1;
@@ -844,10 +887,8 @@ void World::workProject(Id id, double seconds) {
   p.remaining -= worked;
   if (p.remaining <= 0) {
     auto &f = facilities[p.facility];
-    if (p.demolition && (!f.queue.empty() || !f.serving.empty())) {
-      p.blocked = "structure.error.clearance";
-      return;
-    }
+    if (p.demolition)
+      changeOfficeEmployer(f.id, f.owner, true);
     if (p.newConstruction) {
       try {
         checkFacilityPlacement(f.floor, f.pos, p.id);

@@ -379,6 +379,7 @@
   "build.revise_terms": "修改产权买断或租约终止条款",
   "build.notify_lockers": "提出拆除方案并通知储物柜租户",
   "build.locker_clearance": "租户取回物品并退还储物柜租约后才能拨款。",
+  "build.delivery_clearance": "请等已取走的包裹送到客户手中，再为拆除工程拨款。",
   "storage.displacement_notice": "本储物柜场地拟拆除。你可以取回物品并退租；你的物品仍受保护。",
   "build.consent_yes": "接受补偿方案",
   "build.fund": "支付已获同意的工程",

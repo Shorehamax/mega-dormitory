@@ -379,6 +379,7 @@
   "build.revise_terms": "Modifier le rachat ou les conditions du bail",
   "build.notify_lockers": "Proposer la démolition et prévenir les locataires des casiers",
   "build.locker_clearance": "Le financement attend que les locataires récupèrent leurs affaires et rendent leurs casiers.",
+  "build.delivery_clearance": "Attendez que les colis récupérés par les livreurs soient remis aux clients avant de financer la démolition.",
   "storage.displacement_notice": "Ce site fait l’objet d’une proposition de démolition. Vous pouvez récupérer vos affaires et rendre votre casier ; vos biens restent protégés.",
   "build.consent_yes": "Accepter l’indemnisation",
   "build.fund": "Financer le projet approuvé",
