@@ -415,6 +415,7 @@
   "medical.stage7": "机组返回救护车",
   "medical.stage8": "紧急返航",
   "facility.broken": "需要维修",
+  "facility.structural_hold": "暂停营业：结构不安全",
   "business.stock": "库存",
   "business.price": "价格",
   "business.wage": "时薪",

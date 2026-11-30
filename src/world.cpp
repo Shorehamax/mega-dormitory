@@ -904,14 +904,16 @@ void World::decide(Id id, bool scheduleNext) {
     for (const auto &shipment : freight)
       if (shipment.waste && !shipment.finished()) {
         if (shipment.worker == id) {
-          if (dangerAt(shipment.state == FreightState::Carrying ? facilities[shipment.facility].pos
-                                                                : items[shipment.item].pos) > .02f)
+          if (facilityStructuralHold(shipment.facility) ||
+              dangerAt(shipment.state == FreightState::Carrying ? facilities[shipment.facility].pos
+                                                                 : items[shipment.item].pos) > .02f)
             return;
           sanitation = shipment.id;
           break;
         }
         Vec3 pickup = items[shipment.item].pos;
-        if (dangerAt(pickup) > .02f || dangerAt(facilities[shipment.facility].pos) > .02f)
+        if (facilityStructuralHold(shipment.facility) || dangerAt(pickup) > .02f ||
+            dangerAt(facilities[shipment.facility].pos) > .02f)
           continue;
         float d = length(position(id) - pickup);
         if (shipment.worker == none && std::abs(position(id).y - pickup.y) <= 60 &&
@@ -954,8 +956,9 @@ void World::decide(Id id, bool scheduleNext) {
     }
     for (auto &shipment : freight)
       if (!shipment.waste && shipment.worker == id && !shipment.finished()) {
-        if (dangerAt(shipment.state == FreightState::Carrying ? facilities[shipment.facility].pos
-                                                              : items[shipment.item].pos) > .02f)
+        if (facilityStructuralHold(shipment.facility) ||
+            dangerAt(shipment.state == FreightState::Carrying ? facilities[shipment.facility].pos
+                                                               : items[shipment.item].pos) > .02f)
           return;
         if (shipment.state == FreightState::Carrying)
           travel(id, facilities[shipment.facility].pos + Vec3{0, 0, 1.6f}, TaskKind::FreightDrop,
@@ -969,7 +972,8 @@ void World::decide(Id id, bool scheduleNext) {
     for (auto &shipment : freight)
       if (!shipment.waste && shipment.state == FreightState::Waiting && shipment.readyAt <= 0) {
         Vec3 pickup = items[shipment.item].pos;
-        if (dangerAt(pickup) > .02f || dangerAt(facilities[shipment.facility].pos) > .02f)
+        if (facilityStructuralHold(shipment.facility) || dangerAt(pickup) > .02f ||
+            dangerAt(facilities[shipment.facility].pos) > .02f)
           continue;
         float d = length(position(id) - pickup);
         if (std::abs(position(id).y - pickup.y) <= 60 && d < freightDistance) {
@@ -1179,6 +1183,7 @@ void World::dispatch(const Event &e) {
     orderTick();
     storageTick();
     emergencyTick();
+    structuralLoadTick();
     refreshServices();
     medicalTick();
     liftTick();

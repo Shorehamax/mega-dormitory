@@ -25,8 +25,8 @@
   ],
   "current": {
     "milestone": "M07",
-    "task": "M07.2",
-    "next_action": "Apply sustained fire, overloaded sections and destructive impacts to local slab and partition integrity through the running simulation."
+    "task": "M07.3",
+    "next_action": "Make collapsing support displace residents, parked vehicles and loose possessions through gravity, and interrupt unsafe routes and access."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1173,8 +1173,10 @@
         {
           "id": "M07.2",
           "title": "Connect sustained fire, overloading and destructive events to actual property/structure damage and support loss.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/live-structural-damage-verification.json: ordinary fire ticks, floor and ceiling exposure, real parked/landed load, physical vehicle impacts and business holds that preserve ownership."
+          ]
         },
         {
           "id": "M07.3",
@@ -2760,6 +2762,10 @@
     {
       "date": "2026-11-30",
       "change": "Completed M07.1: structural inspection locates saved slab, gallery and partition damage, unsafe slabs affect walking, and failed geometry stops providing support. Next is damage from live hazards and loads in M07.2."
+    },
+    {
+      "date": "2026-11-30",
+      "change": "Completed M07.2: sustained heat, parked vehicle and freight loads, and vehicle impacts damage real structure. Unsafe businesses suspend operations and retain their claims. Next is physical displacement and access during collapse in M07.3."
     }
   ],
   "open_defects": [

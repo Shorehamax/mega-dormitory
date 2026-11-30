@@ -415,6 +415,7 @@
   "medical.stage7": "Crew returning to aircraft",
   "medical.stage8": "Emergency return",
   "facility.broken": "Needs repair",
+  "facility.structural_hold": "Closed: unsafe structure",
   "business.stock": "Supplies",
   "business.price": "Service",
   "business.wage": "Hourly pay",

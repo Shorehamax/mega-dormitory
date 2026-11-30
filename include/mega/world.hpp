@@ -1447,7 +1447,12 @@ public:
   Layout layout(int floor = 1) const;
   bool damageSlab(int floor, Vec3 at, float damage);
   bool damagePartition(Id wall, float damage);
+  void heatStructure(const Facility &source, float heat, double seconds);
+  void structuralLoadTick();
+  bool vehicleSlabImpact(Id vehicle, Vec3 at, float speed);
+  void vehiclePartitionImpact(Id vehicle, Vec3 at, float yaw, float speed);
   float structuralDangerAt(Vec3 at) const;
+  bool facilityStructuralHold(Id facility) const;
   void validateStructuralIntegrity() const;
   Id proposeRoad(Id actor, RoadKind kind, int from, int to, Vec3 pos, float length = 24);
   Id proposeRoadRemoval(Id actor, Id road);

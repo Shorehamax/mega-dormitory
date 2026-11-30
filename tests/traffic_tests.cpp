@@ -134,6 +134,35 @@ static void serviceSite(World &w) {
       v.pos = v.garage = {-68, 0, 150};
 }
 int main() {
+  test("A vehicle impact weakens the partition it actually strikes", [] {
+    auto w = small();
+    car(w);
+    w.interiorWalls.push_back({0, w.dormAccount, 0, {77, 0, 75}, {84, 0, 75}, false, true});
+    w.interiorWalls.push_back({1, w.dormAccount, 0, {86, 0, 75}, {94, 0, 75}, false, true});
+    w.invalidateGeometry(0);
+    w.vehicles[2].speed = 6;
+    for (int n = 0; n < 5; ++n)
+      w.driveVehicle(0, 1, 0, .1f);
+    require(w.vehicles[2].condition < 1 && w.interiorWalls[0].integrity < 1 &&
+                w.interiorWalls[1].integrity == 1,
+            "Vehicle collision did not damage only the contacted partition");
+    w.validate();
+  });
+  test("A heavy falling vehicle can break the slab it lands on", [] {
+    auto w = small();
+    auto &van = w.vehicles[3];
+    Vec3 site{76, 15, 100};
+    van.pos = site + Vec3{0, .4f, 0};
+    van.airborne = true;
+    van.verticalSpeed = -15;
+    van.updatedAt = w.time;
+    w.ensureVehicleTick();
+    w.advance(.07 * (1440 / w.config.dayMinutes));
+    require(van.condition < 1 && van.airborne && !w.layout(5).supported(site) &&
+                w.position(w.player).y < 15 && w.layout(5).supported({84, 15, 100}),
+            "Landing impact did not open a local section or continue the fall");
+    w.validate();
+  });
   test("A newly cut slab replans an active driver's destination without moving the vehicle", [] {
     auto w = small();
     Vec3 start{65, 3, 145}, goal{92, 3, 145};

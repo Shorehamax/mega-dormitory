@@ -93,6 +93,55 @@ Id dropped(World &w, ItemKind kind, Vec3 at, float durability = 1) {
   return item.id;
 }
 int main() {
+  test("Sustained fire damages its compartment and the deck overhead through normal fire ticks", [] {
+    auto w = small();
+    auto [a, b] = sites(w);
+    auto &source = w.facilities[a];
+    Id owner = source.owner;
+    std::erase(w.floorFacilities[0], a);
+    source.floor = 5;
+    source.pos = {148, 15, 148};
+    w.floorFacilities[5].push_back(a);
+    w.interiorWalls.push_back({0, w.dormAccount, 5, {152, 15, 136}, {152, 15, 160}, false, true});
+    w.invalidateGeometry(5);
+    Vec3 site = source.pos, upper = site + Vec3{0, 3, 0};
+    Vec3 screened{156, 15, 148};
+    Id fire = w.ignite(a, 1);
+    ticks(w, 10);
+    require(w.floorPlans[5].slabIntegrity.at({18, 18}) < 1 &&
+                w.floorPlans[6].slabIntegrity.at({18, 18}) < 1 &&
+                !w.floorPlans[5].slabIntegrity.contains({19, 18}) &&
+                w.interiorWalls[0].active && w.interiorWalls[0].integrity < 1,
+            "Early heat did not weaken exposed structure, or bypassed a solid partition");
+
+    auto contained = w;
+    contained.fires[fire].contained = true;
+    ticks(contained, 50);
+    require(contained.floorPlans[5].slabIntegrity == w.floorPlans[5].slabIntegrity &&
+                contained.interiorWalls[0].integrity == w.interiorWalls[0].integrity,
+            "Lingering smoke caused damage after containment");
+
+    ticks(w, 20);
+    require(w.structuralDangerAt(site) > 0 && w.layout(5).supported(site) &&
+                w.availability(a) == "facility.structural_hold",
+            "Exposed slabs did not warn and suspend the business before losing support");
+    auto file = std::filesystem::temp_directory_path() / "mega-structural-fire.mdsave";
+    w.save(file);
+    auto loaded = World::load(file);
+    std::filesystem::remove(file);
+    std::filesystem::remove(file.string() + ".meta.json");
+    require(loaded.activeFires.contains(a) && loaded.structuralDangerAt(site) > 0 &&
+                loaded.availability(a) == "facility.structural_hold",
+            "Reload cleared the active fire or its warning");
+    ticks(loaded, 20);
+    require(loaded.supportHeight(upper, upper.y + .02f) < upper.y &&
+                !loaded.layout(5).supported(site) && loaded.layout(5).supported(screened) &&
+                loaded.facilities[a].owner == owner && !loaded.facilities[a].demolished,
+            "Uncontained fire did not cause local support loss or preserve the property claim");
+    ticks(loaded, 25);
+    require(!loaded.interiorWalls[0].active, "The exposed partition never failed under sustained heat");
+    loaded.validate();
+  });
   test("Strong fire spreads only after accumulated exposure at an actual nearby business", [] {
     auto w = small();
     auto [a, b] = sites(w);

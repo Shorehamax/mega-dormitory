@@ -9,7 +9,7 @@ bool World::inHours(double seconds, double start, double duration) {
 bool World::onShift(Id id) const {
   const auto &r = residents.at(id);
   if (r.role == Role::Unemployed || r.jobSite == none || !facilities[r.jobSite].open ||
-      facilities[r.jobSite].demolished)
+      facilities[r.jobSite].demolished || facilityStructuralHold(r.jobSite))
     return false;
   // After midnight an overnight shift belongs to the day it started.
   int day = int(std::floor(time / 86400));
@@ -47,7 +47,9 @@ std::string World::availability(Id fid) const {
   const auto &f = facilities.at(fid);
   if (f.demolished || !f.open || !inHours(time, f.opensAt, f.openHours))
     return "facility.closed";
-  if (activeFires.contains(fid) || (f.kind != FacilityKind::FireStation && dangerAt(f.pos) > .02f))
+  if (facilityStructuralHold(fid))
+    return "facility.structural_hold";
+  if (activeFires.contains(fid) || (f.kind != FacilityKind::FireStation && fireDangerAt(f.pos) > .02f))
     return "facility.fire";
   if (f.condition < .1f)
     return "facility.broken";

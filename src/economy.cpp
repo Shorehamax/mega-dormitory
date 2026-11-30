@@ -69,6 +69,8 @@ Id World::order(Id buyer, Id shop, ItemKind product) {
   if (!hasDevice(buyer))
     throw std::runtime_error("A phone, laptop or paid computer is required");
   auto &f = facilities.at(shop);
+  if (facilityStructuralHold(shop))
+    throw std::runtime_error("facility.structural_hold");
   if (!f.open || f.kind != FacilityKind::Shop || f.stock <= 0)
     throw std::runtime_error("Shop out of stock");
   if (product != ItemKind::Food && product != ItemKind::Phone && product != ItemKind::Laptop &&

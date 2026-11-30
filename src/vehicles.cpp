@@ -279,9 +279,11 @@ void World::driveVehicle(Id resident, float throttle, float steering, float seco
     Vec3 next = v.pos + Vec3{std::sin(yaw), 0, -std::cos(yaw)} * (v.speed * dt);
     float support = supportHeight(next, v.pos.y + .35f);
     bool landing = false;
+    float landingImpact = 0;
     if (support > -9000 && (v.airborne ? next.y + v.verticalSpeed * dt <= support
                                        : std::abs(support - v.pos.y) < .4f)) {
       if (v.airborne && v.verticalSpeed < -7) {
+        landingImpact = -v.verticalSpeed;
         v.condition = std::max(0.f, v.condition - v.verticalSpeed * v.verticalSpeed * .003f);
         applyFall(resident, -v.verticalSpeed);
       }
@@ -347,6 +349,7 @@ void World::driveVehicle(Id resident, float throttle, float steering, float seco
       if (allowed && impact > 2 && time >= v.nextImpact) {
         v.condition = std::max(0.f, v.condition - impact * impact * .003f);
         v.nextImpact = time + 1 * (1440 / config.dayMinutes);
+        vehiclePartitionImpact(v.id, next, yaw, impact);
         for (auto &other : vehicles)
           if (other.id != v.id && other.id != v.towing && vehicleContact(v.id, next, yaw, other.id))
             other.condition = std::max(0.f, other.condition - impact * impact * .0015f);
@@ -380,6 +383,9 @@ void World::driveVehicle(Id resident, float throttle, float steering, float seco
       v.yaw = yaw;
       v.road = road;
       v.pitch = road == none ? 0 : std::atan(3 / roads[road].length) * std::cos(yaw);
+      if (landingImpact > 0 && v.road == none && v.freightLift == none &&
+          vehicleSlabImpact(v.id, v.pos, landingImpact))
+        v.airborne = true;
       if (v.towing != none) {
         auto &t = vehicles[v.towing];
         t.pos = trailer;

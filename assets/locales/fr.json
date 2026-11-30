@@ -415,6 +415,7 @@
   "medical.stage7": "Retour à l’appareil",
   "medical.stage8": "Retour d’urgence",
   "facility.broken": "À réparer",
+  "facility.structural_hold": "Fermé : structure dangereuse",
   "business.stock": "Réserves",
   "business.price": "Service",
   "business.wage": "Salaire horaire",

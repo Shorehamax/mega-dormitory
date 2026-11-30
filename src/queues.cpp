@@ -38,7 +38,7 @@ PlanChange World::serviceProblem(Id id, Id fid, bool joining) const {
     return PlanChange::Unstaffed;
   if (status == "facility.fire")
     return PlanChange::Unsafe;
-  if (status == "facility.broken")
+  if (status == "facility.broken" || status == "facility.structural_hold")
     return PlanChange::Broken;
   if (f.stock <= 0)
     return PlanChange::NoStock;

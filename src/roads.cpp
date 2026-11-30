@@ -145,6 +145,23 @@ bool World::vehicleFits(Id id, Vec3 pos, float yaw, bool people, Id ignore) cons
       }
   return true;
 }
+void World::vehiclePartitionImpact(Id id, Vec3 at, float yaw, float speed) {
+  if (speed <= 3)
+    return;
+  const auto &v = vehicles.at(id);
+  float hw = vehicleWidth(id) / 2, hl = vehicleLength(id) / 2;
+  for (const auto &wall : interiorWalls) {
+    float y = wall.floor * 3.f;
+    if (!wall.active || at.y >= y + 2.7f || at.y + 1.55f <= y)
+      continue;
+    for (const auto &part : wallSegments(wall))
+      if (at.y < part.max.y && at.y + 1.55f > part.min.y && boxContact(at, yaw, hw, hl, part) &&
+          !separatesContact(v, at, yaw, hw, hl, part)) {
+        damagePartition(wall.id, vehicleMass(id) * (speed * speed - 9) / 150000.f);
+        return;
+      }
+  }
+}
 void World::checkRoadSite(Id id) const {
   const auto &r = roads.at(id);
   auto b = footprint(r);
@@ -794,11 +811,12 @@ void World::vehicleTick() {
                                  -std::cos(v.yaw) * v.speed * dt};
         float h = supportHeight(next, v.pos.y);
         if (h > -9000 && next.y <= h) {
-          v.condition = std::max(0.f, v.condition - v.verticalSpeed * v.verticalSpeed * .003f);
+          float impact = -v.verticalSpeed;
+          v.condition = std::max(0.f, v.condition - impact * impact * .003f);
           next.y = h;
           v.verticalSpeed = 0;
           v.speed = 0;
-          v.airborne = false;
+          v.airborne = vehicleSlabImpact(v.id, next, impact);
         }
         v.pos = next;
         v.updatedAt = time;

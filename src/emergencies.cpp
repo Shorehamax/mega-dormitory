@@ -294,6 +294,8 @@ void World::emergencyTick() {
         f.stock = std::max(0, f.stock - std::max(1, int(dt / 60 * fire.heat * 3)));
       if (fire.heat <= .001f)
         fire.contained = true;
+      if (!fire.contained)
+        heatStructure(f, fire.heat, dt);
     } else {
       fire.heat = 0;
       fire.smoke = std::max(0.f, fire.smoke - float(dt / 1200));

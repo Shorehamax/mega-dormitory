@@ -10313,26 +10313,59 @@ int runApplication(int argc, char **argv) {
         app.speed = 1;
         std::cout << "CROWD PLAYTEST: controlled resident pressed by sixteen actual approaching "
                      "pedestrians\n";
-      } else if (panel == "integrity") {
+      } else if (panel == "integrity" || panel == "integrity-fire") {
         auto &w = *app.world;
         int floor = std::min(5, w.config.floors - 1);
-        Vec3 gallery{7, floor * 3.f, 12}, failure{7, floor * 3.f, 4};
-        if (!w.damageSlab(floor, gallery, .72f) ||
-            !w.damageSlab(floor, gallery + Vec3{8, 0, 0}, .27f) ||
-            !w.damageSlab(floor, failure, 1.f) || w.structuralDangerAt(gallery) <= 0 ||
-            w.clearPosition(failure) || w.supportHeight(failure, failure.y) >= failure.y)
-          throw std::runtime_error("Structural integrity scenario did not produce an unsafe gallery and a hole");
+        if (panel == "integrity-fire") {
+          if (floor == 0)
+            throw std::runtime_error("Structural fire demo needs more than one floor");
+          Id shop = w.nearest(w.player, FacilityKind::Food);
+          auto &source = w.facilities.at(shop);
+          int oldFloor = source.floor;
+          std::erase(w.floorFacilities[oldFloor], shop);
+          source.floor = floor;
+          source.pos = {76, floor * 3.f, 100};
+          source.manager = none;
+          w.floorFacilities[floor].push_back(shop);
+          w.invalidateGeometry(oldFloor);
+          w.invalidateGeometry(floor);
+          w.dormOwner = w.player;
+          w.config.accidentRate = 0;
+          while (!w.events.empty())
+            w.events.pop();
+          Id fire = w.ignite(shop, 1);
+          w.schedule(w.time + 60, EventKind::FacilityTick, 0);
+          w.advance(1800);
+          if (w.structuralDangerAt(source.pos) <= 0 || !w.layout(floor).supported(source.pos) ||
+              !w.facilityStructuralHold(shop))
+            throw std::runtime_error("Sustained fire did not warn or interrupt the business");
+          std::cout << "INTEGRITY FIRE: warning and business hold before support failure\n";
+          w.advance(1080);
+          if (!w.fireOpening(floor, source.pos) || w.fires[fire].contained)
+            throw std::runtime_error("Uncontained fire did not cause a physical opening");
+          app.cameraFocus = source.pos + Vec3{0, 0, 3};
+          std::cout << "INTEGRITY FIRE PASS: running fire weakens a slab and opens the failed section\n";
+        } else {
+          Vec3 gallery{7, floor * 3.f, 12}, failure{7, floor * 3.f, 4};
+          if (!w.damageSlab(floor, gallery, .72f) ||
+              !w.damageSlab(floor, gallery + Vec3{8, 0, 0}, .27f) ||
+              !w.damageSlab(floor, failure, 1.f) || w.structuralDangerAt(gallery) <= 0 ||
+              w.clearPosition(failure) || w.supportHeight(failure, failure.y) >= failure.y)
+            throw std::runtime_error("Structural integrity scenario did not produce an unsafe gallery and a hole");
+          app.cameraFocus = {10, gallery.y, 8};
+          std::cout << "INTEGRITY DEMO: unsafe gallery, damaged slab, and failed section\n";
+        }
         w.validate();
+        Vec3 focus = app.cameraFocus;
         app.setFirstPerson(false);
         app.currentFloor = floor;
-        app.cameraFocus = {10, gallery.y, 8};
+        app.cameraFocus = focus;
         app.distance = 23;
         app.pitch = .84f;
         app.orbit = .65f;
         app.drawerOpen = app.structuralOpen = true;
         app.drawerSlide = 1;
         app.tab = 4;
-        std::cout << "INTEGRITY DEMO: unsafe gallery, damaged slab, and failed section\n";
       } else if (panel == "eviction") {
         auto &w = *app.world;
         Id planner = w.player, tenant = 4, guard = 7;

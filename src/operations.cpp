@@ -93,6 +93,8 @@ Id World::requestStock(Id actor, Id id, int quantity) {
   auto &f = facilities.at(id);
   if (!manages(*this, actor, f) || !f.open || quantity < 100 || quantity > 10000)
     throw std::runtime_error("Only the owner or manager can place a funded stock order");
+  if (facilityStructuralHold(id))
+    throw std::runtime_error("facility.structural_hold");
   for (auto &s : freight)
     if (!s.waste && s.facility == id && !s.finished())
       throw std::runtime_error("A shipment is already outstanding");
@@ -161,6 +163,8 @@ void World::freightTick() {
 void World::assignFreight(Id worker, Id id) {
   auto &r = residents.at(worker);
   auto &s = freight.at(id);
+  if (facilityStructuralHold(s.facility))
+    throw std::runtime_error("facility.structural_hold");
   if (s.readyAt > 0 && time >= s.readyAt) {
     items[s.item].pos = s.landing;
     s.readyAt = 0;
@@ -177,6 +181,8 @@ void World::collectFreight(Id worker, Id id) {
   auto &r = residents.at(worker);
   auto &s = freight.at(id);
   auto &i = items.at(s.item);
+  if (facilityStructuralHold(s.facility))
+    throw std::runtime_error("facility.structural_hold");
   if (!r.alive || !r.present || s.worker != worker || s.state != FreightState::Collecting ||
       time < s.readyAt || !near(worker, i.pos) || r.carrying != none || i.carrier != none ||
       i.consumed)
@@ -195,6 +201,8 @@ void World::deliverFreight(Id worker, Id id) {
   auto &s = freight.at(id);
   auto &f = facilities.at(s.facility);
   auto &i = items.at(s.item);
+  if (facilityStructuralHold(f.id))
+    throw std::runtime_error("facility.structural_hold");
   if (!r.alive || !r.present || s.worker != worker || s.state != FreightState::Carrying ||
       r.carrying != i.id || i.carrier != worker || !near(worker, f.pos, 2.5f))
     throw std::runtime_error("Bring the supplies to the actual business");

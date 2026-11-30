@@ -107,7 +107,11 @@ Elevated concrete is divided into local 8 × 8 metre sections, clipped to the ex
 
 Integrity starts at 100%. Above 40%, damaged structure stays usable. At 40% or less it is unsafe; residents seek a safer route while support remains. At zero, the same failed section is excluded from deck geometry, standing positions, pathfinding and smoke barriers. A shaft rail over a failed section no longer spans the gap. Unrelated fit-out does not reset integrity. Saved floors and partitions from before this system start at full integrity.
 
-`--demo --panel integrity` opens an isolated inspection with a damaged slab, an unsafe gallery and a failed section. Sustained fire and overload are the next source of structural damage; the inspection scenario sets integrity directly so each state can be compared.
+Sustained heat damages the exposed slab, its ceiling, and nearby partition faces. Walls shield the floor behind them until they fail. Containment stops structural damage even while smoke remains. Parked vehicles and landed bulk freight load the slab section under their position: narrow gallery sections carry less than full bays. Removing excess weight stops further damage. Heavy landings and impacts against partitions apply local damage at the actual contact.
+
+Businesses whose operating point is on an unsafe or failed section suspend work, orders and stock deliveries. Title, leases, and freight claims remain. Moving the load or suppressing the fire avoids further damage but does not restore integrity.
+
+`--demo --panel integrity` compares damaged, unsafe and failed sections. `--demo --panel integrity-fire --floors 20 --population 40` runs an isolated fire to show the warning and business hold before an actual opening appears.
 
 ## Persistence and verification
 

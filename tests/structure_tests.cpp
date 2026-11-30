@@ -177,6 +177,36 @@ static void finish(World &w, Id job) {
           "Physical crew did not finish");
 }
 int main() {
+  test("Real parked weight and landed freight overload a gallery only while present", [] {
+    auto w = small();
+    Vec3 gallery{7, 15, 12};
+    Id car = 2;
+    w.vehicles[car].pos = gallery;
+    Id shop = workshop(w);
+    Id owner = w.facilities[shop].manager;
+    w.pay(0, w.operatingAccount(shop), 4000000, "test-freight-capital");
+    Id shipment = w.requestStock(owner, shop, 900);
+    auto &cargo = w.items[w.freight[shipment].item];
+    auto ground = cargo.pos;
+    w.schedule(w.time + 60, EventKind::FacilityTick, 0);
+    w.advance(60 * 2);
+    require(w.floorPlans[5].slabIntegrity.empty(), "One compact car should fit this gallery's load");
+    cargo.pos = gallery + Vec3{0, 0, 1.5f};
+    w.advance(60 * 23);
+    require(w.structuralDangerAt(gallery) > 0 && w.layout(5).supported(gallery),
+            "The physical crate and car did not cause an overload warning");
+    float damage = w.floorPlans[5].slabIntegrity.at({0, 1});
+    cargo.pos = ground;
+    w.advance(60 * 5);
+    require(w.floorPlans[5].slabIntegrity.at({0, 1}) == damage,
+            "Damage continued after the excess weight left");
+    cargo.pos = gallery + Vec3{0, 0, 1.5f};
+    w.advance(60 * 20);
+    require(!w.layout(5).supported(gallery) && w.fireOpening(5, gallery) &&
+                w.accounts[w.freight[shipment].escrow].balance == w.freight[shipment].fee,
+            "Overload did not cause local support loss or preserve the freight contract");
+    w.validate();
+  });
   test("Unsafe slab sections reroute walking and failed sections open the same physical hole", [] {
     auto w = small();
     constexpr int floor = 5;
