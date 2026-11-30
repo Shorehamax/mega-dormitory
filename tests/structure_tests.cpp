@@ -558,6 +558,8 @@ int main() {
     rejects([&] { w.fundHomeRemoval(w.dormOwner, p); });
     w.consentHomeRemoval(4, p);
     h.owner = w.residents[6].account;
+    rejects([&] { w.consentHomeRemoval(6, p); });
+    rejects([&] { w.counterHomeRemovalMovingCosts(4, p, 120000); });
     rejects([&] { w.fundHomeRemoval(w.dormOwner, p); });
     w.cancelHomeRemoval(w.dormOwner, p);
     require(w.housing[home].active && w.housing[home].tenant == 4, "Withdrawal changed property");
@@ -583,6 +585,32 @@ int main() {
     finish(loaded, p);
     loaded.validate();
     std::filesystem::remove(path);
+  });
+  test("A resident who owns and occupies a bed can counter moving costs and buyout separately", [] {
+    auto w = small();
+    rich(w);
+    Id tenant = 4, home = w.residentHomes[tenant];
+    w.housing[home].owner = w.residents[tenant].account;
+    Money buyout = w.housing[home].price + 45000;
+    Money moving = 150000;
+    Id work = w.proposeHomeRemoval(w.dormOwner, home, 1000);
+    w.counterHomeRemoval(tenant, work, buyout);
+    w.counterHomeRemovalMovingCosts(tenant, work, moving);
+    auto path = std::filesystem::temp_directory_path() / "mega-dual-housing-claims.mdsave";
+    w.save(path);
+    auto loaded = World::load(path);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+    auto &offer = loaded.housingWorks[work];
+    require(offer.refused.contains(tenant) && offer.demands.at(tenant) == buyout &&
+                offer.movingDemand == moving,
+            "The second counteroffer overwrote the first or was lost on reload");
+    loaded.residents[tenant].automatic = true;
+    loaded.reviseHomeRemoval(loaded.dormOwner, work, moving - 1, buyout);
+    require(!offer.consented.contains(tenant), "The buyout alone overrode the moving counteroffer");
+    loaded.reviseHomeRemoval(loaded.dormOwner, work, moving, buyout);
+    require(offer.consented.contains(tenant), "The combined revised offers did not settle both claims");
+    loaded.validate();
   });
   test("Malformed construction references and missing entrance support are rejected", [] {
     auto w = small();

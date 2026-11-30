@@ -251,6 +251,8 @@ public:
   bool structuralOpen = false, wallDoor = true;
   std::string wallAngle = "0", wallLength = "8", relocationCounter = "50000";
   std::string projectCounter = "50000";
+  Id projectPropertyDraft = none;
+  std::string projectBuyout, projectLeaseOffer, projectLeaseCounter = "50000";
   std::string doorWidth = "1.6", doorOffset = "0";
   std::string slabWidth = "8", slabDepth = "8";
   bool slabPlanning = false;
@@ -825,6 +827,7 @@ public:
     housingDraft.reset();
     repairDraft.reset();
     constructionTopUp.reset();
+    projectPropertyDraft = none;
     constructionWorkPage = 0;
     constructionCrewScreen = false;
     audioPositions.clear();
@@ -5005,6 +5008,13 @@ public:
       }
     return y + 12;
   }
+  static Money constructionOfferAmount(const std::string &input) {
+    std::size_t end = 0;
+    Money amount = std::stoll(input, &end);
+    if (end != input.size())
+      throw std::runtime_error("structure.error.offer");
+    return amount;
+  }
   float constructionQuoteSummary(float x, float y, float width, const ConstructionQuote &quote) {
     auto &w = *world;
     auto payer = quote.payer == w.dormAccount ? t("manage.treasury") : shareholderName(quote.payer);
@@ -5274,6 +5284,9 @@ public:
       if ((job.state != ProjectState::Completed ||
            (job.cancelled && w.usableConstructionMaterials(job.material))) &&
           (job.floor == currentFloor || job.actor == w.player || job.worker == w.player ||
+           (job.kind == HousingWorkKind::RemoveBed && job.state == ProjectState::AwaitingConsent &&
+            (w.housing[job.home].tenant == w.player ||
+             w.housing[job.home].owner == w.residents[w.player].account)) ||
            (job.cancelled && w.residents[w.player].jobSite == job.workshop))) {
         y = ui.wrap(x, y, width,
                     t(job.kind == HousingWorkKind::AddFloor    ? "housing.add_floor"
@@ -5289,14 +5302,22 @@ public:
                       hex(0xaabec0)) +
               10;
           const auto &home = w.housing[job.home];
-          if ((home.tenant == w.player || home.owner == w.residents[w.player].account) &&
-              !job.consented.contains(w.player)) {
+          bool current = w.homeRemovalNoticeCurrent(job.id);
+          bool ownsHome = home.owner == w.residents[w.player].account;
+          bool rentsHome = home.tenant == w.player;
+          y = ui.wrap(x, y, width,
+                      t("structure.buyout") + " · " +
+                          money(job.ownerOffer < 0 ? home.price : job.ownerOffer),
+                      13, hex(0xaabec0)) + 8;
+          if (!current)
+            y = ui.wrap(x, y, width, t("build.notice_changed"), 13, hex(0xd9a081)) + 8;
+          if (current && (rentsHome || ownsHome) && !job.consented.contains(w.player)) {
             if (ui.button("agreeRelocation" + std::to_string(job.id), {x, y, width, 32},
                           t("build.consent_yes")))
               act([&] { w.consentHomeRemoval(w.player, job.id); });
             y += 40;
           }
-          if (home.tenant == w.player || home.owner == w.residents[w.player].account) {
+          if (current && (rentsHome || ownsHome)) {
             if (ui.button("refuseRelocation" + std::to_string(job.id), {x, y, width, 32},
                           t("structure.refuse")))
               act([&] { w.replyHomeRemoval(w.player, job.id, false); });
@@ -5304,17 +5325,34 @@ public:
             ui.input("counterRelocation" + std::to_string(job.id), {x, y, width, 32},
                      relocationCounter, true);
             y += 40;
-            if (ui.button("sendCounter" + std::to_string(job.id), {x, y, width, 32},
-                          t("structure.counter")))
-              act([&] { w.counterHomeRemoval(w.player, job.id, std::stoll(relocationCounter)); });
-            y += 40;
+            if (rentsHome) {
+              if (ui.button("sendMovingCounter" + std::to_string(job.id), {x, y, width, 32},
+                            t("housing.counter_moving")))
+                act([&] {
+                  w.counterHomeRemovalMovingCosts(w.player, job.id,
+                                                  constructionOfferAmount(relocationCounter));
+                });
+              y += 40;
+            }
+            if (ownsHome) {
+              if (ui.button("sendBuyoutCounter" + std::to_string(job.id), {x, y, width, 32},
+                            t("housing.counter_buyout")))
+                act([&] {
+                  w.counterHomeRemoval(w.player, job.id, constructionOfferAmount(relocationCounter));
+                });
+              y += 40;
+            }
           }
+          if (job.movingDemand >= 0)
+            y = ui.wrap(x, y, width, t("housing.counter_moving") + " · " + money(job.movingDemand),
+                        13, hex(0xe0bc76)) + 10;
           for (auto [who, demand] : job.demands)
-            y = ui.wrap(x, y, width,
-                        w.displayName(who, locale.language) + " · " + t("structure.counter") + " " +
-                            money(demand),
-                        13, hex(0xe0bc76)) +
-                10;
+            if (who != job.offeredTenant || w.residents[who].account == job.offeredOwner ||
+                job.movingDemand < 0)
+              y = ui.wrap(x, y, width,
+                          w.displayName(who, locale.language) + " · " + t("structure.counter") +
+                              " " + money(demand),
+                          13, hex(0xe0bc76)) + 10;
           if (job.actor == w.player) {
             auto [input, fresh] = relocationInputs.try_emplace(job.id);
             if (fresh)
@@ -5341,8 +5379,8 @@ public:
                           t("structure.withdraw")))
               act([&] { w.cancelHomeRemoval(w.player, job.id); });
             y += 40;
-            if (ui.button("fundRemoval" + std::to_string(job.id), {x, y, width, 32},
-                          t("build.fund")))
+            if (current && ui.button("fundRemoval" + std::to_string(job.id), {x, y, width, 32},
+                                     t("build.fund")))
               act([&] { w.fundHomeRemoval(w.player, job.id); });
             y += 40;
             if (home.tenant != none && w.residents[home.tenant].surrendered &&
@@ -5495,8 +5533,15 @@ public:
         if (ui.button("propose" + std::to_string(f.id), {x, y, width, 34}, t("manage.propose")))
           act([&] { w.proposeProject(w.player, f.id, false, 100000); });
         y += 43;
-        if (ui.button("demolish" + std::to_string(f.id), {x, y, width, 32}, t("build.demolish")))
-          act([&] { w.proposeProject(w.player, f.id, true, 150000); });
+        bool leased = w.leasedWorkspaces.contains(f.id);
+        if (ui.button("demolish" + std::to_string(f.id), {x, y, width, 32},
+                      t(leased ? "build.negotiate_lease" : "build.demolish")))
+          act([&] {
+            if (leased)
+              w.proposeLeasedDemolition(w.player, f.id, 150000);
+            else
+              w.proposeProject(w.player, f.id, true, 150000);
+          });
         y += 40;
          if (f.manager == w.player || f.owner == w.residents[w.player].account ||
             (w.player == w.dormOwner && f.owner == w.dormAccount) ||
@@ -5628,6 +5673,74 @@ public:
         }
         y = ui.wrap(x, y, width, t("build.compensation_total") + " · " + money(p.compensation), 13,
                     hex(0x9fb6ba)) + 9;
+        bool buyout = p.demolition && facility.owner != w.projectPayer(p.id);
+        if (buyout)
+          y = ui.wrap(x, y, width,
+                      t("build.owner_buyout") + " · " + shareholderName(facility.owner) + " · " +
+                          money(p.ownerBuyout),
+                      13, hex(0xb9cfc4)) + 8;
+        if (p.noticedLease != none) {
+          const auto &lease = w.workspaceLeases[p.noticedLease];
+          y = ui.wrap(x, y, width,
+                      t("build.lease_offer") + " · " + w.companies[lease.company].name + " · " +
+                          money(p.leaseOffer),
+                      13, hex(0xb9cfc4)) + 8;
+          y = ui.wrap(x, y, width,
+                      t(p.leaseAccepted ? "build.lease_accepted"
+                        : p.leaseRefused ? "build.notice_refused"
+                                         : "build.lease_consent_required"),
+                      13, hex(0x9fb6ba)) + 8;
+          if (p.leaseDemand >= 0)
+            y = ui.wrap(x, y, width, t("structure.counter") + " · " + money(p.leaseDemand),
+                        13, hex(0xd9a081)) + 8;
+          if (p.leaseRepresentative == w.player) {
+            if (ui.button("acceptProjectLease" + key, {x, y, width, 32},
+                          t(p.leaseAccepted ? "build.refuse_offer" : "build.accept_lease")))
+              act([&] { w.replyProjectLease(p.id, w.player, !p.leaseAccepted); });
+            y += 38;
+            if (!p.leaseAccepted) {
+              if (ui.button("refuseProjectLease" + key, {x, y, width, 32}, t("build.refuse_offer")))
+                act([&] { w.replyProjectLease(p.id, w.player, false); });
+              y += 38;
+              ui.input("leaseCounterAmount" + key, {x, y, width, 32}, projectLeaseCounter, true);
+              y += 38;
+              if (ui.button("counterProjectLease" + key, {x, y, width, 32}, t("structure.counter")))
+                act([&] {
+                  w.replyProjectLease(p.id, w.player, false,
+                                      constructionOfferAmount(projectLeaseCounter));
+                });
+              y += 40;
+            }
+          }
+        }
+        if (p.owner == w.player && (buyout || p.noticedLease != none)) {
+          if (projectPropertyDraft != p.id) {
+            if (ui.button("openProjectTerms" + key, {x, y, width, 32}, t("build.revise_terms"))) {
+              projectPropertyDraft = p.id;
+              projectBuyout = std::to_string(p.ownerBuyout);
+              projectLeaseOffer = std::to_string(p.leaseOffer);
+            }
+            y += 38;
+          } else {
+            if (buyout) {
+              y = ui.wrap(x, y, width, t("build.owner_buyout"), 13, hex(0xb9cfc4)) + 6;
+              ui.input("propertyBuyout" + key, {x, y, width, 32}, projectBuyout, true);
+              y += 38;
+            }
+            if (p.noticedLease != none) {
+              y = ui.wrap(x, y, width, t("build.lease_offer"), 13, hex(0xb9cfc4)) + 6;
+              ui.input("propertyLeaseOffer" + key, {x, y, width, 32}, projectLeaseOffer, true);
+              y += 38;
+            }
+            if (ui.button("reviseProjectTerms" + key, {x, y, width, 32}, t("build.revise_terms")))
+              act([&] {
+                w.reviseProjectPropertyOffer(w.player, p.id, constructionOfferAmount(projectBuyout),
+                                             constructionOfferAmount(projectLeaseOffer));
+                projectPropertyDraft = none;
+              });
+            y += 40;
+          }
+        }
         ui.text(x, y,
                 t("build.consent") + " " + std::to_string(p.consented.size()) + " / " +
                     std::to_string(p.affected.size()),
@@ -5654,13 +5767,7 @@ public:
           ui.input("counterProjectNotice" + key, {x, y, width, 32}, projectCounter, true);
           y += 38;
           if (ui.button("sendProjectCounter" + key, {x, y, width, 32}, t("structure.counter")))
-            act([&] {
-              std::size_t end = 0;
-              auto amount = std::stoll(projectCounter, &end);
-              if (end != projectCounter.size())
-                throw std::runtime_error("structure.error.offer");
-              w.counterProjectNotice(p.id, w.player, amount);
-            });
+            act([&] { w.counterProjectNotice(p.id, w.player, constructionOfferAmount(projectCounter)); });
           y += 40;
         }
         if (p.owner == w.player) {

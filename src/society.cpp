@@ -815,7 +815,8 @@ void World::validate() const {
          p.remaining < 0 || p.total <= 0 || p.remaining > p.total || !std::isfinite(p.site.x) ||
          !std::isfinite(p.site.y) || !std::isfinite(p.site.z) || p.blocked.size() > 128)
       throw std::runtime_error("Invalid housing construction contract");
-    if (p.ownerOffer < -1 || p.ownerOffer > 1000000000 ||
+    if (p.ownerOffer < -1 || p.ownerOffer > 1000000000 || p.movingDemand < -1 ||
+        p.movingDemand > 1000000000 ||
         (p.offeredOwner != none && !accountValid(p.offeredOwner)) ||
         (p.offeredTenant != none && !residentValid(p.offeredTenant)) ||
         (p.cancelled && (p.state != ProjectState::Completed || p.worker != none ||
@@ -934,6 +935,17 @@ void World::validate() const {
          (p.worker != none && !residentValid(p.worker)) ||
          (p.payer != none && !accountValid(p.payer)) ||
          (p.noticedTitle != none && !accountValid(p.noticedTitle)) ||
+         p.ownerBuyout < 0 || p.ownerBuyout > 1000000000 || p.leaseOffer < 0 ||
+         p.leaseOffer > 1000000000 || p.leaseDemand < -1 || p.leaseDemand > 1000000000 ||
+         (p.noticedLease != none &&
+          (p.noticedLease < 0 || std::size_t(p.noticedLease) >= workspaceLeases.size() ||
+           workspaceLeases[p.noticedLease].facility != p.facility || !p.demolition)) ||
+         (p.leaseRepresentative != none && !residentValid(p.leaseRepresentative)) ||
+         (p.noticedLease == none && (p.leaseOffer != 0 || p.leaseDemand != -1 ||
+                                    p.leaseAccepted || p.leaseRefused ||
+                                    p.leaseRepresentative != none)) ||
+         (p.leaseAccepted && (p.leaseRefused || p.leaseDemand != -1 ||
+                              p.leaseRepresentative == none)) ||
         (p.source != none && !facilityValid(p.source)) || p.blocked.size() > 128 ||
         (p.cancelled && (p.state != ProjectState::Completed || p.worker != none ||
                          accounts[p.escrow].balance != 0)) ||

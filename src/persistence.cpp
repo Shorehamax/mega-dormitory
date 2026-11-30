@@ -187,13 +187,15 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Project, id, owner, facility, wo
                                                 materialsDelivered, materialItem, source,
                                                 contractor, materials, workAt, blocked, payer,
                                                 cancelled, openBeforeDemolition, noticedTitle,
-                                                noticedTenancies, refused, demands)
+                                                noticedTenancies, refused, demands, ownerBuyout,
+                                                noticedLease, leaseRepresentative, leaseOffer,
+                                                leaseDemand, leaseAccepted, leaseRefused)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HousingWork, id, actor, payer, contractor, workshop,
                                                 worker, home, escrow, material, replacement, kind,
                                                 state, budget, offer, floor, width, depth, site,
                                                 remaining, total, workedAt, supplied, forced,
                                                 consented, cancelled, ownerOffer, demands, refused,
-                                                offeredOwner, offeredTenant, blocked)
+                                                offeredOwner, offeredTenant, blocked, movingDemand)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Governance, askingPrice, successor, retiring,
                                                 reviewedDay)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(VideoJob, id, worker, client, employer, escrow, timeline, score,

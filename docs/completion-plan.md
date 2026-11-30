@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M06.1** — Extend facility notices to separate owner buyout, tenant compensation and workplace lease claims; reconcile housing responses with actual relocation.
+**M06.1** — Connect protected locker leases to displacement notices and make replacement addresses and physical relocation status visible and recoverable.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **6 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -354,6 +354,7 @@ Gate 3 evidence: Saved replacement, cancellation, one-time buyback and completed
 
 - [ ] **M06.1** Finish notices, owner buyouts, tenant compensation, counteroffers, relocation and dispute state for every affected title/lease.
   - Evidence: docs/evidence/facility-displacement-notice-verification.json: saved facility refusals and counteroffers, stale-title and moved-lease holds, and renewed notice after inheritance.
+  - Evidence: docs/evidence/displacement-terms-verification.json: separate title and workplace lease settlement, consent and funding gates, and saved dual housing counteroffers.
 - [ ] **M06.2** Fund compensation and replacement housing before ordinary work, preserving debts and genuine refusal rights.
 - [ ] **M06.3** Make forced eviction require actual enforcement, physical clearance and responsibility for resistance, injury or death.
 - [ ] **M06.4** Connect displacement to reputation, happiness, migration, interrupted possessions/businesses and contractor scheduling.

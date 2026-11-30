@@ -1,0 +1,22 @@
+{
+  "recorded": "2026-11-30",
+  "task": "M06.1",
+  "code_predecessor": "fa3a4ea93b66588abc82a35a26ede4aa8af5d9da",
+  "installed_executable_sha256": "cf075435003894af0f0fc173ecd0a83d0ff3cef5ad75e94c9e00ea87ce7bc76f",
+  "coverage": [
+    "A demolition notice distinguishes personal compensation, a payment for the facility title, and compensation for a company agreeing to release an office lease. An unresolved or unfunded agreement leaves the office and lease in use.",
+    "The only representative who can agree to a lease exit controls the tenant company. Signed terms survive reload. Funding a valid agreement returns the deposit through the normal lease accounting, pays the tenant company and the title holder separately, reserves the construction budget, and closes the site once.",
+    "Housing parties cannot respond under a stale title. A resident who owns and occupies a bed can submit and save separate moving and buyout counteroffers, and one acceptable amount does not override the other."
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(world_invariants|cooperative_construction_contracts|flexible_construction|household_storage_and_property|personal_estates_and_inheritance|company_capital_and_expansion|browser_migration_and_personal_items|multilingual_ui|localization_catalogues|vulkan_partial_slab|vulkan_company_playthrough)$' -j 4",
+      "result": "11/11 passed, including the refused, underfunded and saved office exit and the saved housing counteroffers."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-company --lang fr --width 1000 --height 720 --capture <path>",
+      "result": "Installed resources verified. The French workspace regression passed physical commuting, paid work, lease accounting and funded expansion."
+    }
+  ],
+  "next": "M06.1 remains active for locker lease notices and clearer handling of the replacement address and physical relocation."
+}

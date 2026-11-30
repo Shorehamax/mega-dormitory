@@ -97,43 +97,38 @@ Id World::proposeHomeRemoval(Id actor, Id home, Money compensation) {
   p.site = homePosition(home);
   p.budget = 80000;
   p.offer = compensation;
-  p.ownerOffer = h.price;
+  p.ownerOffer = std::clamp(h.price, Money(0), Money(1000000000));
   p.offeredOwner = h.owner;
   p.offeredTenant = h.tenant;
   p.remaining = p.total = 3600;
   p.supplied = true;
   p.state = ProjectState::AwaitingConsent;
-  if (h.tenant != none &&
-      (h.tenant == actor || (!residents[h.tenant].alive || !residents[h.tenant].present) ||
-       (h.tenant != player && residents[h.tenant].automatic &&
-        compensation >= h.rent * 7 + 10000 + Money(residents[h.tenant].aggression * 20000))))
-    p.consented.insert(h.tenant);
-  for (const auto &r : residents)
-    if (r.account == h.owner && (r.id == actor || (r.id != player && r.automatic)))
-      p.consented.insert(r.id);
   housingWorks.push_back(p);
-  reviseHomeRemoval(actor, p.id, compensation, h.price);
+  reviseHomeRemoval(actor, p.id, compensation, p.ownerOffer);
   return p.id;
 }
 void World::consentHomeRemoval(Id resident, Id id) {
-  auto &p = housingWorks.at(id);
+  replyHomeRemoval(resident, id, true);
+}
+bool World::homeRemovalNoticeCurrent(Id id) const {
+  const auto &p = housingWorks.at(id);
+  if (p.kind != HousingWorkKind::RemoveBed)
+    return false;
   const auto &h = housing.at(p.home);
-  auto &r = residents.at(resident);
-  if (p.state != ProjectState::AwaitingConsent || !r.alive || !r.present ||
-      (h.tenant != resident && h.owner != r.account))
-    throw std::runtime_error("No outstanding relocation consent");
-  p.consented.insert(resident);
-  p.refused.erase(resident);
+  return p.offeredOwner == none || (p.offeredOwner == h.owner && p.offeredTenant == h.tenant);
 }
 void World::fundHomeRemoval(Id actor, Id id, bool force) {
   auto &p = housingWorks.at(id);
+  if (p.kind != HousingWorkKind::RemoveBed)
+    throw std::runtime_error("structure.error.permission");
   auto &h = housing.at(p.home);
   if (actor != p.actor || p.state != ProjectState::AwaitingConsent || !h.active ||
       !residents.at(actor).alive || !residents[actor].present)
     throw std::runtime_error("Invalid housing removal contract");
-  if ((p.offeredOwner != none && (p.offeredOwner != h.owner || p.offeredTenant != h.tenant)) ||
-      structuralFloorLocked(h.floor))
+  if (!homeRemovalNoticeCurrent(id) || structuralFloorLocked(h.floor))
     throw std::runtime_error("structure.error.changed");
+  if (h.owner != residents[actor].account && actor != dormOwner)
+    throw std::runtime_error("structure.error.permission");
   for (const auto &r : residents)
     if (r.account == h.owner && r.alive && r.present && !p.consented.contains(r.id))
       throw std::runtime_error("Property owner has not accepted the buyout");
@@ -214,11 +209,14 @@ void World::fundHomeRemoval(Id actor, Id id, bool force) {
 
 void World::replyHomeRemoval(Id resident, Id id, bool accept) {
   auto &p = housingWorks.at(id);
+  if (p.kind != HousingWorkKind::RemoveBed || p.state != ProjectState::AwaitingConsent)
+    throw std::runtime_error("structure.error.permission");
   const auto &h = housing.at(p.home);
   const auto &r = residents.at(resident);
-  if (p.kind != HousingWorkKind::RemoveBed || p.state != ProjectState::AwaitingConsent ||
-      !r.alive || !r.present || (h.tenant != resident && h.owner != r.account))
+  if (!r.alive || !r.present || (h.tenant != resident && h.owner != r.account))
     throw std::runtime_error("structure.error.permission");
+  if (!homeRemovalNoticeCurrent(id))
+    throw std::runtime_error("build.notice_changed");
   if (accept) {
     p.consented.insert(resident);
     p.refused.erase(resident);
@@ -233,19 +231,31 @@ void World::counterHomeRemoval(Id resident, Id id, Money demand) {
   replyHomeRemoval(resident, id, false);
   housingWorks[id].demands[resident] = demand;
 }
+void World::counterHomeRemovalMovingCosts(Id resident, Id id, Money demand) {
+  const auto &p = housingWorks.at(id);
+  if (p.kind != HousingWorkKind::RemoveBed || housing.at(p.home).tenant != resident ||
+      demand < 0 || demand > 1000000000)
+    throw std::runtime_error("structure.error.offer");
+  replyHomeRemoval(resident, id, false);
+  housingWorks[id].movingDemand = demand;
+}
 void World::reviseHomeRemoval(Id actor, Id id, Money tenantOffer, Money ownerOffer,
                               Id replacement) {
   auto &p = housingWorks.at(id);
+  if (p.kind != HousingWorkKind::RemoveBed || p.state != ProjectState::AwaitingConsent)
+    throw std::runtime_error("structure.error.permission");
   auto &h = housing.at(p.home);
   if (actor != p.actor || !residents.at(actor).alive || !residents[actor].present ||
-      p.kind != HousingWorkKind::RemoveBed || p.state != ProjectState::AwaitingConsent ||
+      (h.owner != residents[actor].account && actor != dormOwner) ||
       tenantOffer < 0 || tenantOffer > 1000000000 || ownerOffer < 0 || ownerOffer > 1000000000 ||
       (replacement != none && (replacement < 0 || std::size_t(replacement) >= housing.size() ||
                                !housing[replacement].active ||
                                housing[replacement].tenant != none || replacement == p.home)))
     throw std::runtime_error("structure.error.offer");
-  if (p.offeredOwner != h.owner || p.offeredTenant != h.tenant)
+  if (p.offeredOwner != h.owner || p.offeredTenant != h.tenant) {
     p.demands.clear();
+    p.movingDemand = -1;
+  }
   p.offer = tenantOffer;
   p.ownerOffer = ownerOffer;
   p.offeredOwner = h.owner;
@@ -256,7 +266,7 @@ void World::reviseHomeRemoval(Id actor, Id id, Money tenantOffer, Money ownerOff
   for (const auto &r : residents) {
     if (!r.alive || !r.present || (r.id != h.tenant && r.account != h.owner))
       continue;
-    Money tenantDemand = h.rent * 7 + 10000 + Money(r.aggression * 20000);
+    Money tenantDemand = std::max(h.rent * 7 + 10000 + Money(r.aggression * 20000), p.movingDemand);
     Money ownerDemand = h.price;
     if (p.demands.contains(r.id)) {
       if (r.account == h.owner)
@@ -270,7 +280,9 @@ void World::reviseHomeRemoval(Id actor, Id id, Money tenantOffer, Money ownerOff
       p.consented.insert(r.id);
     else if (r.id != player && r.automatic) {
       p.refused.insert(r.id);
-      p.demands[r.id] = r.account == h.owner ? ownerDemand : tenantDemand;
+      p.demands[r.id] = std::min(r.account == h.owner ? ownerDemand : tenantDemand, Money(1000000000));
+      if (r.id == h.tenant)
+        p.movingDemand = std::min(tenantDemand, Money(1000000000));
     }
   }
 }

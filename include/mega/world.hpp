@@ -887,6 +887,9 @@ struct Project {
   std::map<Id, Id> noticedTenancies;
   std::set<Id> refused;
   std::map<Id, Money> demands;
+  Money ownerBuyout = 0, leaseOffer = 0, leaseDemand = -1;
+  Id noticedLease = none, leaseRepresentative = none;
+  bool leaseAccepted = false, leaseRefused = false;
   bool requiresMaterials() const { return newConstruction || materials > 0; }
   bool supplied() const { return !requiresMaterials() || materialsDelivered; }
 };
@@ -902,7 +905,7 @@ struct HousingWork {
   Vec3 site{};
   double remaining = 7200, total = 7200, workedAt = -1;
   bool supplied = false, forced = false, cancelled = false;
-  Money ownerOffer = -1;
+  Money ownerOffer = -1, movingDemand = -1;
   Id offeredOwner = none, offeredTenant = none;
   std::map<Id, Money> demands;
   std::set<Id> refused;
@@ -1406,6 +1409,8 @@ public:
                          Id replacement = none);
   void replyHomeRemoval(Id resident, Id work, bool accept);
   void counterHomeRemoval(Id resident, Id work, Money demand);
+  void counterHomeRemovalMovingCosts(Id resident, Id work, Money demand);
+  bool homeRemovalNoticeCurrent(Id work) const;
   void cancelHomeRemoval(Id actor, Id work);
   Layout layout(int floor = 1) const;
   Id proposeRoad(Id actor, RoadKind kind, int from, int to, Vec3 pos, float length = 24);
@@ -1593,13 +1598,17 @@ public:
   Vec3 projectWorkDestination(Id project) const;
   void invalidateGeometry(int floor);
   Id proposeProject(Id, Id, bool, Money);
+  Id proposeLeasedDemolition(Id actor, Id facility, Money budget);
   void consentProject(Id, Id);
   void replyProjectNotice(Id project, Id resident, bool accepts);
   void counterProjectNotice(Id project, Id resident, Money demand);
   bool projectNoticeCurrent(Id project) const;
   void offerCompensation(Id owner, Id project, Money perResident);
+  void reviseProjectPropertyOffer(Id owner, Id project, Money buyout, Money leaseOffer);
+  void replyProjectLease(Id project, Id actor, bool accepts, Money demand = -1);
 
 private:
+  Id proposeProject(Id actor, Id facility, bool demolition, Money budget, bool negotiateLease);
   void issueProjectNotice(Project &project);
 
 public:

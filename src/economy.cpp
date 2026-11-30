@@ -479,19 +479,40 @@ static std::set<Id> projectParties(const World &w, const Project &p,
         notify(resident.id);
         break;
       }
-  notify(f.manager);
+  notify(p.noticedLease == none ? f.manager : w.workspaceLeases[p.noticedLease].manager);
   return parties;
 }
 bool World::projectNoticeCurrent(Id id) const {
   const auto &p = projects.at(id);
   const auto &f = facilities[p.facility];
   auto tenancies = projectTenancies(*this, f.floor);
+  auto lease = leasedWorkspaces.find(f.id);
+  Id activeLease = lease == leasedWorkspaces.end() ? none : lease->second;
+  if (activeLease != p.noticedLease ||
+      (activeLease != none &&
+       companyController(workspaceLeases[activeLease].company) != p.leaseRepresentative))
+    return false;
   return (p.noticedTitle == none ||
           (p.noticedTitle == f.owner && p.noticedTenancies == tenancies)) &&
          p.affected == projectParties(*this, p, tenancies);
 }
 void World::issueProjectNotice(Project &p) {
   const auto &f = facilities[p.facility];
+  if (p.noticedTitle != f.owner)
+    p.ownerBuyout = p.demolition && f.owner != dormAccount &&
+                            f.owner != residents[p.owner].account &&
+                            !directsCompany(p.owner, companyForAccount(f.owner), true)
+                        ? std::clamp(f.askingPrice, Money(0), Money(1000000000))
+                        : 0;
+  auto lease = leasedWorkspaces.find(f.id);
+  Id activeLease = lease == leasedWorkspaces.end() ? none : lease->second;
+  if (p.noticedLease != activeLease)
+    p.leaseOffer = activeLease == none ? 0 : 3 * workspaceLeases[activeLease].dailyRent;
+  p.noticedLease = activeLease;
+  p.leaseRepresentative =
+      activeLease == none ? none : companyController(workspaceLeases[activeLease].company);
+  p.leaseAccepted = p.leaseRefused = false;
+  p.leaseDemand = -1;
   p.noticedTitle = f.owner;
   p.noticedTenancies = projectTenancies(*this, f.floor);
   p.affected = projectParties(*this, p, p.noticedTenancies);
@@ -501,16 +522,23 @@ void World::issueProjectNotice(Project &p) {
   p.demands.clear();
 }
 Id World::proposeProject(Id owner, Id fid, bool demolition, Money budget) {
+  return proposeProject(owner, fid, demolition, budget, false);
+}
+Id World::proposeLeasedDemolition(Id actor, Id facility, Money budget) {
+  return proposeProject(actor, facility, true, budget, true);
+}
+Id World::proposeProject(Id owner, Id fid, bool demolition, Money budget, bool negotiateLease) {
   auto &r = residents.at(owner);
   auto &f = facilities.at(fid);
   if (f.kind == FacilityKind::Ramp || f.kind == FacilityKind::FreightLift)
     throw std::runtime_error("traffic.error.road_work");
   bool owns = f.owner == r.account || directsCompany(owner, companyForAccount(f.owner), true);
-  if (!r.alive || !r.present || f.demolished || (!owns && owner != dormOwner) || budget < 10000)
+  if (!r.alive || !r.present || f.demolished || (!owns && owner != dormOwner) || budget < 10000 ||
+      budget > 1000000000000LL)
     throw std::runtime_error("Permission and a real budget are required");
   if (activeFires.contains(fid))
     throw std::runtime_error("Resolve the active fire before changing this property");
-  if (leasedWorkspaces.contains(fid) || storageFacilityBusy(fid))
+  if (leasedWorkspaces.contains(fid) != negotiateLease || storageFacilityBusy(fid))
     throw std::runtime_error("An active workspace lease must end before renovation or demolition");
   for (auto &existing : projects)
     if (existing.facility == fid && existing.state != ProjectState::Completed)
@@ -565,6 +593,47 @@ void World::counterProjectNotice(Id id, Id resident, Money demand) {
   replyProjectNotice(id, resident, false);
   projects[id].demands[resident] = demand;
 }
+void World::reviseProjectPropertyOffer(Id owner, Id id, Money buyout, Money leaseOffer) {
+  auto &p = projects.at(id);
+  const auto &r = residents.at(owner);
+  if (p.state != ProjectState::AwaitingConsent || !p.demolition || p.owner != owner ||
+      !r.alive || !r.present || !projectNoticeCurrent(id) ||
+      buyout < 0 || buyout > 1000000000 || leaseOffer < 0 || leaseOffer > 1000000000 ||
+      (buyout != 0 && p.noticedTitle == projectPayer(id)) ||
+      (leaseOffer != 0 && p.noticedLease == none))
+    throw std::runtime_error("structure.error.offer");
+  if (buyout != p.ownerBuyout) {
+    p.ownerBuyout = buyout;
+    p.consented.clear();
+    p.refused.clear();
+  }
+  if (leaseOffer != p.leaseOffer) {
+    p.leaseOffer = leaseOffer;
+    p.leaseAccepted = p.leaseRefused = false;
+    if (p.leaseRepresentative != none && p.leaseRepresentative != player &&
+        residents[p.leaseRepresentative].automatic) {
+      const auto &lease = workspaceLeases[p.noticedLease];
+      if (directsCompany(p.leaseRepresentative, lease.company, true)) {
+        Money minimum = std::max(7 * lease.dailyRent, p.leaseDemand);
+        if (leaseOffer >= minimum)
+          replyProjectLease(id, p.leaseRepresentative, true);
+        else
+          replyProjectLease(id, p.leaseRepresentative, false, minimum);
+      }
+    }
+  }
+}
+void World::replyProjectLease(Id id, Id actor, bool accepts, Money demand) {
+  auto &p = projects.at(id);
+  if (p.state != ProjectState::AwaitingConsent || p.noticedLease == none ||
+      p.leaseRepresentative != actor || !projectNoticeCurrent(id) ||
+      !directsCompany(actor, workspaceLeases[p.noticedLease].company, true) ||
+      demand < -1 || demand > 1000000000 || (accepts && demand != -1))
+    throw std::runtime_error("structure.error.permission");
+  p.leaseAccepted = accepts;
+  p.leaseRefused = !accepts;
+  p.leaseDemand = demand;
+}
 void World::offerCompensation(Id owner, Id id, Money offer) {
   auto &p = projects.at(id);
   const auto &r = residents.at(owner);
@@ -601,7 +670,10 @@ void World::offerCompensation(Id owner, Id id, Money offer) {
     auto demand = p.demands.find(who);
     if (demand != p.demands.end())
       required = std::max(required, demand->second);
-    if (offer >= required) {
+    Money offered = offer;
+    if (f.owner == party.account || directsCompany(who, companyForAccount(f.owner), true))
+      offered += p.ownerBuyout;
+    if (offered >= required) {
       p.consented.insert(who);
       p.refused.erase(who);
     } else {
@@ -636,18 +708,52 @@ void World::fundProject(Id id, Id owner) {
     throw std::runtime_error("structure.error.permission");
   if (activeFires.contains(p.facility))
     throw std::runtime_error("Construction must wait until the fire and smoke are cleared");
-  if (leasedWorkspaces.contains(p.facility) || storageFacilityBusy(p.facility))
-    throw std::runtime_error("An active workspace lease protects this property");
+  if (p.noticedLease != none) {
+    const auto &lease = workspaceLeases[p.noticedLease];
+    if (!p.leaseAccepted || !directsCompany(p.leaseRepresentative, lease.company, true))
+      throw std::runtime_error("build.lease_consent_required");
+    if ((time - lease.nextDue) / 86400 > 1000000)
+      throw std::runtime_error("Workspace accounting horizon exceeded");
+  }
+  if (storageFacilityBusy(p.facility))
+    throw std::runtime_error("An active storage lease protects this property");
   if (p.requiresMaterials() && (p.source == none || facilities[p.source].demolished))
     throw std::runtime_error("structure.error.workshop");
   Id from = projectPayer(id);
-  pay(from, p.escrow, p.budget + p.compensation, "construction-budget");
+  Id title = facility.owner;
+  bool purchaseTitle = p.demolition && p.noticedTitle != none && title != from;
+  if (purchaseTitle) {
+    bool representedTitle = companyForAccount(title) != none ||
+                            std::any_of(residents.begin(), residents.end(), [&](const Resident &r) {
+                              return r.account == title;
+                            });
+    if (representedTitle && !controlsConstructionFunds(owner, title) &&
+        std::none_of(p.consented.begin(), p.consented.end(), [&](Id resident) {
+          return controlsConstructionFunds(resident, title);
+        }))
+      throw std::runtime_error("structure.error.permission");
+  }
+  pay(from, p.escrow, p.budget + p.compensation + p.ownerBuyout + p.leaseOffer,
+      "construction-budget");
   p.payer = from;
   for (Id r : p.affected)
     pay(p.escrow, residents[r].account, p.offer, "renovation-compensation");
+  if (p.noticedLease != none) {
+    const auto &lease = workspaceLeases[p.noticedLease];
+    settleWorkspaceLease(lease.id);
+    closeWorkspaceLease(lease.id);
+    pay(p.escrow, companies[lease.company].account, p.leaseOffer, "workspace-displacement");
+  }
+  pay(p.escrow, title, p.ownerBuyout, "facility-displacement-buyout");
   p.state = ProjectState::Funded;
   if (p.demolition) {
     auto &f = facilities[p.facility];
+    if (purchaseTitle) {
+      f.owner = from;
+      f.manager = owner;
+      f.askingPrice = 0;
+      workspaceOffers.erase(f.id);
+    }
     p.openBeforeDemolition = f.open;
     f.open = false;
     auto waiting = f.queue;

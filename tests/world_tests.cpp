@@ -367,9 +367,15 @@ int main() {
             "Renewed notice retained the previous title's responses");
     for (Id occupant : notice.affected)
       loaded.consentProject(id, occupant);
-    loaded.pay(0, loaded.dormAccount, notice.budget + notice.compensation, "test-construction-funds");
+    loaded.pay(0, loaded.dormAccount, notice.budget + notice.compensation + notice.ownerBuyout,
+               "test-construction-funds");
+    Id title = loaded.residents[incoming].account;
+    Money ownerBalance = loaded.accounts[title].balance;
     loaded.fundProject(id, proposer);
-    require(notice.state == ProjectState::Funded, "Reissued and accepted notice could not be funded");
+    require(notice.state == ProjectState::Funded &&
+                loaded.facilities[facility].owner == loaded.dormAccount &&
+                loaded.accounts[title].balance == ownerBalance + notice.ownerBuyout + notice.offer,
+            "The renewed notice did not settle title and personal compensation separately");
     loaded.validate();
   });
   test("A change of lease on the same floor invalidates accepted facility notices", [] {
@@ -3210,6 +3216,56 @@ int main() {
     }
     w.setBusiness(0, f, 100, 950, true, false);
     conserved(w);
+  });
+  test("A negotiated office demolition preserves the lease until consent and funded settlement", [] {
+    auto w = small();
+    Id site = w.nearest(0, FacilityKind::Office), proposer = w.dormOwner;
+    Id title = w.facilities[site].owner;
+    Id tenant = w.foundCompany(0, "Tenant's independent account", 60000);
+    Id lease = w.leaseWorkspace(0, tenant, site);
+    Id notice = w.proposeLeasedDemolition(proposer, site, 100000);
+    auto &p = w.projects[notice];
+    w.reviseProjectPropertyOffer(proposer, notice, 50000, 18000);
+    for (Id occupant : p.affected)
+      w.consentProject(notice, occupant);
+    rejects([&] { w.replyProjectLease(notice, 2, true); });
+    w.replyProjectLease(notice, 0, false, 21000);
+    rejects([&] { w.fundProject(notice, proposer); });
+    require(w.workspaceLeases[lease].active && w.facilities[site].open &&
+                w.accounts[p.escrow].balance == 0,
+            "A declined exit closed the lease or moved funds");
+    w.reviseProjectPropertyOffer(proposer, notice, 50000, 21000);
+    w.replyProjectLease(notice, 0, true);
+    auto file = std::filesystem::temp_directory_path() / "mega-workspace-exit-save.mdsave";
+    w.save(file);
+    auto loaded = World::load(file);
+    std::filesystem::remove(file);
+    std::filesystem::remove(file.string() + ".meta.json");
+    const auto &terms = loaded.projects[notice];
+    require(terms.leaseAccepted && terms.noticedLease == lease && terms.leaseOffer == 21000,
+            "The signed exit was lost on reload");
+    auto &treasury = loaded.accounts[loaded.dormAccount].balance;
+    loaded.pay(loaded.dormAccount, 0, treasury, "test-withdrawal");
+    rejects([&] { loaded.fundProject(notice, proposer); });
+    require(loaded.workspaceLeases[lease].active && loaded.accounts[terms.escrow].balance == 0,
+            "An unfunded buyout terminated the lease");
+    loaded.pay(0, loaded.dormAccount,
+               terms.budget + terms.compensation + terms.ownerBuyout + terms.leaseOffer,
+               "test-construction-funds");
+    Id tenantAccount = loaded.companies[tenant].account;
+    Money cash = loaded.accounts[tenantAccount].balance;
+    Money landlordCash = loaded.accounts[title].balance;
+    Money deposit = loaded.accounts[loaded.workspaceLeases[lease].escrow].balance;
+    loaded.fundProject(notice, proposer);
+    require(!loaded.workspaceLeases[lease].active && !loaded.leasedWorkspaces.contains(site) &&
+                !loaded.facilities[site].open && loaded.facilities[site].owner == loaded.dormAccount &&
+                loaded.accounts[tenantAccount].balance == cash + terms.leaseOffer + deposit &&
+                loaded.accounts[title].balance == landlordCash + terms.ownerBuyout &&
+                loaded.accounts[terms.escrow].balance == terms.budget,
+            "The lease benefit, deposit, title and builder funds did not settle separately");
+    rejects([&] { loaded.fundProject(notice, proposer); });
+    loaded.validate();
+    conserved(loaded);
   });
   test("Company purchase pays the seller and contributed property costs no duplicate price", [] {
     auto w = small();
