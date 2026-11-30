@@ -907,6 +907,7 @@ struct HousingWork {
   bool supplied = false, forced = false, cancelled = false;
   Money ownerOffer = -1, movingDemand = -1;
   Id offeredOwner = none, offeredTenant = none;
+  bool relocationArrived = false;
   std::map<Id, Money> demands;
   std::set<Id> refused;
   std::set<Id> consented;
@@ -1411,6 +1412,8 @@ public:
   void counterHomeRemoval(Id resident, Id work, Money demand);
   void counterHomeRemovalMovingCosts(Id resident, Id work, Money demand);
   bool homeRemovalNoticeCurrent(Id work) const;
+  bool homeRelocationPending(Id work) const;
+  void resumeHomeRelocation(Id resident, Id work);
   void cancelHomeRemoval(Id actor, Id work);
   Layout layout(int floor = 1) const;
   Id proposeRoad(Id actor, RoadKind kind, int from, int to, Vec3 pos, float length = 24);

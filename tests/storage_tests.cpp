@@ -249,6 +249,31 @@ int main() {
     std::filesystem::remove(path);
     std::filesystem::remove(path.string() + ".meta.json");
   });
+  test("An announced locker demolition awaits physical collection and voluntary lease return", [] {
+    auto w = small();
+    Id lease = rent(w), facility = w.storageLeases[lease].facility;
+    w.facilities[facility].owner = w.dormAccount;
+    open(w, 0, lease);
+    Id goods = item(w, 0, ItemKind::Food);
+    w.depositStorage(0, lease, goods);
+    Id project = w.proposeLeasedDemolition(w.dormOwner, facility, 100000);
+    for (Id occupant : w.projects[project].affected)
+      w.consentProject(project, occupant);
+    rejects([&] { w.fundProject(project, w.dormOwner); });
+    rejects([&] { w.releaseStorage(0, lease); });
+    require(w.facilities[facility].open && !w.storageLeases[lease].released &&
+                w.items[goods].storedAt == lease && w.accounts[w.projects[project].escrow].balance == 0,
+            "Notifying a renter closed the site, moved funds or removed goods");
+    w.withdrawStorage(0, goods);
+    w.releaseStorage(0, lease);
+    w.pay(0, w.dormAccount, w.projects[project].budget + w.projects[project].compensation,
+          "test-construction-funds");
+    w.fundProject(project, w.dormOwner);
+    require(!w.facilities[facility].open && w.items[goods].carrier == 0,
+            "The cleared site could not close without changing retrieved property");
+    w.validate();
+    conserved(w);
+  });
   test("An autonomous hungry member physically retrieves household food", [] {
     auto w = small();
     Id h = group(w), l = rent(w, 0, h);

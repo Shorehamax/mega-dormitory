@@ -195,7 +195,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HousingWork, id, actor, payer, c
                                                 state, budget, offer, floor, width, depth, site,
                                                 remaining, total, workedAt, supplied, forced,
                                                 consented, cancelled, ownerOffer, demands, refused,
-                                                offeredOwner, offeredTenant, blocked, movingDemand)
+                                                offeredOwner, offeredTenant, blocked, movingDemand,
+                                                relocationArrived)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Governance, askingPrice, successor, retiring,
                                                 reviewedDay)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(VideoJob, id, worker, client, employer, escrow, timeline, score,

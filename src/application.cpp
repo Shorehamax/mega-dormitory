@@ -2035,6 +2035,11 @@ public:
       if (l.arrears > 0)
         y = ui.wrap(x, y, width, t("storage.arrears") + " " + money(l.arrears), 13, hex(0xe1b280)) +
             12;
+      if (!l.released && std::any_of(w.projects.begin(), w.projects.end(), [&](const Project &p) {
+            return p.facility == l.facility && p.demolition &&
+                   p.state == ProjectState::AwaitingConsent;
+          }))
+        y = ui.wrap(x, y, width, t("storage.displacement_notice"), 13, hex(0xe1b280)) + 10;
       if (!control)
         continue;
       if (!l.released) {
@@ -5245,6 +5250,12 @@ public:
     }
     return y;
   }
+  float housingRelocationAddress(float x, float y, float width, Id bed) {
+    return ui.wrap(x, y, width,
+                   t("housing.replacement_address") + " · #" + std::to_string(bed + 1) + " · " +
+                       t("status.floor") + " " + std::to_string(world->housing[bed].floor + 1),
+                   13, hex(0xb9cfc4)) + 8;
+  }
   float managementPanel(float x, float y, float width) {
     auto &w = *world;
     if (reviewingStructure())
@@ -5282,8 +5293,10 @@ public:
     }
     for (auto &job : w.housingWorks)
       if ((job.state != ProjectState::Completed ||
+           (job.offeredTenant == w.player && w.homeRelocationPending(job.id)) ||
            (job.cancelled && w.usableConstructionMaterials(job.material))) &&
           (job.floor == currentFloor || job.actor == w.player || job.worker == w.player ||
+           (job.offeredTenant == w.player && w.homeRelocationPending(job.id)) ||
            (job.kind == HousingWorkKind::RemoveBed && job.state == ProjectState::AwaitingConsent &&
             (w.housing[job.home].tenant == w.player ||
              w.housing[job.home].owner == w.residents[w.player].account)) ||
@@ -5311,6 +5324,8 @@ public:
                       13, hex(0xaabec0)) + 8;
           if (!current)
             y = ui.wrap(x, y, width, t("build.notice_changed"), 13, hex(0xd9a081)) + 8;
+          if (job.replacement != none)
+            y = housingRelocationAddress(x, y, width, job.replacement);
           if (current && (rentsHome || ownsHome) && !job.consented.contains(w.player)) {
             if (ui.button("agreeRelocation" + std::to_string(job.id), {x, y, width, 32},
                           t("build.consent_yes")))
@@ -5393,6 +5408,21 @@ public:
             }
           }
         } else {
+          if (job.replacement != none && (job.actor == w.player || job.offeredTenant == w.player)) {
+            y = housingRelocationAddress(x, y, width, job.replacement);
+            if (w.homeRelocationPending(job.id)) {
+              y = ui.wrap(x, y, width, t("housing.move_pending"), 13, hex(0xd9a081)) + 8;
+              if (job.offeredTenant == w.player) {
+                if (ui.button("resumeHomeMove" + std::to_string(job.id), {x, y, width, 32},
+                              t("housing.resume_move")))
+                  act([&] {
+                    w.resumeHomeRelocation(w.player, job.id);
+                    paused = false;
+                  });
+                y += 40;
+              }
+            }
+          }
           ui.text(x, y,
                   std::to_string(int(100 * (1 - job.remaining / job.total))) + "% · " +
                       t(job.supplied ? "build.materials_ready" : "build.materials_wait"),
@@ -5533,11 +5563,14 @@ public:
         if (ui.button("propose" + std::to_string(f.id), {x, y, width, 34}, t("manage.propose")))
           act([&] { w.proposeProject(w.player, f.id, false, 100000); });
         y += 43;
+        bool lockers = f.kind == FacilityKind::Locker && w.storageFacilityBusy(f.id);
         bool leased = w.leasedWorkspaces.contains(f.id);
         if (ui.button("demolish" + std::to_string(f.id), {x, y, width, 32},
-                      t(leased ? "build.negotiate_lease" : "build.demolish")))
+                      t(lockers ? "build.notify_lockers"
+                        : leased ? "build.negotiate_lease"
+                                 : "build.demolish")))
           act([&] {
-            if (leased)
+            if (leased || lockers)
               w.proposeLeasedDemolition(w.player, f.id, 150000);
             else
               w.proposeProject(w.player, f.id, true, 150000);
@@ -5673,6 +5706,8 @@ public:
         }
         y = ui.wrap(x, y, width, t("build.compensation_total") + " · " + money(p.compensation), 13,
                     hex(0x9fb6ba)) + 9;
+        if (facility.kind == FacilityKind::Locker && w.storageFacilityBusy(p.facility))
+          y = ui.wrap(x, y, width, t("build.locker_clearance"), 13, hex(0xd9a081)) + 8;
         bool buyout = p.demolition && facility.owner != w.projectPayer(p.id);
         if (buyout)
           y = ui.wrap(x, y, width,

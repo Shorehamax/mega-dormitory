@@ -538,7 +538,7 @@ Id World::proposeProject(Id owner, Id fid, bool demolition, Money budget, bool n
     throw std::runtime_error("Permission and a real budget are required");
   if (activeFires.contains(fid))
     throw std::runtime_error("Resolve the active fire before changing this property");
-  if (leasedWorkspaces.contains(fid) != negotiateLease || storageFacilityBusy(fid))
+  if ((leasedWorkspaces.contains(fid) || storageFacilityBusy(fid)) != negotiateLease)
     throw std::runtime_error("An active workspace lease must end before renovation or demolition");
   for (auto &existing : projects)
     if (existing.facility == fid && existing.state != ProjectState::Completed)
@@ -716,7 +716,7 @@ void World::fundProject(Id id, Id owner) {
       throw std::runtime_error("Workspace accounting horizon exceeded");
   }
   if (storageFacilityBusy(p.facility))
-    throw std::runtime_error("An active storage lease protects this property");
+    throw std::runtime_error("build.locker_clearance");
   if (p.requiresMaterials() && (p.source == none || facilities[p.source].demolished))
     throw std::runtime_error("structure.error.workshop");
   Id from = projectPayer(id);

@@ -2546,6 +2546,44 @@ int main() {
     w.validate();
     conserved(w);
   });
+  test("An interrupted paid relocation can resume after reload without moving the tenant remotely", [] {
+    auto w = small();
+    Id tenant = 2, home = w.residentHomes[tenant], replacement = none;
+    const auto &old = w.housing[home];
+    for (Id bed : w.floorHomes.at(old.floor))
+      if (bed != home && w.housing[bed].active && w.housing[bed].tenant == none &&
+          length(w.homePosition(bed) - w.homePosition(home)) > 6) {
+        replacement = bed;
+        break;
+      }
+    require(replacement != none, "Fixture needs a distinct replacement bed");
+    w.housing[home].owner = w.dormAccount;
+    place(w, tenant, w.homePosition(home) + Vec3{0, 0, 1.4f});
+    Id job = w.proposeHomeRemoval(w.dormOwner, home, 100000);
+    w.reviseHomeRemoval(w.dormOwner, job, 100000, 0, replacement);
+    w.consentHomeRemoval(tenant, job);
+    w.pay(0, w.dormAccount, 250000, "test-construction-funds");
+    w.fundHomeRemoval(w.dormOwner, job);
+    w.stopWalking(tenant);
+    Vec3 interrupted = w.position(tenant);
+    auto path = std::filesystem::temp_directory_path() / "mega-interrupted-move.mdsave";
+    w.save(path);
+    auto loaded = World::load(path);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+    require(loaded.homeRelocationPending(job) && loaded.residentHomes[tenant] == replacement,
+            "The paid move or replacement lease was lost on reload");
+    rejects([&] { loaded.resumeHomeRelocation(3, job); });
+    loaded.resumeHomeRelocation(tenant, job);
+    require(length(loaded.position(tenant) - interrupted) < .05f &&
+                loaded.homeRelocationPending(job),
+            "Resuming the move teleported the resident or marked arrival early");
+    loaded.advance(loaded.residents[tenant].route.back().time - loaded.time + 5);
+    require(!loaded.homeRelocationPending(job) && loaded.housingWorks[job].relocationArrived &&
+                loaded.near(tenant, loaded.homePosition(replacement), 2),
+            "Arriving at the funded address did not complete the physical move");
+    loaded.validate();
+  });
   test("A new top floor appears only when its funded physical construction is complete", [] {
     Config c;
     c.floors = 10;

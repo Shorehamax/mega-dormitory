@@ -1523,9 +1523,20 @@ void World::arrive(Id id) {
     if (residents[o.buyer].alive && residents[o.buyer].present)
       routeDelivery(target);
   } else if (task == TaskKind::Home) {
+    if (Id home = residentHomes[id]; home != none) {
+      Vec3 bed = homePosition(home);
+      for (auto &p : housingWorks)
+        if (p.offeredTenant == id && p.replacement == home && homeRelocationPending(p.id)) {
+          if (!near(id, bed, 2)) {
+            // A suspended trip to the previous address can finish after the move was funded.
+            r.activity = Activity::Idle;
+            return;
+          }
+          p.relocationArrived = true;
+        }
+      r.pos = bed;
+    }
     r.activity = Activity::Sleeping;
-    if (residentHomes[id] != none)
-      r.pos = homePosition(residentHomes[id]);
     crowd.erase(id);
   } else if (task == TaskKind::Work) {
     bool construction =

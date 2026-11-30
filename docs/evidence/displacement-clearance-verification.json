@@ -1,0 +1,21 @@
+{
+  "recorded": "2026-11-30",
+  "task": "M06.1",
+  "code_predecessor": "affe5b9",
+  "installed_executable_sha256": "33925b475a28ce24724000dd35d427b6e1e93c23254bdf50d9bf129a940d2758",
+  "coverage": [
+    "Locked property and the locker lease remain protected while a demolition proposal is pending. The Storage panel shows the notice. The planner cannot fund until renters have collected property and returned their leases; funding never moves or consumes the items.",
+    "A funded displacement records the physical replacement address and keeps a pending trip through interruption and save/reload. The tenant can resume the trip, and only arrival at the actual replacement bed marks the move complete."
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(world_invariants|flexible_construction|household_storage_and_property|household_provisioning_and_care|personal_estates_and_inheritance|browser_migration_and_personal_items|multilingual_ui|localization_catalogues|vulkan_partial_slab|vulkan_household_storage)$' -j 4",
+      "result": "10/10 passed, including a physical relocation resumed after reload and a locker demolition funded only after collection and voluntary lease return."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-storage --lang fr --width 1000 --height 720 --capture <path>",
+      "result": "Installed runtime verified. French rendered regression passed paid rental, physical delivery, deposit and collection by an authorized household member."
+    }
+  ],
+  "next": "M06.2 — harden funded settlement, reachable replacement selection and debt preservation before construction."
+}

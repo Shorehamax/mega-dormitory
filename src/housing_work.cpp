@@ -132,7 +132,7 @@ void World::fundHomeRemoval(Id actor, Id id, bool force) {
   for (const auto &r : residents)
     if (r.account == h.owner && r.alive && r.present && !p.consented.contains(r.id))
       throw std::runtime_error("Property owner has not accepted the buyout");
-  Id tenant = h.tenant, replacement = p.replacement;
+  Id tenant = h.tenant, replacement = tenant == none ? none : p.replacement;
   if (replacement != none &&
       (replacement < 0 || std::size_t(replacement) >= housing.size() || replacement == p.home ||
        !housing[replacement].active || housing[replacement].tenant != none ||
@@ -186,14 +186,9 @@ void World::fundHomeRemoval(Id actor, Id id, bool force) {
     next.arrears = 0;
     residentHomes[tenant] = replacement;
     residents[tenant].home = next.floor;
-    // The new lease changes immediately; the person still has to walk there.
-    try {
-      travel(tenant, homePosition(replacement), TaskKind::Home, tenant);
-    } catch (const std::runtime_error &) {
-    }
   } else if (tenant != none)
     residentHomes[tenant] = none;
-  if (force && !p.consented.contains(tenant)) {
+  if (force && tenant != none && !p.consented.contains(tenant)) {
     report(CrimeKind::Theft, actor, tenant, true);
     residents[tenant].happiness = std::max(0.f, residents[tenant].happiness - .3f);
   }
@@ -203,8 +198,32 @@ void World::fundHomeRemoval(Id actor, Id id, bool force) {
   h.paidUntil = 0;
   h.listed = false;
   p.replacement = replacement;
+  p.offeredTenant = tenant;
   p.forced = force;
   p.state = ProjectState::Funded;
+  if (homeRelocationPending(id)) {
+    try {
+      resumeHomeRelocation(tenant, id);
+    } catch (const std::runtime_error &) {
+      // The paid address is available for a retry after the interruption.
+    }
+  }
+}
+
+bool World::homeRelocationPending(Id id) const {
+  const auto &p = housingWorks.at(id);
+  if (p.kind != HousingWorkKind::RemoveBed || p.escrow == none || p.relocationArrived ||
+      p.offeredTenant == none || p.replacement == none)
+    return false;
+  const auto &tenant = residents[p.offeredTenant];
+  return tenant.alive && tenant.present && residentHomes[tenant.id] == p.replacement &&
+         housing[p.replacement].active && housing[p.replacement].tenant == tenant.id;
+}
+void World::resumeHomeRelocation(Id resident, Id id) {
+  const auto &p = housingWorks.at(id);
+  if (!homeRelocationPending(id) || p.offeredTenant != resident)
+    throw std::runtime_error("structure.error.permission");
+  travel(resident, homePosition(p.replacement), TaskKind::Home, resident);
 }
 
 void World::replyHomeRemoval(Id resident, Id id, bool accept) {
@@ -342,6 +361,18 @@ void World::beginHousingWork(Id worker, Id id) {
   r.activity = Activity::Working;
 }
 void World::housingWorkTick() {
+  for (const auto &p : housingWorks) {
+    if (!homeRelocationPending(p.id))
+      continue;
+    const auto &tenant = residents[p.offeredTenant];
+    if (tenant.automatic && tenant.activity == Activity::Idle && tenant.route.empty()) {
+      try {
+        resumeHomeRelocation(tenant.id, p.id);
+      } catch (const std::runtime_error &) {
+        // Custody or a blocked path may clear on a later tick.
+      }
+    }
+  }
   for (auto &p : housingWorks)
     if (p.state == ProjectState::Working && p.worker != none) {
       auto &r = residents[p.worker];
