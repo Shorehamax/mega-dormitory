@@ -2537,6 +2537,17 @@ int main() {
     w.assignHousingWork(2, job);
     place(w, 2, old + Vec3{1.5f, 0, 0});
     w.residents[2].activity = Activity::Working;
+    w.stopWalking(3);
+    auto &removal = w.housingWorks[job];
+    double work = removal.remaining;
+    Money escrow = w.accounts[removal.escrow].balance;
+    for (int n = 0; n < 3; ++n) {
+      w.time += 60;
+      w.housingWorkTick();
+    }
+    require(removal.remaining == work && w.accounts[removal.escrow].balance == escrow &&
+                removal.blocked == "housing.waiting_for_clearance",
+            "A builder worked or earned wages while the old bed was still occupied");
     place(w, 3, {0, 0, 0});
     for (int n = 0; n < 63; ++n) {
       w.time += 60;
@@ -2563,6 +2574,21 @@ int main() {
     w.reviseHomeRemoval(w.dormOwner, job, 100000, 0, replacement);
     w.consentHomeRemoval(tenant, job);
     w.pay(0, w.dormAccount, 250000, "test-construction-funds");
+    Money balance = w.accounts[w.dormAccount].balance;
+    ++w.housing[replacement].rent;
+    rejects([&] { w.fundHomeRemoval(w.dormOwner, job); });
+    w.reviseHomeRemoval(w.dormOwner, job, 100000, 0, replacement);
+    rejects([&] { w.fundHomeRemoval(w.dormOwner, job); });
+    w.consentHomeRemoval(tenant, job);
+    auto valid = w.housing[replacement];
+    w.housing[replacement].custom = true;
+    w.housing[replacement].location = {5000, valid.floor * 3.f, 5000};
+    rejects([&] { w.fundHomeRemoval(w.dormOwner, job); });
+    require(w.residentHomes[tenant] == home && w.housing[home].tenant == tenant &&
+                w.housing[replacement].tenant == none &&
+                w.accounts[w.dormAccount].balance == balance && w.housingWorks[job].escrow == none,
+            "The changed quote or unsafe site charged the payer or ended the original lease");
+    w.housing[replacement] = valid;
     w.fundHomeRemoval(w.dormOwner, job);
     w.stopWalking(tenant);
     Vec3 interrupted = w.position(tenant);

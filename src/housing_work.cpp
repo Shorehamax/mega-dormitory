@@ -115,7 +115,13 @@ bool World::homeRemovalNoticeCurrent(Id id) const {
   if (p.kind != HousingWorkKind::RemoveBed)
     return false;
   const auto &h = housing.at(p.home);
-  return p.offeredOwner == none || (p.offeredOwner == h.owner && p.offeredTenant == h.tenant);
+  if (p.offeredOwner != none && (p.offeredOwner != h.owner || p.offeredTenant != h.tenant))
+    return false;
+  if (p.replacementOwner == none || p.replacement == none)
+    return true;
+  const auto &next = housing.at(p.replacement);
+  return next.active && next.tenant == none && next.owner == p.replacementOwner &&
+         next.rent == p.replacementRent;
 }
 void World::fundHomeRemoval(Id actor, Id id, bool force) {
   auto &p = housingWorks.at(id);
@@ -132,36 +138,50 @@ void World::fundHomeRemoval(Id actor, Id id, bool force) {
   for (const auto &r : residents)
     if (r.account == h.owner && r.alive && r.present && !p.consented.contains(r.id))
       throw std::runtime_error("Property owner has not accepted the buyout");
-  Id tenant = h.tenant, replacement = tenant == none ? none : p.replacement;
-  if (replacement != none &&
-      (replacement < 0 || std::size_t(replacement) >= housing.size() || replacement == p.home ||
-       !housing[replacement].active || housing[replacement].tenant != none ||
-       std::any_of(
-           housingWorks.begin(), housingWorks.end(),
-           [&](const HousingWork &q) {
-             return q.home == replacement && q.state != ProjectState::Completed;
-           })))
-    throw std::runtime_error("structure.error.replacement");
+  Id tenant = h.tenant, replacement = none;
   if (tenant != none && residents[tenant].alive && residents[tenant].present) {
     if (!p.consented.contains(tenant)) {
       if (!force || !near(actor, position(tenant), 2.5f) || !residents[tenant].surrendered)
         throw std::runtime_error(
             "Tenant has not accepted relocation; force requires physical confrontation");
     }
-    float best = replacement == none ? 1e20f : -1.f;
-    for (Id i = 0; i < Id(housing.size()); ++i)
-      if (i != p.home && housing[i].active && housing[i].tenant == none &&
-          std::none_of(housingWorks.begin(), housingWorks.end(), [&](const HousingWork &q) {
-            return q.home == i && q.state != ProjectState::Completed;
-          })) {
-        float d = length(homePosition(i) - p.site);
-        if (d < best) {
-          best = d;
-          replacement = i;
-        }
+    auto reachable = [&](Id bed) {
+      const auto &next = housing.at(bed);
+      Vec3 destination = homePosition(bed);
+      if (bed == p.home || !next.active || next.tenant != none ||
+          structuralFloorLocked(next.floor) || !layout(next.floor).supported(destination) ||
+          dangerAt(destination) > .02f ||
+          std::any_of(housingWorks.begin(), housingWorks.end(), [&](const HousingWork &work) {
+            return work.home == bed && work.state != ProjectState::Completed;
+          }))
+        return false;
+      try {
+        const auto &r = residents[tenant];
+        Vec3 from = r.lift != none || r.ambulance != none || r.vehicle != none || climbing(tenant)
+                        ? p.site
+                        : position(tenant);
+        auto route = walkingRoute(tenant, from, destination);
+        return length(route.back().p - destination) < 2;
+      } catch (const std::runtime_error &) {
+        return false;
       }
+    };
+    if (p.replacement != none) {
+      if (reachable(p.replacement))
+        replacement = p.replacement;
+    } else {
+      std::vector<std::pair<float, Id>> candidates;
+      for (Id bed = 0; bed < Id(housing.size()); ++bed)
+        if (bed != p.home && housing[bed].active && housing[bed].tenant == none)
+          candidates.emplace_back(length(homePosition(bed) - p.site), bed);
+      std::sort(candidates.begin(), candidates.end());
+      auto chosen = std::find_if(candidates.begin(), candidates.end(),
+                                 [&](const auto &bed) { return reachable(bed.second); });
+      if (chosen != candidates.end())
+        replacement = chosen->second;
+    }
     if (replacement == none)
-      throw std::runtime_error("Secure another vacant bed before removing an occupied home");
+      throw std::runtime_error("housing.no_reachable_replacement");
   }
   if (tenant != none && p.offer < h.arrears)
     throw std::runtime_error("structure.error.arrears");
@@ -198,6 +218,8 @@ void World::fundHomeRemoval(Id actor, Id id, bool force) {
   h.paidUntil = 0;
   h.listed = false;
   p.replacement = replacement;
+  p.replacementOwner = replacement == none ? none : housing[replacement].owner;
+  p.replacementRent = replacement == none ? -1 : housing[replacement].rent;
   p.offeredTenant = tenant;
   p.forced = force;
   p.state = ProjectState::Funded;
@@ -224,6 +246,12 @@ void World::resumeHomeRelocation(Id resident, Id id) {
   if (!homeRelocationPending(id) || p.offeredTenant != resident)
     throw std::runtime_error("structure.error.permission");
   travel(resident, homePosition(p.replacement), TaskKind::Home, resident);
+}
+bool World::homeRemovalWaitingForTenant(Id id) const {
+  const auto &p = housingWorks.at(id);
+  return p.kind == HousingWorkKind::RemoveBed && p.offeredTenant != none &&
+         residents[p.offeredTenant].alive && residents[p.offeredTenant].present &&
+         near(p.offeredTenant, p.site, 1.3f);
 }
 
 void World::replyHomeRemoval(Id resident, Id id, bool accept) {
@@ -280,6 +308,8 @@ void World::reviseHomeRemoval(Id actor, Id id, Money tenantOffer, Money ownerOff
   p.offeredOwner = h.owner;
   p.offeredTenant = h.tenant;
   p.replacement = replacement;
+  p.replacementOwner = replacement == none ? none : housing[replacement].owner;
+  p.replacementRent = replacement == none ? -1 : housing[replacement].rent;
   p.consented.clear();
   p.refused.clear();
   for (const auto &r : residents) {
@@ -391,6 +421,13 @@ void World::housingWorkTick() {
         p.workedAt = -1;
         continue;
       }
+      if (homeRemovalWaitingForTenant(p.id)) {
+        p.workedAt = -1;
+        p.blocked = "housing.waiting_for_clearance";
+        continue;
+      }
+      if (p.blocked == "housing.waiting_for_clearance")
+        p.blocked.clear();
       if (!p.supplied) {
         if (p.material == none) {
           if (!near(r.id, facilities[p.workshop].pos))

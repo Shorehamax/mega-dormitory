@@ -128,7 +128,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Education, skills, lessons, answ
                                                 lastDay, school)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(StorageLease, id, facility, holder, custodian,
                                                 household, slot, dailyRent, arrears, paidUntil,
-                                                active, released, open, items)
+                                                active, released, open, items, arrearsPayee)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HouseholdSupply, id, household, recipient, buyer,
                                                 item, order, kind, state, created, expires,
                                                 nextAttempt, budget, spent, where, attempts, reason)
@@ -196,7 +196,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HousingWork, id, actor, payer, c
                                                 remaining, total, workedAt, supplied, forced,
                                                 consented, cancelled, ownerOffer, demands, refused,
                                                 offeredOwner, offeredTenant, blocked, movingDemand,
-                                                relocationArrived)
+                                                relocationArrived, replacementOwner, replacementRent)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Governance, askingPrice, successor, retiring,
                                                 reviewedDay)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(VideoJob, id, worker, client, employer, escrow, timeline, score,

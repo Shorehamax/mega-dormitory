@@ -248,8 +248,10 @@ void World::payStorageArrears(Id actor, Id lease) {
   Money amount = l.arrears + (!l.active && !l.released ? l.dailyRent : 0);
   if (amount <= 0 || accounts[l.holder].balance < amount)
     throw std::runtime_error("storage.error.payment");
-  pay(l.holder, operatingAccount(l.facility), amount, "locker-debt-payment");
+  Id payee = l.arrearsPayee == none ? operatingAccount(l.facility) : l.arrearsPayee;
+  pay(l.holder, payee, amount, "locker-debt-payment");
   l.arrears = 0;
+  l.arrearsPayee = none;
   if (!l.released && !l.active) {
     l.active = true;
     l.paidUntil = time + 86400;
@@ -260,8 +262,11 @@ void World::releaseStorage(Id actor, Id lease) {
   if (!freeActor(*this, actor) || l.released || l.holder != residents[actor].account ||
       !l.items.empty() || (!hasDevice(actor) && !reachable(*this, actor, lease)))
     throw std::runtime_error("storage.error.release");
+  settleStorageLease(lease);
   l.released = true;
   l.open = l.active = false;
+  if (l.arrears > 0)
+    l.arrearsPayee = operatingAccount(l.facility);
   if (l.household != none)
     storageByHousehold[l.household].erase(lease);
   log("storage.released", actor, lease);
@@ -274,6 +279,8 @@ void World::storageTick() {
       l.open = false;
       if (l.items.empty() && !l.released) {
         l.released = true;
+        if (l.arrears > 0)
+          l.arrearsPayee = operatingAccount(l.facility);
         if (l.household != none)
           storageByHousehold[l.household].erase(id);
       }
@@ -530,6 +537,8 @@ void World::validateStorage() const {
         (l.household != none &&
          (l.household < 0 || std::size_t(l.household) >= households.size())) ||
         l.dailyRent <= 0 || l.dailyRent > 100000000 || l.arrears < 0 ||
+        (l.arrearsPayee != none && (!l.released || l.arrears == 0 || l.arrearsPayee < 0 ||
+                                  std::size_t(l.arrearsPayee) >= accounts.size())) ||
         l.arrears > 1000000000000LL || !std::isfinite(l.paidUntil) || l.paidUntil < 0 ||
         l.items.size() > 12 || (l.released && (l.active || l.open || !l.items.empty())) ||
         (!l.released && !occupied.emplace(l.facility, l.slot).second))

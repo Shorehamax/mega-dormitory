@@ -502,6 +502,8 @@
   "housing.replacement_address": "Replacement bed",
   "housing.move_pending": "The new bed is paid for. The resident has yet to reach it.",
   "housing.resume_move": "Go to the replacement bed",
+  "housing.no_reachable_replacement": "A vacant, reachable and safe replacement bed is required before funding.",
+  "housing.waiting_for_clearance": "Work is on hold until the former tenant leaves the site.",
   "housing.force": "Enforce relocation after surrender",
   "housing.force_warning": "A replacement bed and compensation are still required. This creates a crime and reduces trust.",
   "business.hired": "A business hired an employee.",

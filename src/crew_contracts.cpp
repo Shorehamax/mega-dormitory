@@ -36,7 +36,8 @@ Job job(const World &w, CrewContractKind kind, Id id, Id workshop = none) {
     j.escrow = p.escrow;
     j.finished =
         p.cancelled || (p.state != ProjectState::Funded && p.state != ProjectState::Working);
-    j.supplied = p.supplied && (p.material == none || w.usableConstructionMaterials(p.material));
+    j.supplied = p.supplied && (p.material == none || w.usableConstructionMaterials(p.material)) &&
+                 !w.homeRemovalWaitingForTenant(p.id);
     j.remaining = p.remaining;
     break;
   }

@@ -274,6 +274,38 @@ int main() {
     w.validate();
     conserved(w);
   });
+  test("Returned locker debt remains owed to the former landlord after a demolition buyout", [] {
+    auto w = small();
+    Id lease = rent(w), facility = w.storageLeases[lease].facility;
+    Id landlord = 2, original = w.residents[landlord].account;
+    w.facilities[facility].owner = original;
+    w.facilities[facility].manager = landlord;
+    w.storageLeases[lease].arrears = 1200;
+    place(w, 0, w.storagePosition(lease));
+    w.releaseStorage(0, lease);
+    Id project = w.proposeProject(w.dormOwner, facility, true, 100000);
+    w.reviseProjectPropertyOffer(w.dormOwner, project, 50000, 0);
+    for (Id occupant : w.projects[project].affected)
+      w.consentProject(project, occupant);
+    w.pay(0, w.dormAccount, 300000, "test-construction-funds");
+    w.fundProject(project, w.dormOwner);
+    require(w.facilities[facility].owner == w.dormAccount &&
+                w.storageLeases[lease].arrears == 1200,
+            "Changing title erased outstanding locker rent");
+    auto path = std::filesystem::temp_directory_path() / "mega-locker-debt-creditor.mdsave";
+    w.save(path);
+    auto loaded = World::load(path);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+    Money before = loaded.accounts[original].balance;
+    item(loaded, 0, ItemKind::Phone);
+    loaded.payStorageArrears(0, lease);
+    require(loaded.accounts[original].balance == before + 1200 &&
+                loaded.storageLeases[lease].arrears == 0,
+            "The new title holder collected debt owed to the former landlord");
+    loaded.validate();
+    conserved(loaded);
+  });
   test("An autonomous hungry member physically retrieves household food", [] {
     auto w = small();
     Id h = group(w), l = rent(w, 0, h);

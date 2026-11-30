@@ -202,7 +202,9 @@ void World::acceptEstate(Id actor, Id id) {
   for (auto &receipt : evidenceReceipts)
     if (receipt.owner == source)
       receipt.owner = destination;
-  for (auto &lease : storageLeases)
+  for (auto &lease : storageLeases) {
+    if (lease.arrearsPayee == source)
+      lease.arrearsPayee = destination;
     if (lease.holder == source) {
       lease.holder = destination;
       lease.custodian = actor;
@@ -212,6 +214,7 @@ void World::acceptEstate(Id actor, Id id) {
       for (Id item : lease.items)
         items[item].sharedWith = none;
     }
+  }
   for (auto &lease : workspaceLeases)
     if (lease.landlord == source)
       lease.landlord = destination;

@@ -807,6 +807,7 @@ struct StorageLease {
   double paidUntil = 0;
   bool active = true, released = false, open = false;
   std::vector<Id> items;
+  Id arrearsPayee = none;
 };
 enum class InformationKind { Service, Work, Trade, Help, Threat, Witness };
 enum class InformationChannel { Observation, Conversation, Device };
@@ -907,6 +908,8 @@ struct HousingWork {
   bool supplied = false, forced = false, cancelled = false;
   Money ownerOffer = -1, movingDemand = -1;
   Id offeredOwner = none, offeredTenant = none;
+  Id replacementOwner = none;
+  Money replacementRent = -1;
   bool relocationArrived = false;
   std::map<Id, Money> demands;
   std::set<Id> refused;
@@ -1414,6 +1417,7 @@ public:
   bool homeRemovalNoticeCurrent(Id work) const;
   bool homeRelocationPending(Id work) const;
   void resumeHomeRelocation(Id resident, Id work);
+  bool homeRemovalWaitingForTenant(Id work) const;
   void cancelHomeRemoval(Id actor, Id work);
   Layout layout(int floor = 1) const;
   Id proposeRoad(Id actor, RoadKind kind, int from, int to, Vec3 pos, float length = 24);

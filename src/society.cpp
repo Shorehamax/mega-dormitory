@@ -817,6 +817,9 @@ void World::validate() const {
       throw std::runtime_error("Invalid housing construction contract");
     if (p.ownerOffer < -1 || p.ownerOffer > 1000000000 || p.movingDemand < -1 ||
         p.movingDemand > 1000000000 ||
+        (p.replacementOwner != none &&
+         (!accountValid(p.replacementOwner) || p.replacement == none || p.replacementRent < 0)) ||
+        (p.replacementOwner == none && p.replacementRent != -1) ||
         (p.offeredOwner != none && !accountValid(p.offeredOwner)) ||
         (p.offeredTenant != none && !residentValid(p.offeredTenant)) ||
         (p.cancelled && (p.state != ProjectState::Completed || p.worker != none ||

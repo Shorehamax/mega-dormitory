@@ -5324,8 +5324,12 @@ public:
                       13, hex(0xaabec0)) + 8;
           if (!current)
             y = ui.wrap(x, y, width, t("build.notice_changed"), 13, hex(0xd9a081)) + 8;
-          if (job.replacement != none)
+          if (job.replacement != none) {
             y = housingRelocationAddress(x, y, width, job.replacement);
+            if (job.replacementRent >= 0)
+              y = ui.wrap(x, y, width, money(job.replacementRent) + t("storage.per_day"), 13,
+                          hex(0xb9cfc4)) + 8;
+          }
           if (current && (rentsHome || ownsHome) && !job.consented.contains(w.player)) {
             if (ui.button("agreeRelocation" + std::to_string(job.id), {x, y, width, 32},
                           t("build.consent_yes")))

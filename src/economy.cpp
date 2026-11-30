@@ -749,6 +749,11 @@ void World::fundProject(Id id, Id owner) {
   if (p.demolition) {
     auto &f = facilities[p.facility];
     if (purchaseTitle) {
+      if (f.kind == FacilityKind::Locker)
+        for (auto &lease : storageLeases)
+          if (lease.facility == f.id && lease.released && lease.arrears > 0 &&
+              lease.arrearsPayee == none)
+            lease.arrearsPayee = title;
       f.owner = from;
       f.manager = owner;
       f.askingPrice = 0;

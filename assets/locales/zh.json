@@ -502,6 +502,8 @@
   "housing.replacement_address": "替换床位",
   "housing.move_pending": "新床位已付费，住户尚未抵达。",
   "housing.resume_move": "前往替换床位",
+  "housing.no_reachable_replacement": "拨款前必须有空闲、可到达且安全的替换床位。",
+  "housing.waiting_for_clearance": "原租户离开现场前，施工暂停。",
   "housing.force": "对投降的租客强制安置",
   "housing.force_warning": "仍须提供替代床位和补偿。这会产生罪行记录并降低信任。",
   "business.hired": "商家雇用了一名员工。",
