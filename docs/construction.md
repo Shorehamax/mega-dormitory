@@ -117,6 +117,16 @@ When support fails, people, parked vehicles, loose possessions and unattended re
 
 Walking diverts to a supported ladder landing, and passengers stay aboard a lift if its stop becomes unsafe; the cabin looks for its nearest safe stop. The housing panel marks unusable beds and blocks new rentals or sleep there. `--demo --panel integrity-fall --floors 20 --population 40` shows a resident, parked car and loose laptop partway through a fall and verifies their landing on the floor below.
 
+### Shore, clear and rebuild
+
+From **Structural inspection**, the dorm manager can survey a damaged slab or partition. The contract lists affected property and obstructions, and uses the regular funding, crew, workshop, and on-site work controls. Slab recovery starts with a paid shoring stage: it installs temporary braces, increasing the load a still-standing section can tolerate. A failed section remains open during shoring. Fire or unsafe crew footing pauses the work.
+
+Slab collapse creates rubble that falls to the next support. Once shored, the assigned crew must collect that rubble from where it landed and take it to a waste yard. Crew members can use **Walk to the rubble or disposal site** and **Collect or unload rubble**; automatic foremen haul it when the path is available. Other people, vehicles, remains and possessions must be cleared from the repair footprint through their ordinary gameplay controls. The construction contract never deletes those claims to clear the site.
+
+Reconstruction restores only the affected section; planned openings and property titles remain. Partition repair restores the original partition and doorway. Cancelling removes the temporary braces and returns unused escrow. Unused supplies can be carried back to the workshop for one buyback; the material installed during shoring has already been used.
+
+`--demo --panel integrity-recovery --floors 20 --population 40` verifies an automatic crew collecting supplies, shoring the site, disposing of actual rubble and restoring support, then shows the shored worksite in the inspection panel.
+
 ## Persistence and verification
 
 Walls, doorway dimensions, pending edits, plot holds, slab presence and partial openings, crews, contracts, delivered materials, attendance, counteroffers and refusals are saved. Older doorway records default to a centered 1.6-metre opening. Older native floor plans keep their slab presence and default to no partial work; older housing contracts keep their previous buyout defaults. The controls and errors are localized in English, French and Chinese.

@@ -257,6 +257,9 @@ Id World::proposePartitionRemoval(Id actor, Id id) {
   return p.id;
 }
 bool World::floorCleared(int floor, Id except) const {
+  for (const auto &[section, item] : floorPlans[floor].slabDebris)
+    if (!items[item].consumed)
+      return false;
   for (const auto &road : roads)
     if (road.active && floor >= road.from && floor <= road.to)
       return false;
@@ -353,6 +356,43 @@ Id World::proposeSlabWork(Id actor, int floor, DeckCut opening, bool fill) {
   log("structure.proposed", actor, p.id);
   return p.id;
 }
+
+Id World::proposeStructureRecovery(Id actor, int floor, DeckCut section, Id wall) {
+  auto p = plan(*this, actor, floor, StructuralKind::RepairStructure);
+  p.wall = wall;
+  p.opening = section;
+  if (wall == none) {
+    if (!std::isfinite(section.x0) || !std::isfinite(section.x1) ||
+        !std::isfinite(section.z0) || !std::isfinite(section.z1))
+      throw std::runtime_error("structure.error.plot");
+    float x = (section.x0 + section.x1) * .5f, z = (section.z0 + section.z1) * .5f;
+    auto plot = Obstacle{{section.x0, floor * 3.f, section.z0},
+                         {section.x1, floor * 3.f + 2.7f, section.z1}};
+    for (auto point : {Vec3{x, floor * 3.f, section.z1 + 2.f},
+                       Vec3{section.x1 + 2.f, floor * 3.f, z},
+                       Vec3{x, floor * 3.f, section.z0 - 2.f},
+                       Vec3{section.x0 - 2.f, floor * 3.f, z}})
+      if (obstacleClearance(point, plot) >= 1.f && clearPosition(point) &&
+          structuralDangerAt(point) == 0) {
+        p.site = point;
+        break;
+      }
+    p.total = p.remaining = 4800;
+    p.budget = 380000;
+  } else {
+    const auto &partition = interiorWalls.at(wall);
+    p.site = accessible((partition.a + partition.b) * .5f + Vec3{1.4f, 0, 1.4f});
+    p.total = p.remaining = 1200 + length(partition.b - partition.a) * 220;
+    p.budget = 140000 + Money(length(partition.b - partition.a) * 18000);
+  }
+  checkStructuralRecovery(p, false);
+  p.workshop = nearestAt(p.site, FacilityKind::Workshop);
+  if (p.workshop == none)
+    throw std::runtime_error("structure.error.workshop");
+  structuralWorks.push_back(p);
+  log("structure.proposed", actor, p.id);
+  return p.id;
+}
 void World::planFloorClearance(Id actor, Id id) {
   const auto &p = structuralWorks.at(id);
   manager(*this, actor);
@@ -394,7 +434,7 @@ void World::collectStructuralSalvage(Id worker, Id id) {
     throw std::runtime_error("structure.error.salvage");
   auto &item = items[p.material];
   if (!usableConstructionMaterials(item.id) || item.reservedAt != none ||
-      item.carrier != none || item.owner != p.payer ||
+      item.carrier != none || item.owner != p.payer || airborneItems.contains(item.id) ||
       !near(worker, item.pos))
     throw std::runtime_error("structure.error.salvage");
   item.carrier = worker;
@@ -407,13 +447,15 @@ void World::returnStructuralSalvage(Id worker, Id id) {
     throw std::runtime_error("structure.error.salvage");
   auto &item = items[p.material];
   auto &shop = facilities[p.workshop];
+  int units = p.kind == StructuralKind::RepairStructure ? item.quantity : 4;
+  Money value = Money(units) * 20000;
   if (!usableConstructionMaterials(item.id) || item.reservedAt != none ||
       item.carrier != worker || r.carrying != item.id ||
       item.owner != p.payer || !operational(shop.id) || !near(worker, shop.pos) ||
-      accounts[operatingAccount(shop.id)].balance < 80000)
+      units < 1 || units > 4 || accounts[operatingAccount(shop.id)].balance < value)
     throw std::runtime_error("structure.error.salvage");
-  pay(operatingAccount(shop.id), item.owner, 80000, "construction-material-buyback");
-  shop.stock += 4;
+  pay(operatingAccount(shop.id), item.owner, value, "construction-material-buyback");
+  shop.stock += units;
   item.consumed = true;
   item.carrier = none;
   item.pos = shop.pos;
@@ -421,7 +463,7 @@ void World::returnStructuralSalvage(Id worker, Id id) {
 }
 ConstructionQuote World::structuralWorkQuote(Id id) const {
   const auto &p = structuralWorks.at(id);
-  return {p.payer, p.workshop, p.budget, 0, 4, p.total, p.site};
+  return {p.payer, p.workshop, p.budget, 0, p.shored() ? 3 : 4, p.total, p.site};
 }
 void World::fundStructuralWork(Id actor, Id id) {
   auto &p = structuralWorks.at(id);
@@ -432,6 +474,8 @@ void World::fundStructuralWork(Id actor, Id id) {
     checkPartition(p.wall, p.replacesWall);
   if (p.kind == StructuralKind::CutSlab || p.kind == StructuralKind::FillSlab)
     checkSlabWork(p, false);
+  if (p.kind == StructuralKind::RepairStructure)
+    checkStructuralRecovery(p, false);
   if (p.kind == StructuralKind::Transport)
     checkRoadSite(p.transport);
   if (p.transport != none && facilities[roads[p.transport].facility].owner != p.payer)
@@ -601,15 +645,20 @@ namespace {
 std::vector<Vec3> structuralStandingPlaces(const World &w, const StructuralWork &p,
                                            std::size_t count) {
   std::vector<Obstacle> installation;
-  if (p.kind == StructuralKind::Partition)
+  if (p.kind == StructuralKind::Partition ||
+      (p.kind == StructuralKind::RepairStructure && p.wall != none))
     installation = w.wallSegments(w.interiorWalls[p.wall]);
-  else if (p.kind == StructuralKind::CutSlab || p.kind == StructuralKind::FillSlab) {
+  else if (p.kind == StructuralKind::CutSlab || p.kind == StructuralKind::FillSlab ||
+           p.kind == StructuralKind::RepairStructure) {
     const auto &cut = p.opening;
     float y = p.floor * 3.f;
     installation.push_back({{cut.x0 - .12f, y, cut.z0 - .12f},
                             {cut.x1 + .12f, y + 2.7f, cut.z1 + .12f}});
   }
-  return w.constructionStandingPlaces(p.site, count, true, installation);
+  auto places = w.constructionStandingPlaces(p.site, count, true, installation);
+  if (p.kind == StructuralKind::RepairStructure)
+    std::erase_if(places, [&](Vec3 at) { return w.dangerAt(at) > .02f; });
+  return places;
 }
 } // namespace
 
@@ -643,9 +692,20 @@ bool World::structuralDecision(Id worker) {
         p.blocked = "structure.error.replacement_materials";
         return true;
       }
-      if (!freeWorker(*this, worker, p.material))
+      Id debris = p.shored() ? structuralDebris(p.id) : none;
+      if (!freeWorker(*this, worker, p.material) &&
+          (debris == none || !freeWorker(*this, worker, debris)))
         return true;
       try {
+        if (debris != none && (items[debris].carrier == worker ||
+                              (p.supplied && items[debris].carrier == none && worker == t.foreman))) {
+          auto goal = structuralDebrisDestination(worker, p.id);
+          if (near(worker, goal, 1.6f))
+            clearStructuralDebris(worker, p.id);
+          else if (residents[worker].route.empty())
+            travel(worker, goal, TaskKind::None, none);
+          return true;
+        }
         auto goal = structuralDestination(worker, p.id);
         if (near(worker, goal, .7f))
           beginStructuralWork(worker, p.id);
@@ -689,6 +749,14 @@ void World::cancelStructuralWork(Id actor, Id id) {
         r.carrying = none;
     }
     item.carrier = item.reservedAt = none;
+  }
+  if (Id debris = structuralDebris(p.id); debris != none && items[debris].carrier != none) {
+    auto &item = items[debris];
+    auto &carrier = residents[item.carrier];
+    item.pos = position(carrier.id);
+    carrier.carrying = item.carrier = none;
+    if (supportHeight(item.pos, item.pos.y + .03f) < item.pos.y - .05f)
+      startItemFall(debris);
   }
   if (p.escrow != none)
     pay(p.escrow, p.payer, accounts[p.escrow].balance, "structural-work-refund");
@@ -742,6 +810,15 @@ void World::structuralTick() {
       p.attendance.clear();
       p.blocked = "structure.error.replacement_materials";
       continue;
+    }
+    if (p.kind == StructuralKind::RepairStructure) {
+      try {
+        checkStructuralRecovery(p, p.supplied && (p.shored() || p.wall != none));
+      } catch (const std::runtime_error &error) {
+        p.attendance.clear();
+        p.blocked = error.what();
+        continue;
+      }
     }
     if (p.team == none) {
       Id candidate = none;
@@ -809,6 +886,8 @@ void World::structuralTick() {
           p.blocked = "structure.error.materials";
           continue;
         }
+        if (p.kind == StructuralKind::RepairStructure)
+          items[p.material].quantity = quote.materials;
         p.spent += cost;
       } else {
         if (items[p.material].carrier != r.id && !recoverConstructionMaterials(r.id, p.material))
@@ -858,7 +937,10 @@ void World::structuralTick() {
     }
     bool supervised = work.contains(t.foreman);
     double productivity = supervised ? 1.15 : 1;
-    double scale = std::min(1., p.remaining / (effort * productivity));
+    double left = p.remaining;
+    if (p.kind == StructuralKind::RepairStructure && p.wall == none && !p.shored())
+      left -= p.total * .75;
+    double scale = std::min(1., left / (effort * productivity));
     Money wages = 0;
     for (auto [worker, dt] : work)
       wages += Money(std::ceil(dt * scale / 3600 * residents[worker].hourlyWage));
@@ -871,7 +953,13 @@ void World::structuralTick() {
       pay(p.escrow, residents[worker].account, wage, "structural-crew-wage");
       p.spent += wage;
     }
-    p.remaining = std::max(0., p.remaining - effort * scale * productivity);
+    if (left < p.remaining && left <= effort * productivity) {
+      p.remaining = p.total * .75;
+      --items[p.material].quantity;
+      p.attendance.clear();
+      log("structure.shored", p.actor, p.id);
+    } else
+      p.remaining = std::max(0., p.remaining - effort * scale * productivity);
     p.blocked.clear();
     if (p.remaining > .001)
       continue;
@@ -902,6 +990,20 @@ void World::structuralTick() {
           openings.push_back(p.opening);
         else
           std::erase(openings, p.opening);
+      } else if (p.kind == StructuralKind::RepairStructure) {
+        checkStructuralRecovery(p, true);
+        if (p.wall == none) {
+          auto &level = floorPlans[p.floor];
+          auto section = std::find_if(level.slabIntegrity.begin(), level.slabIntegrity.end(),
+                                      [&](const auto &entry) {
+            return slabSection(entry.first.first, entry.first.second) == p.opening;
+          });
+          level.slabDebris.erase(section->first);
+          level.slabIntegrity.erase(section);
+        } else {
+          interiorWalls[p.wall].integrity = 1;
+          interiorWalls[p.wall].active = true;
+        }
       } else if (p.kind == StructuralKind::Transport || p.kind == StructuralKind::RemoveTransport) {
         if (facilities[roads[p.transport].facility].owner != p.payer)
           throw std::runtime_error("structure.error.permission");
@@ -913,6 +1015,7 @@ void World::structuralTick() {
         if (!floorPlans[p.floor].deck) {
           floorPlans[p.floor].openings.clear();
           floorPlans[p.floor].slabIntegrity.clear();
+          floorPlans[p.floor].slabDebris.clear();
           for (auto &f : facilities)
             if (f.kind == FacilityKind::Elevator)
               std::erase(f.stops, p.floor);
@@ -935,7 +1038,8 @@ void World::structuralTick() {
       if (residents[worker].activity == Activity::Working)
         residents[worker].activity = Activity::Idle;
     invalidateGeometry(p.floor);
-    if (p.kind == StructuralKind::Partition)
+    if (p.kind == StructuralKind::Partition ||
+        (p.kind == StructuralKind::RepairStructure && p.wall != none))
       replanGeometryRoutes(p.floor, wallSegments(interiorWalls[p.replacesWall == none
                                                                    ? p.wall
                                                                    : p.replacesWall]));
@@ -989,7 +1093,7 @@ void World::validateStructures() const {
     if (p.id != Id(i) || !ref(p.actor, residents.size()) || !ref(p.payer, accounts.size()) ||
         !ref(p.workshop, facilities.size()) ||
         facilities[p.workshop].kind != FacilityKind::Workshop || int(p.kind) < 0 ||
-         int(p.kind) > int(StructuralKind::FillSlab) || int(p.state) < 0 ||
+         int(p.kind) > int(StructuralKind::RepairStructure) || int(p.state) < 0 ||
         int(p.state) > int(StructuralState::Cancelled) || p.floor < 0 || p.floor >= config.floors ||
         !std::isfinite(p.total) || p.total <= 0 || !std::isfinite(p.remaining) || p.workedAt < -1 ||
         p.workedAt > time || p.remaining < 0 || p.remaining > p.total ||
@@ -1016,6 +1120,14 @@ void World::validateStructures() const {
         (p.material != none && !ref(p.material, items.size())) ||
         (p.hauler != none && !ref(p.hauler, residents.size())) || p.blocked.size() > 128)
       throw std::runtime_error("Invalid structural contract");
+    if (p.kind == StructuralKind::RepairStructure &&
+        ((p.wall != none && interiorWalls[p.wall].floor != p.floor) ||
+         (p.material != none && (items[p.material].quantity < 1 || items[p.material].quantity > 4)) ||
+         (p.wall == none && (p.floor == 0 || !std::isfinite(p.opening.x0) ||
+          !std::isfinite(p.opening.z0) || p.opening.x1 - p.opening.x0 != 8 ||
+          p.opening.z1 - p.opening.z0 != 8 || std::fmod(p.opening.x0, 8.f) != 0 ||
+          std::fmod(p.opening.z0, 8.f) != 0))))
+      throw std::runtime_error("Invalid structural recovery");
     for (auto [worker, at] : p.attendance)
       if (!ref(worker, residents.size()) || p.team == none ||
           !constructionTeams[p.team].members.contains(worker) || !std::isfinite(at) || at < 0 ||

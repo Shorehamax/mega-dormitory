@@ -1,0 +1,43 @@
+{
+  "recorded": "2026-12-01",
+  "milestone": "M07",
+  "task": "M07.4",
+  "code_predecessor": "f338f15e32c3a503d051467e77b28d33d8d58921",
+  "acceptance": [
+    {
+      "criterion": "A failing structural element removes the same support in physics, paths and rendering; occupants fall or evacuate causally.",
+      "evidence": "The integrity and collapse suites cover alternate walking routes, missing ladder and elevator landings, physical occupant and property falls across reload, impact damage, and shared support, navigation and mesh geometry. See structural-integrity-verification.json and structural-collapse-verification.json."
+    },
+    {
+      "criterion": "Inspection/warnings provide actionable information before predictable failures, while accidents remain possible.",
+      "evidence": "The localized inspection locates damaged and unsafe sections and offers recovery. Live fire and freight load warn before failure; an actual heavy vehicle impact can remove support. See live-structural-damage-verification.json."
+    },
+    {
+      "criterion": "Repair restores only paid, supplied and attended work; ownership, claims, debris and deaths are not erased.",
+      "evidence": "A funded crew must deliver workshop stock and install shoring before clearing real rubble. Surviving possessions block reconstruction until collected. Restoring support preserves planned openings and repairs the original partition with its title and door. Cancellation retains rubble, returns unused escrow and requires physical return for a single buyback of unused material. Mid-contract shoring and rubble survive save/reload. The autonomous installed replay verifies the full sequence."
+    }
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(flexible_construction|persistent_body_physics)$' -j 2",
+      "result": "Both suites passed the recovery, save/reload, salvage and collapse regressions."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "result": "All 59 native suites passed, including existing rendered construction and slab editing."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(flexible_construction|persistent_body_physics|world_invariants|vulkan_partial_slab|localization_catalogues)$' -j 4",
+      "result": "All five final targeted suites passed after the clearance and inspection changes, including the standing-gallery shoring regression."
+    },
+    {
+      "command": "mega_dormitory --verify-runtime",
+      "result": "Installed runtime resources verified at the existing save location. Executable SHA-256: cf0457ef99266560c81a7d8346fe0e3ace5b89fe37c46fdc436f492442ac1f73."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --demo --panel integrity-recovery --floors 20 --population 40 --lang fr --width 1100 --height 720 --frames 1 --capture <path>",
+      "result": "The installed French scenario verified an autonomous crew installing shoring while the opening remained, hauling the original debris, then rebuilding and settling the contract."
+    }
+  ],
+  "next": "M08.1 — complete continuous contacts with furniture, doors, stairs, ramps, gallery edges, bodies and moving platforms."
+}

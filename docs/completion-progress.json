@@ -24,9 +24,9 @@
     "Creative mode (superseded by Survival, Manager and Cheat)"
   ],
   "current": {
-    "milestone": "M07",
-    "task": "M07.4",
-    "next_action": "Commission and fund shoring, clearance, salvage and reconstruction of damaged sections through paid crew work, with live site and property checks."
+    "milestone": "M08",
+    "task": "M08.1",
+    "next_action": "Verify and complete continuous body contacts with furniture, doors, stairs and ramps, gallery edges, other residents and moving platforms."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1142,7 +1142,7 @@
       "id": "M07",
       "phase": "P2",
       "title": "Structural damage, failure and repair",
-      "status": "in_progress",
+      "status": "complete",
       "depends_on": [
         "M06"
       ],
@@ -1189,8 +1189,10 @@
         {
           "id": "M07.4",
           "title": "Implement funded shoring, clearance, salvage and reconstruction using actual crews/materials and safe completion checks.",
-          "done": false,
-          "evidence": []
+          "done": true,
+          "evidence": [
+            "docs/evidence/structural-recovery-verification.json: real shoring work and workshop cargo, physical rubble haul, clearance, one-time salvage, and restoration that preserves titles and other openings."
+          ]
         }
       ],
       "acceptance": [
@@ -1198,16 +1200,22 @@
         "Inspection/warnings provide actionable information before predictable failures, while accidents remain possible.",
         "Repair restores only paid, supplied and attended work; ownership, claims, debris and deaths are not erased."
       ],
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/structural-recovery-verification.json: M07 acceptance checks and the installed autonomous recovery replay."
+      ],
       "blocker": null,
-      "acceptance_evidence": [],
-      "completed_on": null
+      "acceptance_evidence": [
+        "Shared failure geometry and persistent falls with detours and transport diversion; see structural-recovery-verification.json acceptance[0].",
+        "Localized inspection shows warnings, locates damage and opens a recovery quote; live hazards can still cause failure. See structural-recovery-verification.json acceptance[1].",
+        "Paid shoring, actual rubble disposal and protected clearance gate permanent repair; usable surplus is salvaged physically. See structural-recovery-verification.json acceptance[2]."
+      ],
+      "completed_on": "2026-12-01"
     },
     {
       "id": "M08",
       "phase": "P3",
       "title": "Complete furniture, body and moving-platform contacts",
-      "status": "pending",
+      "status": "ready",
       "depends_on": [
         "M07"
       ],
@@ -2772,6 +2780,10 @@
     {
       "date": "2026-11-30",
       "change": "Completed M07.3: collapsing support releases occupants and possessions into persistent gravity, interrupts unsafe access and preserves property claims. Next is M07.4, physical shoring, clearance and reconstruction."
+    },
+    {
+      "date": "2026-12-01",
+      "change": "Completed M07.4 and the M07 gate: funded crews shore damaged sections, haul the actual rubble, and rebuild after clearance. Cancellation preserves damage and returns unused funds and recoverable supplies. M08.1 starts continuous body contacts."
     }
   ],
   "open_defects": [

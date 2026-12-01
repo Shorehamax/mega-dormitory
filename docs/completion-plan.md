@@ -8,9 +8,9 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M07.4** — Commission and fund shoring, clearance, salvage and reconstruction of damaged sections through paid crew work, with live site and property checks.
+**M08.1** — Verify and complete continuous body contacts with furniture, doors, stairs and ramps, gallery edges, other residents and moving platforms.
 
-This register contains **33 milestones / 132 tasks** for remaining work. **7 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
+This register contains **33 milestones / 132 tasks** for remaining work. **8 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
 The JSON [progress tracker](completion-progress.json) is authoritative. To update this document, edit that tracker and run `python3 tools/render_completion_plan.py` from the project root; use `--check` to check for drift. Root [AGENTS.md](../AGENTS.md) tells implementation sessions to resume this pointer.
 
@@ -387,7 +387,7 @@ Gate 3 evidence: A witnessed dispute sends a warden, affects migration only afte
 
 ### M07 — Structural damage, failure and repair
 
-**Status:** in_progress · **Depends on:** M06 · **Phase:** P2
+**Status:** complete · **Depends on:** M06 · **Phase:** P2
 
 **Tasks**
 
@@ -397,7 +397,8 @@ Gate 3 evidence: A witnessed dispute sends a warden, affects migration only afte
   - Evidence: docs/evidence/live-structural-damage-verification.json: ordinary fire ticks, floor and ceiling exposure, real parked/landed load, physical vehicle impacts and business holds that preserve ownership.
 - [x] **M07.3** Make failure affect residents, vehicles, possessions, access and evacuation through real gravity and collisions.
   - Evidence: docs/evidence/structural-collapse-verification.json: persistent body, parked-vehicle, item and remains falls, impact damage, lease protection and landing diversions.
-- [ ] **M07.4** Implement funded shoring, clearance, salvage and reconstruction using actual crews/materials and safe completion checks.
+- [x] **M07.4** Implement funded shoring, clearance, salvage and reconstruction using actual crews/materials and safe completion checks.
+  - Evidence: docs/evidence/structural-recovery-verification.json: real shoring work and workshop cargo, physical rubble haul, clearance, one-time salvage, and restoration that preserves titles and other openings.
 
 **Gate — all must pass**
 
@@ -409,11 +410,21 @@ Gate 3 evidence: A witnessed dispute sends a warden, affects migration only afte
 
 **Starting references:** [src/structural_integrity.cpp](../src/structural_integrity.cpp), [src/structures.cpp](../src/structures.cpp), [src/airborne.cpp](../src/airborne.cpp), [src/roads.cpp](../src/roads.cpp), [src/emergencies.cpp](../src/emergencies.cpp)
 
+**Recorded milestone evidence:**
+
+- docs/evidence/structural-recovery-verification.json: M07 acceptance checks and the installed autonomous recovery replay.
+
+Gate 1 evidence: Shared failure geometry and persistent falls with detours and transport diversion; see structural-recovery-verification.json acceptance[0].
+
+Gate 2 evidence: Localized inspection shows warnings, locates damage and opens a recovery quote; live hazards can still cause failure. See structural-recovery-verification.json acceptance[1].
+
+Gate 3 evidence: Paid shoring, actual rubble disposal and protected clearance gate permanent repair; usable surplus is salvaged physically. See structural-recovery-verification.json acceptance[2].
+
 <a id="m08"></a>
 
 ### M08 — Complete furniture, body and moving-platform contacts
 
-**Status:** pending · **Depends on:** M07 · **Phase:** P3
+**Status:** ready · **Depends on:** M07 · **Phase:** P3
 
 **Tasks**
 
@@ -1083,3 +1094,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-30** — Completed M07.1: structural inspection locates saved slab, gallery and partition damage, unsafe slabs affect walking, and failed geometry stops providing support. Next is damage from live hazards and loads in M07.2.
 - **2026-11-30** — Completed M07.2: sustained heat, parked vehicle and freight loads, and vehicle impacts damage real structure. Unsafe businesses suspend operations and retain their claims. Next is physical displacement and access during collapse in M07.3.
 - **2026-11-30** — Completed M07.3: collapsing support releases occupants and possessions into persistent gravity, interrupts unsafe access and preserves property claims. Next is M07.4, physical shoring, clearance and reconstruction.
+- **2026-12-01** — Completed M07.4 and the M07 gate: funded crews shore damaged sections, haul the actual rubble, and rebuild after clearance. Cancellation preserves damage and returns unused funds and recoverable supplies. M08.1 starts continuous body contacts.

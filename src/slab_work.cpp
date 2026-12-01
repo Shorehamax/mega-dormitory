@@ -19,7 +19,8 @@ bool pending(const StructuralWork &w) {
   return w.state != StructuralState::Cancelled && w.state != StructuralState::Completed;
 }
 bool slabWork(const StructuralWork &w) {
-  return w.kind == StructuralKind::CutSlab || w.kind == StructuralKind::FillSlab;
+  return w.kind == StructuralKind::CutSlab || w.kind == StructuralKind::FillSlab ||
+         (w.kind == StructuralKind::RepairStructure && w.wall == none);
 }
 } // namespace
 
@@ -173,7 +174,8 @@ void World::validateSlabOpenings() const {
     }
   }
   for (const auto &work : structuralWorks)
-    if (slabWork(work) && (work.floor <= 0 || !validOpening(work.opening) ||
+    if (slabWork(work) && work.kind != StructuralKind::RepairStructure &&
+        (work.floor <= 0 || !validOpening(work.opening) ||
                            work.opening.x0 <= -layout(work.floor).halfWidth() ||
                            work.opening.x1 >= layout(work.floor).halfWidth() ||
                            work.opening.z0 <= -layout(work.floor).halfDepth() ||

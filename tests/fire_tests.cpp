@@ -78,7 +78,7 @@ std::pair<Id, Id> sites(World &w) {
 }
 void ticks(World &w, int n) {
   for (int i = 0; i < n; ++i) {
-    w.time += 60;
+    w.advance(60);
     w.emergencyTick();
   }
 }

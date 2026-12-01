@@ -1,6 +1,7 @@
 #include "mega/world.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace mega {
 namespace {
@@ -28,6 +29,24 @@ DeckCut intersection(DeckCut a, DeckCut b) {
 float heatDamage(float exposure, double seconds, float fullHeatSeconds) {
   return (exposure - structuralHeatThreshold) / (1 - structuralHeatThreshold) *
          float(seconds / fullHeatSeconds);
+}
+
+Id debrisYard(const World &w, Id worker) {
+  Id yard = none;
+  float best = 1e10f;
+  auto at = w.position(worker);
+  for (const auto &f : w.facilities)
+    if (f.kind == FacilityKind::Garbage && f.open && !f.demolished &&
+        !w.facilityStructuralHold(f.id) && w.dangerAt(f.pos) <= .02f) {
+      float distance = length(at - f.pos);
+      if (distance < best) {
+        yard = f.id;
+        best = distance;
+      }
+    }
+  if (yard == none)
+    throw std::runtime_error("structure.error.recovery_yard");
+  return yard;
 }
 } // namespace
 
@@ -69,6 +88,14 @@ bool World::damageSlab(int floor, Vec3 at, float damage) {
   if (condition == StructureCondition::Failed) {
     invalidateGeometry(floor);
     releaseCollapsedSupport(floor, bounds);
+    Item debris;
+    debris.id = Id(items.size());
+    debris.kind = ItemKind::Waste;
+    debris.owner = dormAccount;
+    debris.pos = at;
+    items.push_back(debris);
+    plan.slabDebris.emplace(section, debris.id);
+    startItemFall(debris.id);
   }
   if (condition != oldCondition &&
       (condition == StructureCondition::Unsafe || condition == StructureCondition::Failed)) {
@@ -177,10 +204,130 @@ void World::structuralLoadTick() {
         area += std::max(0.f, part.x1 - part.x0) * std::max(0.f, part.z1 - part.z0);
       }
       float capacity = std::max(900.f, area * 120.f);
+      if (structureShored(floor, load.point))
+        capacity *= 2;
       // This is the one-minute facility tick. Removing excess load stops new damage.
       if (load.mass > capacity)
         damageSlab(floor, load.point, std::min(.25f, (load.mass / capacity - 1) * .04f));
     }
+  }
+}
+
+bool World::structureShored(int floor, Vec3 at) const {
+  auto [x, z] = sectionAt(at);
+  auto section = slabSection(x, z);
+  return std::any_of(structuralWorks.begin(), structuralWorks.end(), [&](const StructuralWork &p) {
+    return p.floor == floor && p.shored() && p.opening == section;
+  });
+}
+
+Id World::structuralDebris(Id id) const {
+  const auto &work = structuralWorks.at(id);
+  if (work.kind != StructuralKind::RepairStructure || work.wall != none)
+    return none;
+  const auto &debris = floorPlans[work.floor].slabDebris;
+  auto found = debris.find(sectionAt({work.opening.x0, 0, work.opening.z0}));
+  return found != debris.end() && !items[found->second].consumed ? found->second : none;
+}
+
+Vec3 World::structuralDebrisDestination(Id worker, Id id) const {
+  Id debris = structuralDebris(id);
+  if (debris == none || airborneItems.contains(debris))
+    throw std::runtime_error("structure.error.recovery_debris");
+  const auto &item = items[debris];
+  if (item.carrier == none)
+    return accessible(item.pos);
+  if (item.carrier != worker)
+    throw std::runtime_error("structure.error.recovery_debris");
+  Id yard = debrisYard(*this, worker);
+  return accessible(facilities[yard].pos + Vec3{1.6f, 0, 0});
+}
+
+void World::clearStructuralDebris(Id worker, Id id) {
+  auto &p = structuralWorks.at(id);
+  auto &r = residents.at(worker);
+  Id debris = structuralDebris(id);
+  if (!p.shored() || p.state != StructuralState::Working || p.team == none || debris == none ||
+      !constructionTeams[p.team].members.contains(worker) || !canAttendConstruction(worker, Role::Builder) ||
+      r.surrendered || r.activity == Activity::Fighting || r.activity == Activity::Sleeping ||
+      r.bodyCarrying != none ||
+      (r.carrying != none && r.carrying != debris))
+    throw std::runtime_error("structure.error.attend");
+  checkStructuralRecovery(p, false);
+  Vec3 goal = structuralDebrisDestination(worker, id);
+  auto &item = items[debris];
+  if (!near(worker, goal, 1.6f) || dangerAt(position(worker)) > .02f ||
+      (item.carrier == none && !near(worker, item.pos, 1.8f)))
+    throw std::runtime_error("structure.error.recovery_debris");
+  if (item.carrier == none) {
+    item.carrier = worker;
+    r.carrying = debris;
+  } else {
+    Money wage = r.hourlyWage / 2;
+    if (accounts[p.escrow].balance <= wage)
+      throw std::runtime_error("structure.error.funds");
+    pay(p.escrow, r.account, wage, "structural-debris-haul");
+    p.spent += wage;
+    item.pos = position(worker);
+    item.carrier = r.carrying = none;
+    item.consumed = true;
+    auto &yard = facilities[debrisYard(*this, worker)];
+    yard.waste += std::min(4, std::numeric_limits<int>::max() - yard.waste);
+    log("structure.debris_cleared", worker, id);
+  }
+}
+
+void World::checkStructuralRecovery(const StructuralWork &work, bool completing) {
+  const auto &plan = floorPlans.at(work.floor);
+  if (!plan.deck || structuralFloorLocked(work.floor) || work.site.y != work.floor * 3.f ||
+      !clearPosition(work.site) || dangerAt(work.site) > .02f)
+    throw std::runtime_error("structure.error.recovery_access");
+  for (const auto &other : structuralWorks) {
+    if (other.id == work.id || other.floor != work.floor ||
+        other.state == StructuralState::Cancelled || other.state == StructuralState::Completed)
+      continue;
+    bool otherSlab = (other.kind == StructuralKind::RepairStructure && other.wall == none) ||
+                     other.kind == StructuralKind::CutSlab || other.kind == StructuralKind::FillSlab;
+    auto overlap = intersection(work.opening, other.opening);
+    bool conflict = work.wall == none ? otherSlab && overlap.x0 < overlap.x1 && overlap.z0 < overlap.z1
+                                      : other.wall == work.wall || other.replacesWall == work.wall;
+    if (conflict)
+      throw std::runtime_error("structure.error.busy");
+  }
+  if (work.wall != none) {
+    const auto &wall = interiorWalls.at(work.wall);
+    if (wall.floor != work.floor || wall.integrity >= 1 ||
+        (!wall.active && wall.integrity != 0))
+      throw std::runtime_error("structure.error.changed");
+    if (wall.owner != work.payer && work.actor != dormOwner)
+      throw std::runtime_error("structure.error.permission");
+    for (const auto &segment : wallSegments(wall)) {
+      if (fireDangerAt((segment.min + segment.max) * .5f - Vec3{0, 1.35f, 0}) > .02f)
+        throw std::runtime_error("structure.error.recovery_access");
+      if (completing)
+        checkPlotContents(segment, work.material, true);
+    }
+    if (completing && work.remaining <= .001)
+      checkPartition(wall.id, none);
+    return;
+  }
+  auto key = sectionAt({work.opening.x0, 0, work.opening.z0});
+  if (work.floor == 0 || slabSection(key.first, key.second) != work.opening ||
+      !plan.slabIntegrity.contains(key))
+    throw std::runtime_error("structure.error.changed");
+  auto cut = work.opening;
+  float y = work.floor * 3.f;
+  auto plot = Obstacle{{cut.x0, y - .2f, cut.z0}, {cut.x1, y + 2.7f, cut.z1}};
+  for (const auto &[fid, incident] : activeFires) {
+    const auto &source = facilities[fid];
+    if (!fires[incident].contained && (source.floor == work.floor || source.floor + 1 == work.floor) &&
+        obstacleClearance({source.pos.x, y, source.pos.z}, plot) < 12)
+      throw std::runtime_error("structure.error.recovery_access");
+  }
+  if (completing) {
+    if (structuralDebris(work.id) != none)
+      throw std::runtime_error("structure.error.recovery_debris");
+    checkPlotContents(plot, work.material, true);
   }
 }
 
@@ -227,9 +374,10 @@ bool World::homeStructuralHold(Id id) const {
 }
 
 void World::validateStructuralIntegrity() const {
+  std::set<Id> wreckage;
   for (std::size_t floor = 0; floor < floorPlans.size(); ++floor) {
     const auto &plan = floorPlans[floor];
-    if (plan.slabIntegrity.empty())
+    if (plan.slabIntegrity.empty() && plan.slabDebris.empty())
       continue;
     if (floor == 0 || !plan.deck)
       throw std::runtime_error("Invalid slab integrity floor");
@@ -241,6 +389,11 @@ void World::validateStructuralIntegrity() const {
           bounds.z0 >= level.halfDepth() || bounds.z1 <= -level.halfDepth())
         throw std::runtime_error("Invalid slab integrity");
     }
+    for (const auto &[section, item] : plan.slabDebris)
+      if (!plan.slabIntegrity.contains(section) || plan.slabIntegrity.at(section) != 0 ||
+          item < 0 || std::size_t(item) >= items.size() || items[item].kind != ItemKind::Waste ||
+          items[item].owner != dormAccount || !wreckage.insert(item).second)
+        throw std::runtime_error("Invalid slab debris");
   }
   for (const auto &wall : interiorWalls)
     if (!std::isfinite(wall.integrity) || wall.integrity < 0 || wall.integrity > 1 ||

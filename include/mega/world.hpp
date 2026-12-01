@@ -168,6 +168,7 @@ struct FloorPlan {
   bool deck = true;
   std::vector<DeckCut> openings{};
   std::map<std::pair<int, int>, float> slabIntegrity{};
+  std::map<std::pair<int, int>, Id> slabDebris{};
 };
 enum class StructureCondition { Sound, Damaged, Unsafe, Failed };
 StructureCondition structureCondition(float integrity);
@@ -188,7 +189,8 @@ enum class StructuralKind {
   Transport,
   RemoveTransport,
   CutSlab,
-  FillSlab
+  FillSlab,
+  RepairStructure
 };
 enum class StructuralState { Proposed, Funded, Working, Completed, Cancelled };
 struct StructuralWork {
@@ -204,6 +206,11 @@ struct StructuralWork {
   std::map<Id, double> attendance;
   std::string blocked;
   DeckCut opening;
+  bool shored() const {
+    return kind == StructuralKind::RepairStructure && wall == none &&
+           (state == StructuralState::Working || state == StructuralState::Funded) &&
+           remaining <= total * .75;
+  }
 };
 struct ConstructionQuote {
   Id payer = none, workshop = none;
@@ -1429,6 +1436,8 @@ public:
   bool floorCleared(int floor, Id except = none) const;
   bool structuralFloorLocked(int floor) const;
   Id proposeSlabWork(Id actor, int floor, DeckCut opening, bool fill);
+  Id proposeStructureRecovery(Id actor, int floor, DeckCut section, Id wall = none);
+  Vec3 structuralDebrisDestination(Id worker, Id work) const;
   void checkSlabWork(const StructuralWork &work, bool completing);
   void validateSlabOpenings() const;
   bool slabWorkOverlaps(int floor, const Obstacle &plot) const;
@@ -1457,6 +1466,10 @@ public:
   void heatStructure(const Facility &source, float heat, double seconds);
   void structuralLoadTick();
   bool vehicleSlabImpact(Id vehicle, Vec3 at, float speed);
+  bool structureShored(int floor, Vec3 at) const;
+  Id structuralDebris(Id work) const;
+  void clearStructuralDebris(Id worker, Id work);
+  void checkStructuralRecovery(const StructuralWork &work, bool completing);
   void vehiclePartitionImpact(Id vehicle, Vec3 at, float yaw, float speed);
   float structuralDangerAt(Vec3 at) const;
   bool facilityStructuralHold(Id facility) const;

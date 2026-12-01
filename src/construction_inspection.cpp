@@ -7,8 +7,10 @@ std::vector<ClearanceEntry> World::inspectStructuralWork(Id id) const {
   const auto &work = structuralWorks.at(id);
   std::vector<ClearanceEntry> entries;
   bool whole = work.kind == StructuralKind::RemoveFloor || work.kind == StructuralKind::RestoreFloor;
-  bool slab = work.kind == StructuralKind::CutSlab || work.kind == StructuralKind::FillSlab;
-  bool fitOut = slab || work.kind == StructuralKind::Partition;
+  bool recovery = work.kind == StructuralKind::RepairStructure;
+  bool slab = work.kind == StructuralKind::CutSlab || work.kind == StructuralKind::FillSlab ||
+              (recovery && work.wall == none);
+  bool fitOut = (slab && !recovery) || work.kind == StructuralKind::Partition;
   auto add = [&](ClearanceKind kind, Id subject, Vec3 where, bool required = false) {
     entries.push_back({kind, subject, where, required});
   };
@@ -103,7 +105,7 @@ std::vector<ClearanceEntry> World::inspectStructuralWork(Id id) const {
       if (whole ? (std::abs(here.y - y) < 2.5f && r.ladder < 0 && !climbing(r.id) &&
                    r.lift == none && r.ambulance == none)
                 : inside(here, .29f, 1.75f))
-        add(ClearanceKind::Resident, r.id, here, whole || fitOut);
+        add(ClearanceKind::Resident, r.id, here, whole || fitOut || recovery);
       bool endsHere = !r.route.empty() && std::abs(r.route.back().p.y - y) < .1f;
       if ((whole && endsHere) || routeCrossesGeometry(r, floor, footprint))
         add(ClearanceKind::Walking, r.id, r.route.back().p, whole && endsHere);
@@ -112,13 +114,13 @@ std::vector<ClearanceEntry> World::inspectStructuralWork(Id id) const {
       if (!item.consumed && item.carrier == none && item.id != work.material &&
           (whole ? std::abs(item.pos.y - y) < .2f
                  : item.storedAt == none && inside(item.pos, .1f, .25f)))
-        add(ClearanceKind::Belonging, item.id, item.pos, whole || fitOut);
+        add(ClearanceKind::Belonging, item.id, item.pos, whole || fitOut || recovery);
     for (const auto &body : remains)
       if (!body.lost && !body.cremated && body.carrier == none &&
           (whole ? std::abs(body.pos.y - y) < 2.5f
                  : body.storage == none && body.lift == none && body.ambulance == none &&
                        inside(body.pos, .45f, .4f)))
-        add(ClearanceKind::Remains, body.resident, body.pos, whole || fitOut);
+        add(ClearanceKind::Remains, body.resident, body.pos, whole || fitOut || recovery);
     for (const auto &vehicle : vehicles) {
       if (std::abs(vehicle.pos.y - y) >= 1.8f)
         continue;
@@ -129,7 +131,7 @@ std::vector<ClearanceEntry> World::inspectStructuralWork(Id id) const {
                 : std::any_of(clearance.begin(), clearance.end(), [&](const Obstacle &plot) {
                     return obstacleSeparation(plot, shape) < .08f;
                   }))
-        add(ClearanceKind::Vehicle, vehicle.id, vehicle.pos, whole || fitOut);
+        add(ClearanceKind::Vehicle, vehicle.id, vehicle.pos, whole || fitOut || recovery);
     }
     if (floor == 0)
       add(ClearanceKind::Exit, none, level.entrance());
@@ -160,6 +162,20 @@ std::vector<ClearanceEntry> World::inspectStructuralWork(Id id) const {
         add(ClearanceKind::LiftTrip, resident, liftDoor(floor), true);
     }
   }
+  auto addDebris = [&](Id debris) {
+    if (debris == none || items[debris].consumed ||
+        std::any_of(entries.begin(), entries.end(), [&](const auto &entry) {
+          return entry.kind == ClearanceKind::Belonging && entry.id == debris;
+        }))
+      return;
+    const auto &item = items[debris];
+    add(ClearanceKind::Belonging, debris,
+        item.carrier == none ? item.pos : position(item.carrier), true);
+  };
+  addDebris(structuralDebris(id));
+  if (whole)
+    for (const auto &[section, debris] : floorPlans[work.floor].slabDebris)
+      addDebris(debris);
   return entries;
 }
 } // namespace mega

@@ -177,6 +177,165 @@ static void finish(World &w, Id job) {
           "Physical crew did not finish");
 }
 int main() {
+  test("Recovery pays for shoring, clears real debris and rebuilds only the failed section", [] {
+    auto w = small();
+    rich(w);
+    Vec3 at{75, 15, 99};
+    auto section = slabSection(9, 12);
+    DeckCut planned{77, 79, 101, 103};
+    w.floorPlans[5].openings.push_back(planned);
+    w.invalidateGeometry(5);
+    require(w.damageSlab(5, at, 1), "No collapse");
+    w.advance(1.1 * (1440 / w.config.dayMinutes));
+    Id id = w.proposeStructureRecovery(w.dormOwner, 5, section);
+    auto &job = w.structuralWorks[id];
+    Id chunk = w.structuralDebris(id);
+    require(chunk != none && w.items[chunk].pos.y == 12 && !w.structureShored(5, at),
+            "Proposal did not report the physical debris below");
+    rejects([&] { w.proposeStructureRecovery(w.dormOwner, 5, section); });
+    Id team = crew(w, job.workshop);
+    w.fundStructuralWork(w.dormOwner, id);
+    w.assignStructuralTeam(w.dormOwner, id, team);
+    Id worker = w.constructionTeams[team].foreman;
+    rejects([&] { w.clearStructuralDebris(worker, id); });
+    supply(w, id);
+    attend(w, id);
+    for (int n = 0; n < 35 && !job.shored(); ++n) {
+      w.time += 60;
+      w.structuralTick();
+    }
+    require(job.shored() && job.remaining == job.total * .75 && w.structureShored(5, at) &&
+                !w.layout(5).supported(at) && job.spent > 80000,
+            "Shoring did not require paid on-site work or restored the opening too early");
+    auto file = std::filesystem::temp_directory_path() / "mega-shored-site.mdsave";
+    w.save(file);
+    auto loaded = World::load(file);
+    std::filesystem::remove(file);
+    std::filesystem::remove(file.string() + ".meta.json");
+    auto &repair = loaded.structuralWorks[id];
+    require(repair.shored() && loaded.structuralDebris(id) == chunk,
+            "Reload lost shoring or debris identity");
+    Money remainingFunds = loaded.accounts[repair.escrow].balance;
+    loaded.time += 60;
+    loaded.structuralTick();
+    require(loaded.accounts[repair.escrow].balance == remainingFunds &&
+                repair.blocked == "structure.error.recovery_debris",
+            "Reconstruction earned wages before clearing debris");
+    rejects([&] { loaded.clearStructuralDebris(worker, id); });
+    place(loaded, worker, loaded.structuralDebrisDestination(worker, id));
+    loaded.clearStructuralDebris(worker, id);
+    rejects([&] { loaded.clearStructuralDebris(worker, id); });
+    place(loaded, worker, loaded.structuralDebrisDestination(worker, id));
+    loaded.clearStructuralDebris(worker, id);
+    require(loaded.items[chunk].consumed && loaded.structuralDebris(id) == none,
+            "Physical hauling failed to dispose of the original rubble");
+
+    Item belongings;
+    belongings.id = Id(loaded.items.size());
+    belongings.owner = loaded.residents[6].account;
+    belongings.pos = at;
+    loaded.items.push_back(belongings);
+    attend(loaded, id);
+    loaded.time += 60;
+    loaded.structuralTick();
+    require(repair.blocked == "structure.error.contents" && !loaded.layout(5).supported(at),
+            "An obstructed recovery closed the hole anyway");
+    place(loaded, 6, {75, 15, 94});
+    loaded.items[belongings.id].pos = loaded.position(6);
+    loaded.collectBelonging(6, belongings.id);
+    finish(loaded, id);
+    require(loaded.layout(5).supported(at) && !loaded.layout(5).supported({78, 15, 102}) &&
+                !loaded.structureShored(5, at) && loaded.floorPlans[5].slabIntegrity.empty() &&
+                loaded.items[belongings.id].carrier == 6 &&
+                loaded.items[belongings.id].owner == belongings.owner &&
+                loaded.accounts[repair.escrow].balance == 0,
+            "Recovery lost a planned opening, property claim, or contract settlement");
+    loaded.validate();
+  });
+  test("Cancelling shoring keeps the hole and returns only locally recovered usable materials", [] {
+    auto w = small();
+    rich(w);
+    Vec3 at{75, 15, 99};
+    require(w.damageSlab(5, at, 1), "No collapse");
+    w.advance(1.1 * (1440 / w.config.dayMinutes));
+    Id id = w.proposeStructureRecovery(w.dormOwner, 5, slabSection(9, 12));
+    auto &job = w.structuralWorks[id];
+    Id team = crew(w, job.workshop);
+    w.fundStructuralWork(w.dormOwner, id);
+    w.assignStructuralTeam(w.dormOwner, id, team);
+    supply(w, id);
+    attend(w, id);
+    for (int n = 0; n < 35 && !job.shored(); ++n) {
+      w.time += 60;
+      w.structuralTick();
+    }
+    require(job.shored(), "The crew did not complete shoring");
+    Id debris = w.structuralDebris(id);
+    Id worker = w.constructionTeams[team].foreman;
+    place(w, worker, w.structuralDebrisDestination(worker, id));
+    w.clearStructuralDebris(worker, id);
+    Money funds = w.accounts[job.payer].balance;
+    Money refund = w.accounts[job.escrow].balance;
+    w.cancelStructuralWork(w.dormOwner, id);
+    require(!w.structureShored(5, at) && !w.layout(5).supported(at) &&
+                w.accounts[job.payer].balance == funds + refund &&
+                w.structuralDebris(id) == debris && w.items[debris].carrier == none,
+            "Cancellation restored the slab, erased rubble or mis-settled funds");
+    rejects([&] { w.returnStructuralSalvage(worker, id); });
+    place(w, worker, w.items[job.material].pos);
+    w.collectStructuralSalvage(worker, id);
+    place(w, worker, w.facilities[job.workshop].pos + Vec3{1.6f, 0, 0});
+    w.returnStructuralSalvage(worker, id);
+    rejects([&] { w.returnStructuralSalvage(worker, id); });
+    require(w.accounts[job.payer].balance == funds + refund + 60000,
+            "Physical salvage was not bought back exactly once");
+    w.validate();
+  });
+  test("A paid partition repair restores the same title and doorway", [] {
+    auto w = small();
+    rich(w);
+    Id owner = w.residents[7].account;
+    w.interiorWalls.push_back({0, owner, 5, {75, 15, 90}, {75, 15, 98}, true, true, 2, .2f});
+    require(w.damagePartition(0, 1), "The wall did not fail");
+    Id id = w.proposeStructureRecovery(w.dormOwner, 5, {}, 0);
+    Id team = crew(w, w.structuralWorks[id].workshop);
+    w.fundStructuralWork(w.dormOwner, id);
+    w.assignStructuralTeam(w.dormOwner, id, team);
+    supply(w, id);
+    finish(w, id);
+    const auto &wall = w.interiorWalls[0];
+    require(wall.active && wall.integrity == 1 && wall.owner == owner && wall.doorWidth == 2 &&
+                wall.doorOffset == .2f && wall.door,
+            "Recovery replaced the original partition title or door");
+    w.validate();
+  });
+  test("Installed temporary shoring protects a standing gallery from moderate excess load", [] {
+    auto w = small();
+    rich(w);
+    Vec3 at{7, 15, 12};
+    require(w.damageSlab(5, at, .7f), "The gallery did not become unsafe");
+    Id id = w.proposeStructureRecovery(w.dormOwner, 5, slabSection(0, 1));
+    auto &job = w.structuralWorks[id];
+    Id team = crew(w, job.workshop);
+    w.fundStructuralWork(w.dormOwner, id);
+    w.assignStructuralTeam(w.dormOwner, id, team);
+    supply(w, id);
+    attend(w, id);
+    for (int n = 0; n < 35 && !job.shored(); ++n) {
+      w.time += 60;
+      w.structuralTick();
+    }
+    float integrity = w.floorPlans[5].slabIntegrity.at({0, 1});
+    w.vehicles[3].pos = at;
+    w.structuralLoadTick();
+    require(job.shored() && w.floorPlans[5].slabIntegrity.at({0, 1}) == integrity,
+            "A shored gallery continued to buckle under the same load");
+    w.cancelStructuralWork(w.dormOwner, id);
+    w.structuralLoadTick();
+    require(w.floorPlans[5].slabIntegrity.at({0, 1}) < integrity,
+            "Removing temporary shoring did not restore the original load limit");
+    w.validate();
+  });
   test("A delivered crate that falls must be recovered before its contract can resume", [] {
     auto w = small();
     rich(w);
@@ -212,21 +371,21 @@ int main() {
     Id owner = w.facilities[shop].manager;
     w.pay(0, w.operatingAccount(shop), 4000000, "test-freight-capital");
     Id shipment = w.requestStock(owner, shop, 900);
-    auto &cargo = w.items[w.freight[shipment].item];
-    auto ground = cargo.pos;
+    Id cargo = w.freight[shipment].item;
+    auto ground = w.items[cargo].pos;
     w.schedule(w.time + 60, EventKind::FacilityTick, 0);
     w.advance(60 * 2);
     require(w.floorPlans[5].slabIntegrity.empty(), "One compact car should fit this gallery's load");
-    cargo.pos = gallery + Vec3{0, 0, 1.5f};
+    w.items[cargo].pos = gallery + Vec3{0, 0, 1.5f};
     w.advance(60 * 23);
     require(w.structuralDangerAt(gallery) > 0 && w.layout(5).supported(gallery),
             "The physical crate and car did not cause an overload warning");
     float damage = w.floorPlans[5].slabIntegrity.at({0, 1});
-    cargo.pos = ground;
+    w.items[cargo].pos = ground;
     w.advance(60 * 5);
     require(w.floorPlans[5].slabIntegrity.at({0, 1}) == damage,
             "Damage continued after the excess weight left");
-    cargo.pos = gallery + Vec3{0, 0, 1.5f};
+    w.items[cargo].pos = gallery + Vec3{0, 0, 1.5f};
     w.advance(60 * 20);
     require(!w.layout(5).supported(gallery) && w.fireOpening(5, gallery) &&
                 w.accounts[w.freight[shipment].escrow].balance == w.freight[shipment].fee,

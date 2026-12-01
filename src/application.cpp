@@ -4408,6 +4408,8 @@ public:
     case StructuralKind::RemoveTransport: return "traffic.remove";
     case StructuralKind::CutSlab: return "structure.cut_slab";
     case StructuralKind::FillSlab: return "structure.fill_slab";
+    case StructuralKind::RepairStructure:
+      return job.wall == none ? "structure.rebuild_section" : "structure.repair_partition";
     }
     return "structure.title";
   }
@@ -4593,7 +4595,8 @@ public:
                                money(job.budget) + " · " +
                                std::to_string(int(100 * (1 - job.remaining / job.total))) + "%",
                 13, hex(0xa5cbb9)) + 8;
-    if (job.kind == StructuralKind::CutSlab || job.kind == StructuralKind::FillSlab) {
+    bool slabRecovery = job.kind == StructuralKind::RepairStructure && job.wall == none;
+    if (job.kind == StructuralKind::CutSlab || job.kind == StructuralKind::FillSlab || slabRecovery) {
       const auto &cut = job.opening;
       y = ui.wrap(x, y, width,
                   "X/Z " + plotNumber(cut.x0) + " / " + plotNumber(cut.z0) + " · " +
@@ -4607,6 +4610,9 @@ public:
     }
     if (!job.blocked.empty())
       y = ui.wrap(x, y, width, t(job.blocked), 13, hex(0xd9a081)) + 8;
+    if (slabRecovery)
+      y = ui.wrap(x, y, width, t(job.shored() ? "structure.shored" : "structure.shoring_pending"),
+                  13, hex(0xd9a081)) + 6;
     float half = (width - 8) / 2;
     if (ui.button("locateStructure" + id, {x, y, half, 30}, t("structure.locate")))
       showStructuralSite(job);
@@ -4654,6 +4660,17 @@ public:
       y += 38;
     }
     if (job.team != none && w.constructionTeams[job.team].members.contains(w.player)) {
+      if (job.shored() && w.structuralDebris(job.id) != none) {
+        if (ui.button("walkDebris" + id, {x, y, width, 32}, t("structure.walk_debris")))
+          act([&] {
+            w.travel(w.player, w.structuralDebrisDestination(w.player, job.id), TaskKind::None, none);
+            paused = false;
+          });
+        y += 38;
+        if (ui.button("haulDebris" + id, {x, y, width, 32}, t("structure.haul_debris")))
+          act([&] { w.clearStructuralDebris(w.player, job.id); });
+        y += 38;
+      }
       y = ui.wrap(x, y, width, t(job.supplied ? "build.materials_ready" : "build.materials_wait"),
                   13, hex(0x9fb4b7)) + 8;
       bool needTools = (job.supplied || job.hauler != w.player) &&
@@ -4708,9 +4725,15 @@ public:
     };
     for (const auto &[section, integrity] : floor.slabIntegrity) {
       auto slab = slabSection(section.first, section.second);
-      inspect("inspectSlab" + std::to_string(section.first) + ":" + std::to_string(section.second),
+      std::string key = std::to_string(section.first) + ":" + std::to_string(section.second);
+      inspect("inspectSlab" + key,
               t("structure.integrity_slab"),
               {(slab.x0 + slab.x1) / 2, currentFloor * 3.f, (slab.z0 + slab.z1) / 2}, integrity);
+      if (w.player == w.dormOwner || w.config.mode == Mode::Cheat) {
+        if (ui.button("recoverSlab" + key, {x, y, width, 29}, t("structure.rebuild_section")))
+          act([&] { openStructuralPlan(w.proposeStructureRecovery(w.player, currentFloor, slab)); });
+        y += 36;
+      }
     }
     bool wallDamage = false;
     for (const auto &wall : w.interiorWalls)
@@ -4719,6 +4742,12 @@ public:
                 t("structure.partition") + " #" + std::to_string(wall.id + 1),
                 (wall.a + wall.b) * .5f, wall.integrity);
         wallDamage = true;
+        if (w.player == w.dormOwner || w.config.mode == Mode::Cheat) {
+          if (ui.button("recoverWall" + std::to_string(wall.id), {x, y, width, 29},
+                        t("structure.repair_partition")))
+            act([&] { openStructuralPlan(w.proposeStructureRecovery(w.player, wall.floor, {}, wall.id)); });
+          y += 36;
+        }
       }
     if (floor.slabIntegrity.empty() && !wallDamage)
       y = ui.wrap(x, y, width, t("structure.integrity_clear"), 13, hex(0x9fb4b7)) + 10;
@@ -7675,7 +7704,8 @@ public:
           for (auto p : {wall.a, wall.b})
             cylinder(v, p, p + Vec3{0, 2.7f, 0}, .035f, hex(0xddba6a), 5);
         }
-        if (job.kind == StructuralKind::CutSlab || job.kind == StructuralKind::FillSlab) {
+         if (job.kind == StructuralKind::CutSlab || job.kind == StructuralKind::FillSlab ||
+             (job.kind == StructuralKind::RepairStructure && job.wall == none)) {
           const auto &cut = job.opening;
           float y = job.floor * 3.f + .06f;
           std::array<Vec3, 4> corners = {{{cut.x0, y, cut.z0}, {cut.x1, y, cut.z0},
@@ -8029,6 +8059,23 @@ public:
           box(v, p + Vec3{0, .02f, 0}, {.7f, .08f, 2}, hex(0x6b919d));
       }
     refreshLooseItems();
+    for (const auto &level : w.floorPlans)
+      for (auto [section, id] : level.slabDebris) {
+        const auto &debris = w.items[id];
+        if (debris.consumed || debris.carrier != none || std::abs(debris.pos.y - floorY) > 7 ||
+            debris.pos.y >= ceilingCut)
+          continue;
+        box(v, debris.pos + Vec3{0, .13f, 0}, {.9f, .26f, .7f}, hex(0x92877a));
+        orientedBox(v, debris.pos + Vec3{.19f, .29f, -.13f}, {.49f, .17f, .38f},
+                    hex(0xb2a597), .45f);
+      }
+    for (const auto &work : w.structuralWorks)
+      if (work.shored() && work.floor >= first && work.floor < last) {
+        float y = work.floor * 3.f;
+        for (float x : {work.opening.x0 + .25f, work.opening.x1 - .25f})
+          for (float z : {work.opening.z0 + .25f, work.opening.z1 - .25f})
+            box(v, {x, y - 1.45f, z}, {.19f, 2.6f, .19f}, hex(0xd79e55));
+      }
     Vec3 itemFocus =
         firstPerson ? w.position(selected) : Vec3{cameraFocus.x, floorY, cameraFocus.z};
     int renderedItems = 0;
@@ -10374,6 +10421,84 @@ int runApplication(int argc, char **argv) {
         app.drawerOpen = app.structuralOpen = true;
         app.drawerSlide = 1;
         app.tab = 4;
+      } else if (panel == "integrity-recovery") {
+        auto &w = *app.world;
+        constexpr int floor = 5;
+        if (w.config.floors <= floor || w.residents.size() < 4)
+          throw std::runtime_error("Recovery demo needs six floors and four residents");
+        while (!w.events.empty())
+          w.events.pop();
+        w.time = 8 * 3600;
+        w.config.accidentRate = 0;
+        w.dormOwner = w.player;
+        for (auto &r : w.residents) {
+          w.leaveQueue(r.id);
+          w.clockOut(r.id);
+          w.stopWalking(r.id);
+          r.automatic = false;
+          r.pos = {100.f + r.id * 2, 0, 100};
+          r.activity = Activity::Idle;
+          r.hunger = r.thirst = r.bladder = .1f;
+          r.hygiene = r.energy = 1;
+          r.needsAt = w.time;
+        }
+        w.crowd.clear();
+        Vec3 site{75, 15, 99};
+        w.damageSlab(floor, site, 1);
+        Id job = w.proposeStructureRecovery(w.player, floor, slabSection(9, 12));
+        Id workshop = w.structuralWorks[job].workshop;
+        auto &shop = w.facilities[workshop];
+        shop.open = shop.hiring = true;
+        shop.staffNeeded = 0;
+        shop.openHours = 24;
+        for (Id id : {2, 3}) {
+          auto &r = w.residents[id];
+          r.age = 30;
+          w.lives[id].born = w.time - r.age * 31536000.;
+          r.pos = w.accessible(shop.pos + Vec3{1.6f + (id - 2), 0, 0});
+          w.chooseJob(id, Role::Builder, shop.id);
+          r.automatic = true;
+          r.routine.shiftStart = 0;
+          r.routine.shiftHours = 24;
+          r.routine.daysOff = 0;
+          r.routine.sleepHours = 0;
+          w.schedule(w.time + 1, EventKind::Decide, id);
+        }
+        Id team = w.createConstructionTeam(2, shop.id, 2);
+        w.recruitConstructionWorker(2, team, 3);
+        w.pay(0, w.dormAccount, w.structuralWorks[job].budget, "playtest-recovery-funding");
+        w.fundStructuralWork(w.player, job);
+        w.assignStructuralTeam(w.player, job, team);
+        w.schedule(w.time + 60, EventKind::FacilityTick, 0);
+        const auto &contract = w.structuralWorks[job];
+        std::optional<World> shored;
+        Id rubble = w.structuralDebris(job);
+        for (int step = 0; step < 250 && contract.state != StructuralState::Completed; ++step) {
+          w.advance(120);
+          if (!shored && contract.shored() && !w.layout(floor).supported(site)) {
+            shored.emplace(w);
+            std::cout << "RECOVERY: crew delivered materials and installed shoring; slab still open\n";
+          }
+        }
+        if (!shored || !w.items[rubble].consumed || !w.layout(floor).supported(site) ||
+            contract.state != StructuralState::Completed || w.accounts[contract.escrow].balance != 0)
+          throw std::runtime_error("Recovery did not complete with physical debris hauling and paid work: " +
+                                   contract.blocked);
+        w.validate();
+        shored->validate();
+        app.setWorld(std::move(*shored));
+        app.helpOpen = false;
+        app.setFirstPerson(false);
+        app.currentFloor = floor;
+        app.cameraFocus = site;
+        app.distance = 19;
+        app.pitch = .71f;
+        app.orbit = .65f;
+        app.drawerOpen = app.structuralOpen = true;
+        app.drawerSlide = 1;
+        app.tab = 4;
+        app.openStructuralPlan(job);
+        std::cout << "RECOVERY PASS: automatic crew hauled rubble and rebuilt the original section\n";
       } else if (panel == "integrity-fall") {
         auto &w = *app.world;
         int floor = std::min(5, w.config.floors - 1);

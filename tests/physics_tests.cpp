@@ -176,7 +176,7 @@ int main() {
     require(w.residents[0].lift == lift.id, "Passenger never physically boarded");
     require(w.damageSlab(5, w.liftDoor(5), 1), "Could not fail the elevator landing");
     for (int tick = 0; tick < 60 && w.residents[0].lift != none; ++tick) {
-      w.time += 60;
+      w.advance(60);
       w.liftTick();
     }
     require(w.residents[0].lift == none && w.position(0).y == 27 && !w.looseBodies.contains(0) &&

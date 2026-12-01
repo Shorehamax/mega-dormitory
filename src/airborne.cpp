@@ -322,6 +322,12 @@ void World::physicsTick() {
       it = airborneItems.erase(it);
       if (damage > 0) {
         item.durability = std::max(0.f, item.durability - damage);
+        if (!landed && item.kind == ItemKind::Waste &&
+            std::any_of(floorPlans.begin(), floorPlans.end(), [&](const FloorPlan &floor) {
+              return std::any_of(floor.slabDebris.begin(), floor.slabDebris.end(),
+                                 [&](const auto &entry) { return entry.second == id; });
+            }))
+          item.consumed = true;
         if (item.durability == 0) {
           item.askingPrice = 0;
           item.seller = none;
