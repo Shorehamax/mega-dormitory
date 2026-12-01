@@ -89,10 +89,11 @@ Body World::stepBody(Id id, Vec3 desired, float seconds, bool jump) {
     state = prior->second;
     body.velocity = state.velocity;
   } else {
-    int f = int(std::round(body.position.y / 3));
     body.grounded =
-        f >= 0 && f < config.floors &&
         std::abs(supportHeight(body.position, body.position.y + .02f) - body.position.y) < .025f;
+    if (jump && !body.grounded)
+      body.grounded = moveCapsule(id, body.position, {0, -.002f, 0}, true, true).y >
+                      body.position.y - .001f;
   }
   if (jump && body.grounded)
     body.velocity.y = 4.5f;

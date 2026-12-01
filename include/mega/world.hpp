@@ -1562,7 +1562,7 @@ public:
   void exercise(Id, double seconds, float intensity);
   void focus(int floor);
   void moveCrowd(double gameSeconds);
-  Vec3 moveCapsule(Id, Vec3 from, Vec3 delta, bool people = true) const;
+  Vec3 moveCapsule(Id, Vec3 from, Vec3 delta, bool people = true, bool deckContact = false) const;
   float moveBody(Id, Body &, Vec3 desired, float dt) const;
   int nearbyLadder(Id) const;
   void grabLadder(Id);

@@ -1,0 +1,30 @@
+{
+  "recorded": "2026-12-01",
+  "milestone": "M08",
+  "task": "M08.1",
+  "status": "in_progress",
+  "evidence": [
+    "Manual and airborne movement sweep against fixtures vertically and horizontally. The physics regression drops a resident onto a lobby bench, jumps into the intact slab underside, then repeats through a planned opening.",
+    "The physics regression walks the same resident up and down a ramp and checks its two landing transitions frame by frame for continuous support.",
+    "Deck contact uses the slab rectangles from the renderer, including cuts and failures. Existing construction, collapse, traffic and rendered crowd/body-control regressions still pass."
+  ],
+  "checks": [
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^(flexible_construction|persistent_body_physics|vehicle_traffic|vulkan_body_control_transitions|vulkan_crowd_camera)$' -j 4",
+      "result": "All five focused suites passed."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "result": "All 59 native suites passed on the final implementation. The rendered household-delivery replay confirmed that retaining the existing horizontal substeps preserved autonomous walking."
+    },
+    {
+      "command": "mega_dormitory --verify-runtime",
+      "result": "Installed resources verified at the existing save location. Executable SHA-256: ff0ee7b5da4fad5a25bad987a7e6e46177bf5f72c76a7a63d639a95e752d4325."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-body-control --width 1000 --height 720",
+      "result": "The installed first-person replay passed and rendered 180 frames."
+    }
+  ],
+  "next": "M08.1 remains active for moving decks, cabin doors, landing thresholds and body contacts outside camera detail."
+}

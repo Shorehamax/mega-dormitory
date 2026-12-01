@@ -550,37 +550,60 @@ void World::focus(int floor) {
     }
   }
 }
-Vec3 World::moveCapsule(Id id, Vec3 p, Vec3 delta, bool people) const {
-  const auto &r = residents.at(id);
+Vec3 World::moveCapsule(Id id, Vec3 p, Vec3 delta, bool people, bool deckContact) const {
+  (void)residents.at(id);
+  constexpr float height = 1.75f;
   int steps = std::max(1, int(std::ceil(length(delta) / .12f)));
   Vec3 step = delta * (1.f / steps);
+  auto hits = [&](Vec3 q, const Obstacle &o) {
+    if (!overlaps(q, o))
+      return false;
+    if (!overlaps(p, o))
+      return true;
+    if (q.y == p.y)
+      return obstacleClearance(q, o) <= obstacleClearance(p, o) + .000001f;
+    // A loaded or displaced capsule may already intersect a fixture.
+    // Vertical motion is allowed only toward the nearest free side.
+    auto depth = [&](Vec3 at) { return std::min(at.y + height - o.min.y, o.max.y - at.y); };
+    return depth(q) >= depth(p) - .000001f;
+  };
   auto blocked = [&](Vec3 q) {
-    int floor = std::clamp(int(std::floor((q.y + .02f) / 3)), 0, config.floors - 1);
-    for (const auto &o : floorObstacles(floor))
-      if (overlaps(q, o) &&
-          (!overlaps(p, o) || obstacleClearance(q, o) <= obstacleClearance(p, o) + .000001f))
-        return true;
-    for (const auto &v : vehicles)
-      if (v.driver != id && std::abs(q.y - v.pos.y) < 1.7f) {
-        Vec3 d = q - v.pos;
-        float x = d.x * std::cos(v.yaw) + d.z * std::sin(v.yaw),
-              z = -d.x * std::sin(v.yaw) + d.z * std::cos(v.yaw);
-        if (q.y < v.pos.y + 1.6f && q.y + 1.75f > v.pos.y &&
-            std::abs(x) < vehicleWidth(v.id) / 2 + .29f &&
-            std::abs(z) < vehicleLength(v.id) / 2 + .29f) {
-          Vec3 prior = p - v.pos;
-          float px = prior.x * std::cos(v.yaw) + prior.z * std::sin(v.yaw),
-                pz = -prior.x * std::sin(v.yaw) + prior.z * std::cos(v.yaw);
-          float hw = vehicleWidth(v.id) / 2 + .29f, hl = vehicleLength(v.id) / 2 + .29f;
-          // Detail transitions can start in contact. Permit only motion toward
-          // the nearest boundary, never deeper into or through a vehicle.
-          float before = std::max(std::abs(px) - hw, std::abs(pz) - hl),
-                after = std::max(std::abs(x) - hw, std::abs(z) - hl);
-          if (p.y >= v.pos.y + 1.6f || p.y + 1.75f <= v.pos.y || before >= 0 ||
-              after <= before + .000001f)
-            return true;
-        }
+    if (deckContact) {
+      // Check the same slab rectangles as the renderer, including opening edges.
+      int floor = int(std::floor((q.y + height + Layout::slabThickness) / 3));
+      float top = floor * 3.f;
+      if (floor >= 0 && floor < config.floors && q.y < top &&
+          q.y + height > top - Layout::slabThickness) {
+        // The vertical capsule overlaps the landing lip slightly before its
+        // feet reach the top of a ramp. The slope supports that transition.
+        bool rampJoint = q.y >= top - .18f && std::any_of(roads.begin(), roads.end(),
+            [&](const RoadLink &r) {
+              return r.active && r.kind == RoadKind::Ramp && r.to == floor &&
+                     std::abs(q.x - r.pos.x) < r.width / 2 &&
+                     std::abs(q.z - (r.pos.z + r.length)) < .3f;
+            });
+        if (!rampJoint)
+          for (const auto &slab : layout(floor).slabs(floor))
+            if (hits(q, {slab.center - slab.size * .5f, slab.center + slab.size * .5f}))
+              return true;
       }
+    }
+    int first = std::max(0, int(std::floor(q.y / 3)));
+    int last = std::min(config.floors - 1, int(std::floor((q.y + height) / 3)));
+    for (int floor = first; floor <= last; ++floor) {
+      (void)floorObstacles(floor);
+      auto cell = obstacleCells.find(obstacleKey(floor, int(std::floor(q.x)), int(std::floor(q.z))));
+      if (cell != obstacleCells.end())
+        for (const auto &obstacle : cell->second)
+          if (hits(q, obstacle))
+            return true;
+    }
+    for (const auto &v : vehicles)
+      if (v.driver != id && q.y < v.pos.y + 1.6f && q.y + height > v.pos.y &&
+          std::abs(q.x - v.pos.x) < 4 && std::abs(q.z - v.pos.z) < 4 &&
+          hits(q, orientedObstacle(v.pos + Vec3{0, .8f, 0},
+                                   {vehicleWidth(v.id), 1.6f, vehicleLength(v.id)}, v.yaw)))
+        return true;
     if (people)
       for (int y = int(std::floor(q.y / 3)) - 1; y <= int(std::floor(q.y / 3)) + 1; ++y)
         for (int z = int(std::floor(q.z)) - 1; z <= int(std::floor(q.z)) + 1; ++z)
@@ -595,9 +618,10 @@ Vec3 World::moveCapsule(Id id, Vec3 p, Vec3 delta, bool people) const {
               if (!o.alive || !o.present || o.activity == Activity::Sleeping || o.vehicle != none ||
                   o.ambulance != none || o.carriedBy != none || o.lift != none)
                 continue;
-              Vec3 d = q - position(other);
-              if (std::abs(d.y) < 1.7f && d.x * d.x + d.z * d.z < .58f * .58f) {
-                Vec3 previous = p - position(other);
+               auto at = position(other);
+               Vec3 d = q - at;
+               if (std::abs(d.y) < 1.7f && d.x * d.x + d.z * d.z < .58f * .58f) {
+                 Vec3 previous = p - at;
                 // A loaded world or wake-up can begin in contact. Permit only motion
                 // increasing separation; this never lets a clear body enter another.
                 float before = previous.x * previous.x + previous.z * previous.z;
@@ -613,18 +637,29 @@ Vec3 World::moveCapsule(Id id, Vec3 p, Vec3 delta, bool people) const {
           }
     return false;
   };
-  (void)r;
-  for (int i = 0; i < steps; ++i) {
-    Vec3 q = p + Vec3{step.x, 0, 0};
-    if (!blocked(q))
-      p = q;
-    q = p + Vec3{0, 0, step.z};
-    if (!blocked(q))
-      p = q;
-    q = p + Vec3{0, step.y, 0};
-    if (!blocked(q))
-      p = q;
-  }
+  for (int i = 0; i < steps; ++i)
+    for (auto axis : {Vec3{step.x, 0, 0}, Vec3{0, 0, step.z}, Vec3{0, step.y, 0}}) {
+      float distance = std::abs(axis.x + axis.y + axis.z);
+      if (distance == 0)
+        continue;
+      if (!blocked(p + axis)) {
+        p = p + axis;
+        continue;
+      }
+      // Keep walking's lateral substeps for corner steering. Refine vertical
+      // contacts so feet and head settle at the actual surface.
+      if (axis.y == 0)
+        continue;
+      float lo = 0, hi = 1;
+      while ((hi - lo) * distance > .00005f) {
+        float mid = (lo + hi) * .5f;
+        if (blocked(p + axis * mid))
+          hi = mid;
+        else
+          lo = mid;
+      }
+      p = p + axis * lo;
+    }
   return p;
 }
 void World::moveCrowd(double seconds) {
@@ -800,17 +835,28 @@ float World::moveBody(Id id, Body &body, Vec3 desired, float dt) const {
     body.velocity.x = desired.x;
     body.velocity.z = desired.z;
     body.velocity.y -= 9.81f * s;
-    Vec3 horizontal = moveCapsule(id, body.position, {desired.x * s, 0, desired.z * s});
-    body.position = horizontal + Vec3{0, body.velocity.y * s, 0};
-    bool wasGrounded = body.grounded;
-    float plane = supportHeight(body.position, oldY + (wasGrounded ? .18f : .0001f));
+    body.position = moveCapsule(id, body.position, {desired.x * s, 0, desired.z * s}, true, true);
+    float dy = body.velocity.y * s;
+    bool following = body.grounded && body.velocity.y <= 0;
+    float plane = supportHeight(body.position, oldY + (following ? .18f : .0001f));
+    bool reachedSupport = plane > -9000 && body.velocity.y <= 0 &&
+                          (oldY + dy <= plane || (following && oldY - plane <= .18f));
+    if (reachedSupport)
+      dy = plane - oldY;
+    body.position = moveCapsule(id, body.position, {0, dy, 0}, true, true);
+    // A single sweep step computes this same sum when unobstructed. Preserve
+    // small contacts at high frame rates; only longer subdivided moves round.
+    float rounding = std::abs(dy) > .12f ? .00025f : 0.f;
+    bool clipped = std::abs(body.position.y - (oldY + dy)) > rounding;
     body.grounded = false;
-    if (plane > -9000 && body.velocity.y <= 0 && body.position.y <= plane) {
-      impact = std::max(impact, -body.velocity.y);
-      body.position.y = plane;
-      body.velocity.y = 0;
-      body.grounded = true;
+    if (body.velocity.y <= 0 && (reachedSupport || clipped)) {
+      // A blocked upward step cannot place the feet on an inaccessible support.
+      body.grounded = dy <= 0 || !clipped;
+      if (body.grounded && !following)
+        impact = std::max(impact, -body.velocity.y);
     }
+    if (clipped || reachedSupport)
+      body.velocity.y = 0;
   }
   return impact;
 }

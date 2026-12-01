@@ -87,6 +87,52 @@ static Id idleReservation(World &w) {
   return fid;
 }
 int main() {
+  test("A resident lands on a fixture and can jump away without passing through the deck above", [] {
+    auto w = small();
+    // The lobby bench has no copy of its own geometry on the floor above.
+    float benchZ = w.layout(0).halfDepth() - 46;
+    w.floorPlans[1].depth = w.floorPlans[0].depth;
+    w.invalidateGeometry(1);
+    place(w, 0, {6, 1.5f, benchZ});
+    for (int i = 0; i < 10; ++i)
+      w.stepBody(0, {}, .1f, false);
+    require(std::abs(w.position(0).y - .8f) < .002f && !w.looseBodies.contains(0),
+            "Vertical movement passed through the fixture");
+    for (int i = 0; i < 5; ++i)
+      require(w.stepBody(0, {}, .005f, false).grounded, "Contact was lost in a short frame");
+    float highest = w.position(0).y;
+    for (int i = 0; i < 200; ++i)
+      highest = std::max(highest, w.stepBody(0, {}, .005f, i == 0).position.y);
+    require(std::abs(highest - (3.f - Layout::slabThickness - 1.75f)) < .002f,
+            "The jump did not stop against the deck underside");
+
+    w.floorPlans[1].openings.push_back({4, 8, benchZ - 2, benchZ + 2});
+    w.invalidateGeometry(1);
+    highest = w.position(0).y;
+    for (int i = 0; i < 200; ++i)
+      highest = std::max(highest, w.stepBody(0, {}, .005f, i == 0).position.y);
+    require(highest > 1.7f, "A real deck opening blocked the jump");
+  });
+  test("Walking in both directions follows a ramp without flight or an upper-landing snap", [] {
+    auto w = small();
+    RoadLink ramp;
+    ramp.pos = {80, 0, 150};
+    ramp.active = true;
+    w.roads.push_back(ramp);
+    w.invalidateGeometry(0);
+    w.invalidateGeometry(1);
+    place(w, 0, {80, 0, 149});
+    for (float speed : {5.f, -5.f})
+      for (int i = 0; i < 52; ++i) {
+        auto p = w.position(0);
+        auto b = w.stepBody(0, {0, 0, speed}, .1f, false);
+        float expected = std::clamp((b.position.z - ramp.pos.z) / ramp.length, 0.f, 1.f) * 3.f;
+        require(b.grounded && std::abs(b.position.y - expected) < .002f &&
+                    std::abs(b.position.z - p.z) > .49f,
+                "The body lost contact or stopped between the ramp and landing");
+      }
+    require(length(w.position(0) - Vec3{80, 0, 149}) < .002f, "The return walk drifted");
+  });
   test("Slab failure moves bodies, parked vehicles and possessions through saved gravity", [] {
     auto w = small();
     Id sleeper = 0, victim = 1, car = 2;

@@ -26,7 +26,7 @@
   "current": {
     "milestone": "M08",
     "task": "M08.1",
-    "next_action": "Verify and complete continuous body contacts with furniture, doors, stairs and ramps, gallery edges, other residents and moving platforms."
+    "next_action": "Add physical contact for moving lift decks, cabin doors and landing thresholds. Verify body contact at those thresholds and outside camera detail."
   },
   "execution_policy": [
     "Read this tracker and completion-plan.md on every implementation continuation; resume the current task rather than choosing a new theme.",
@@ -1215,7 +1215,7 @@
       "id": "M08",
       "phase": "P3",
       "title": "Complete furniture, body and moving-platform contacts",
-      "status": "ready",
+      "status": "in_progress",
       "depends_on": [
         "M07"
       ],
@@ -1237,7 +1237,9 @@
           "id": "M08.1",
           "title": "Complete continuous contacts with furniture, doors, stairs/ramps, gallery edges, other bodies and moving platforms.",
           "done": false,
-          "evidence": []
+          "evidence": [
+            "docs/evidence/resident-contact-verification.json: first contact checkpoint covers fixture landing, ceiling and opening collision, and grounded ramp transitions. Moving-platform and off-camera body contacts remain open."
+          ]
         },
         {
           "id": "M08.2",
@@ -2784,6 +2786,10 @@
     {
       "date": "2026-12-01",
       "change": "Completed M07.4 and the M07 gate: funded crews shore damaged sections, haul the actual rubble, and rebuild after clearance. Cancellation preserves damage and returns unused funds and recoverable supplies. M08.1 starts continuous body contacts."
+    },
+    {
+      "date": "2026-12-01",
+      "change": "Started M08.1 with body sweeps against furniture and deck geometry, plus continuous support through both ramp landings. Moving-platform and off-camera body contacts are next within M08.1."
     }
   ],
   "open_defects": [
