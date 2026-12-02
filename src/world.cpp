@@ -1119,13 +1119,18 @@ void World::advance(double seconds, std::size_t budget) {
   while (!events.empty() && events.top().time <= target && n++ < budget) {
     auto e = events.top();
     events.pop();
+    double previous = time;
     time = e.time;
+    movePlatformRiders(previous);
     dispatch(e);
     if (gameOver)
       break;
   }
-  if (!gameOver && (events.empty() || events.top().time > target))
+  if (!gameOver && (events.empty() || events.top().time > target)) {
+    double previous = time;
     time = target;
+    movePlatformRiders(previous);
+  }
 }
 void World::dispatch(const Event &e) {
   if (e.kind == EventKind::LifecycleTick) {

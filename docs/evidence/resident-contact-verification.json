@@ -2,11 +2,13 @@
   "recorded": "2026-12-01",
   "milestone": "M08",
   "task": "M08.1",
-  "status": "in_progress",
+  "status": "complete",
   "evidence": [
     "Manual and airborne movement sweep against fixtures vertically and horizontally. The physics regression drops a resident onto a lobby bench, jumps into the intact slab underside, then repeats through a planned opening.",
     "The physics regression walks the same resident up and down a ramp and checks its two landing transitions frame by frame for continuous support.",
-    "Deck contact uses the slab rectangles from the renderer, including cuts and failures. Existing construction, collapse, traffic and rendered crowd/body-control regressions still pass."
+    "Deck contact uses the slab rectangles from the renderer, including cuts and failures. Existing construction, collapse, traffic and rendered crowd/body-control regressions still pass.",
+    "The closed passenger landing gate stops ordinary movement when the cabin is away. The ride stays aligned with the cabin while moving, and passengers walk via the door and aisle to distinct positions. A blocked or damaged landing holds or diverts the trip. Walking aboard an open cabin preserves booking and fare requirements.",
+    "Free bodies land on moving freight decks, follow them off camera and across save/reload, block one another, and walk off at a supported landing. An ascending platform catches a falling rider crossing its top."
   ],
   "checks": [
     {
@@ -15,16 +17,32 @@
     },
     {
       "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
-      "result": "All 59 native suites passed on the final implementation. The rendered household-delivery replay confirmed that retaining the existing horizontal substeps preserved autonomous walking."
+      "result": "All 59 native suites passed on the initial fixture and ramp checkpoint. The rendered household-delivery replay confirmed that retaining the existing horizontal substeps preserved autonomous walking."
     },
     {
       "command": "mega_dormitory --verify-runtime",
-      "result": "Installed resources verified at the existing save location. Executable SHA-256: ff0ee7b5da4fad5a25bad987a7e6e46177bf5f72c76a7a63d639a95e752d4325."
+      "result": "Initial checkpoint resources verified at the existing save location. Executable SHA-256: ff0ee7b5da4fad5a25bad987a7e6e46177bf5f72c76a7a63d639a95e752d4325."
     },
     {
       "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --playtest-body-control --width 1000 --height 720",
       "result": "The installed first-person replay passed and rendered 180 frames."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -R '^persistent_body_physics$'",
+      "result": "The boarding, closed-gate, fare, safe-stop, moving-deck, reload and off-camera body tests passed."
+    },
+    {
+      "command": "ctest --test-dir <native-build> --output-on-failure -j 4",
+      "result": "All 59 suites passed on the lift-contact checkpoint. The gravity regression verifies both a damaging fall through a clear shaft and the cabin roof intercepting a fall in its footprint."
+    },
+    {
+      "command": "mega_dormitory --verify-runtime",
+      "result": "The installed lift-contact checkpoint verified resources at the existing save location. Executable SHA-256: 35aa4c96fbe5796c6c957972a8282a95b7f5658ae60a9aaa8d0be89bf75643dc."
+    },
+    {
+      "command": "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MEGA_AUDIO_DEVICE=null mega_dormitory --demo --panel lift-contact --floors 20 --population 40 --lang fr --width 1100 --height 720 --frames 1 --capture <path>",
+      "result": "The installed French replay verified ordinary movement stopping at a closed gate, support while the booked cabin travelled, the actual fare, and exit onto the supported landing. The capture shows the cabin approaching below the closed gate."
     }
   ],
-  "next": "M08.1 remains active for moving decks, cabin doors, landing thresholds and body contacts outside camera detail."
+  "next": "M08.2 — align walking/running, ladders, jumping, sleep/seating and carried objects with supported geometry."
 }

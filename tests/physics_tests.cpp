@@ -133,6 +133,145 @@ int main() {
       }
     require(length(w.position(0) - Vec3{80, 0, 149}) < .002f, "The return walk drifted");
   });
+  test("The passenger landing gate follows the car, and fares buy a continuous ride", [] {
+    auto w = small();
+    auto &lift = w.lifts.front();
+    auto &facility = w.facilities[lift.facility];
+    facility.publicAccess = facility.open = true;
+    facility.opensAt = 0;
+    facility.openHours = 24;
+    facility.staffNeeded = 0;
+    int upper = facility.stops.back();
+    auto landing = w.liftDoor(upper);
+    place(w, 1, landing);
+    require(w.liftLandingGate(upper).has_value(), "An empty landing was left open");
+    for (int i = 0; i < 10; ++i)
+      w.stepControlledBody(1, {-5, 0, 0}, .1f, false);
+    require(w.position(1).x > w.layout(upper).shaftWidth() + .25f &&
+                w.position(1).y == landing.y,
+            "Ordinary movement crossed the unattended gate");
+    place(w, 1, landing + Vec3{3, 0, 1});
+
+    place(w, 0, w.liftDoor(0));
+    place(w, 2, w.liftDoor(0) + Vec3{1.5f, 0, 1.2f});
+    auto price = facility.price;
+    auto balance = w.accounts[w.residents[0].account].balance;
+    w.requestLift(0, lift.id, upper);
+    w.requestLift(2, lift.id, upper);
+    Vec3 prior = w.position(0);
+    bool rode = false;
+    for (int i = 0; i < 500; ++i) {
+      w.liftTick();
+      advance(w, .1);
+      auto at = w.position(0);
+      require(length(at - prior) < 1.f, "The passenger jumped between the landing and cabin");
+      if (lift.moving) {
+        require(std::abs(at.y - w.liftHeight(lift.id)) < .001f && !w.liftDoorsOpen(lift.id),
+                "The moving car lost its passenger or left the door open");
+        rode = true;
+      }
+      if (w.residents[0].lift == lift.id && w.residents[2].lift == lift.id)
+        require(length(at - w.position(2)) >= .579f, "Passengers crossed through each other");
+      prior = at;
+      if (rode && w.residents[0].lift == none && w.residents[2].lift == none)
+        break;
+    }
+    require(rode && !w.liftLandingGate(upper) && w.layout(upper).supported(w.position(0)) &&
+                std::abs(w.position(0).y - landing.y) < .001f &&
+                std::abs(w.position(2).y - landing.y) < .001f &&
+                length(w.position(0) - w.position(2)) >= .579f &&
+                w.accounts[w.residents[0].account].balance == balance - price,
+            "The paid trip did not finish on an open, supported landing");
+    w.validate();
+  });
+  test("Walking into an open passenger cabin does not waive the fare", [] {
+    auto w = small();
+    auto &lift = w.lifts.front();
+    auto &facility = w.facilities[lift.facility];
+    facility.publicAccess = facility.open = true;
+    facility.opensAt = 0;
+    facility.openHours = 24;
+    facility.staffNeeded = 0;
+    place(w, 0, w.liftDoor(0));
+    for (int i = 0; i < 14; ++i)
+      w.stepBody(0, {-4, 0, 0}, .1f, false);
+    require(w.standingInLift(0, lift.id), "The open threshold did not support walking aboard");
+    int upper = facility.stops.back();
+    place(w, 1, w.liftDoor(upper));
+    w.requestLift(1, lift.id, 0);
+    for (int i = 0; i < 4; ++i) {
+      advance(w, 1);
+      w.liftTick();
+    }
+    require(!lift.moving && w.liftDoorsOpen(lift.id), "The lift carried an unbooked rider");
+    auto balance = w.accounts[w.residents[0].account].balance;
+    w.goByLift(0, lift.id, upper);
+    w.liftTick();
+    require(w.residents[0].lift == lift.id && !w.bodyPlatforms.contains(0) &&
+                w.accounts[w.residents[0].account].balance == balance - facility.price,
+            "A walk-in could not book and pay from inside the cabin");
+    w.validate();
+  });
+  test("A freight deck carries a standing resident outside camera detail and through reload", [] {
+    auto w = small();
+    auto found = std::find_if(w.roads.begin(), w.roads.end(), [](const RoadLink &r) {
+      return r.kind == RoadKind::FreightLift && r.active;
+    });
+    require(found != w.roads.end(), "Fixture has no freight deck");
+    auto &deck = *found;
+    Id platform = deck.id;
+    place(w, 0, deck.pos + Vec3{0, .7f, 0});
+    place(w, 1, deck.pos + Vec3{0, .7f, -2});
+    for (int i = 0; i < 8; ++i) {
+      w.stepBody(0, {}, .1f, false);
+      w.stepBody(1, {}, .1f, false);
+    }
+    require(w.bodyPlatforms.size() == 2 && !w.looseBodies.contains(0),
+            "Falling residents did not make contact with the freight deck");
+    deck.startHeight = deck.height;
+    deck.targetHeight = deck.to * 3.f;
+    deck.departAt = w.time;
+    deck.arriveAt = w.time + 480;
+    deck.moving = true;
+    w.invalidateGeometry(deck.from);
+    w.invalidateGeometry(deck.to);
+    w.advance(150);
+    require(w.position(0).y > 1 && w.position(0).y == w.freightHeight(platform),
+            "A standing resident was left behind by the moving deck");
+    place(w, 2, {deck.pos.x, w.freightHeight(platform) + .025f, deck.pos.z + 3});
+    w.stepBody(2, {}, .02f);
+    require(w.looseBodies.contains(2), "The approaching deck did not start below the falling rider");
+    w.advance(2);
+    require(w.bodyPlatforms.contains(2) && w.position(2).y == w.freightHeight(platform),
+            "The rising deck passed through a falling resident");
+    rejects([&] { w.travel(0, {75, 0, 100}, TaskKind::None, none); });
+    auto path = std::filesystem::temp_directory_path() / "mega-deck-contact.mdsave";
+    w.save(path);
+    auto loaded = World::load(path);
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".meta.json");
+    loaded.advance(60);
+    require(loaded.position(0).y > w.position(0).y &&
+                loaded.position(0).y == loaded.freightHeight(platform),
+            "Loading dropped the resident's moving support");
+    // The second resident occupies the direct approach even in a headless world.
+    for (int i = 0; i < 10; ++i)
+      loaded.stepBody(0, {0, 0, -4}, .1f, false);
+    require(length(loaded.position(0) - loaded.position(1)) >= .579f &&
+                loaded.position(0).z > loaded.position(1).z,
+            "One body passed through another outside camera detail");
+    loaded.advance(270);
+    loaded.freightVehicleTick();
+    auto &arrived = loaded.roads[platform];
+    for (int i = 0; i < 10; ++i)
+      loaded.stepBody(0, {.8f, 0, 0}, .1f, false);
+    for (int i = 0; i < 45; ++i)
+      loaded.stepBody(0, {0, 0, 4}, .1f, false);
+    require(loaded.position(0).y == arrived.to * 3 && !loaded.bodyPlatforms.contains(0) &&
+                loaded.layout(arrived.to).supported(loaded.position(0)),
+            "The rider could not walk continuously off the delivered platform");
+    loaded.validate();
+  });
   test("Slab failure moves bodies, parked vehicles and possessions through saved gravity", [] {
     auto w = small();
     Id sleeper = 0, victim = 1, car = 2;
@@ -250,7 +389,7 @@ int main() {
   });
   test("Shaft fall damages and lands while observed", [] {
     auto w = small();
-    place(w, 0, {0, 3.5f, 0});
+    place(w, 0, {0, 3.5f, 4});
     w.stepBody(0, {}, .02f);
     advance(w, 2);
     require(w.position(0).y == 0 && w.residents[0].health < 100 && w.residents[0].alive &&
@@ -387,7 +526,7 @@ int main() {
   });
   test("A resident killed midair leaves a falling body, including after reload", [] {
     auto w = small();
-    place(w, 1, {0, 20, 0});
+    place(w, 1, {0, 20, 4});
     w.stepBody(1, {}, .02f);
     w.kill(1, 0);
     require(w.looseBodies.empty() && w.airborneRemains.contains(0), "Death lost body momentum");
@@ -670,7 +809,7 @@ int main() {
   });
   test("Surrender blocks control but keeps physical gravity active", [] {
     auto w = small();
-    place(w, 0, {0, 4, 0});
+    place(w, 0, {0, 4, 4});
     w.surrender(0);
     require(!w.stepControlledBody(0, {3.6f, 0, 0}, 1.f / 60),
             "Surrender was cancelled by movement");

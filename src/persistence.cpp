@@ -86,11 +86,12 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Freight, id, facility, worker, i
                                                 quantity, cost, fee, state, placed, waste, source,
                                                 readyAt, origin, landing, lostQuantity)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LiftCall, resident, from, to, called)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LiftPassenger, resident, destination, from, seat, start, until,
-                                   exiting)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LiftPassenger, resident, destination, from, seat,
+                                                start, until, exiting, viaThreshold)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LiftCar, id, facility, y, startY, targetY, departAt, arriveAt,
                                    doorsUntil, moving, calls, passengers)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LiftJourney, lift, destination, goal, task, target)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(BodyPlatform, id, freight, offset)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Repair, id, facility, worker, escrow, workshop,
                                                 partItem, budget, remaining, workedAt, parts,
                                                 complete, payer, spent, cancelled)
@@ -269,6 +270,7 @@ void World::save(const std::filesystem::path &path) const {
             {"airborneRemains", airborneRemains},
             {"airborneItems", airborneItems},
             {"nextPhysicsAt", nextPhysicsAt},
+            {"bodyPlatforms", bodyPlatforms},
             {"parking", parking},
             {"orders", orders},
             {"residentPlans", residentPlans},
@@ -592,6 +594,8 @@ static World readSave(const std::filesystem::path &path) {
   if (j.contains("airborneItems"))
     j.at("airborneItems").get_to(w.airborneItems);
   w.nextPhysicsAt = j.value("nextPhysicsAt", -1.0);
+  if (j.contains("bodyPlatforms"))
+    j.at("bodyPlatforms").get_to(w.bodyPlatforms);
   READ(parking);
   READ(orders);
   if (j.contains("interiorWalls"))

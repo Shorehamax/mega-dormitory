@@ -775,7 +775,9 @@ void World::validate() const {
     for (auto &p : l.passengers)
       if (!residentValid(p.resident) || residents[p.resident].lift != l.id ||
           !passengers.insert(p.resident).second || !std::isfinite(p.start) ||
-          !std::isfinite(p.until) || p.until < p.start)
+          !std::isfinite(p.until) || p.until < p.start || p.destination < 0 ||
+          p.destination >= config.floors || !std::isfinite(length(p.from)) ||
+          !std::isfinite(length(p.seat)))
         throw std::runtime_error("Invalid lift passenger");
     for (auto &call : l.calls)
       if (!residentValid(call.resident) || !std::isfinite(call.called))

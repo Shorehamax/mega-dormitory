@@ -4,8 +4,16 @@
 namespace mega {
 namespace {
 bool usableLanding(const World &w, int floor) {
+  if (floor < 0 || floor >= w.config.floors)
+    return false;
   Vec3 at = w.liftDoor(floor);
-  return w.layout(floor).supported(at) && w.structuralDangerAt(at) == 0;
+  float edge = w.layout(floor).shaftWidth() + .15f;
+  for (float x = edge; x <= at.x + .001f; x += .25f) {
+    Vec3 here{x, at.y, at.z};
+    if (!w.clearPosition(here) || w.structuralDangerAt(here) != 0)
+      return false;
+  }
+  return w.clearPosition(at) && w.structuralDangerAt(at) == 0;
 }
 int nearestLanding(const World &w, const Facility &facility, int floor) {
   int best = -1;
@@ -13,6 +21,18 @@ int nearestLanding(const World &w, const Facility &facility, int floor) {
     if (usableLanding(w, stop) && (best < 0 || std::abs(stop - floor) < std::abs(best - floor)))
       best = stop;
   return best;
+}
+Vec3 threshold(const World &w, float y) {
+  return {w.liftHalfWidth() + .45f, y, 0};
+}
+std::array<Vec3, 4> boardingPath(const World &w, Vec3 landing, Vec3 seat) {
+  return {landing, threshold(w, seat.y), {seat.x, seat.y, 0}, seat};
+}
+float boardingDistance(const std::array<Vec3, 4> &path) {
+  return length(path[1] - path[0]) + length(path[2] - path[1]) + length(path[3] - path[2]);
+}
+bool clearLiftLeg(const World &w, Id rider, Vec3 from, Vec3 to) {
+  return length(w.moveCapsule(rider, from, to - from) - to) < .04f;
 }
 } // namespace
 void World::generateLifts() {
@@ -33,13 +53,41 @@ void World::generateLifts() {
 Vec3 World::liftDoor(int floor) const {
   return {layout(floor).shaftWidth() + 2.2f, floor * 3.f, 0};
 }
-float World::liftHeight(Id id) const {
+float World::liftHeight(Id id, double at) const {
   const auto &l = lifts.at(id);
   if (!l.moving || l.arriveAt <= l.departAt)
     return l.y;
-  float t = std::clamp(float((time - l.departAt) / (l.arriveAt - l.departAt)), 0.f, 1.f);
+  float t = std::clamp(float((at - l.departAt) / (l.arriveAt - l.departAt)), 0.f, 1.f);
   t = t * t * (3 - 2 * t);
   return l.startY + (l.targetY - l.startY) * t;
+}
+float World::liftHalfWidth() const { return Layout(config.layoutVersion).shaftWidth() - .3f; }
+bool World::liftDoorsOpen(Id id) const {
+  const auto &l = lifts.at(id);
+  int floor = int(std::round(l.y / 3));
+  const auto &stops = facilities[l.facility].stops;
+  return !l.moving && std::abs(l.y - floor * 3.f) < .01f &&
+         std::find(stops.begin(), stops.end(), floor) != stops.end() && usableLanding(*this, floor);
+}
+bool World::standingInLift(Id id, Id cabin) const {
+  auto found = bodyPlatforms.find(id);
+  return found != bodyPlatforms.end() && !found->second.freight && found->second.id == cabin &&
+         found->second.offset == 0;
+}
+std::optional<Obstacle> World::liftLandingGate(int floor) const {
+  bool served = false;
+  for (const auto &l : lifts) {
+    const auto &stops = facilities[l.facility].stops;
+    if (std::find(stops.begin(), stops.end(), floor) == stops.end())
+      continue;
+    served = true;
+    if (std::abs(l.y - floor * 3.f) < .01f && liftDoorsOpen(l.id))
+      return std::nullopt;
+  }
+  if (!served)
+    return std::nullopt;
+  float x = layout().shaftWidth() + .05f, y = floor * 3.f;
+  return Obstacle{{x - .06f, y, -1.6f}, {x + .06f, y + 2.5f, 1.6f}};
 }
 Vec3 World::liftPassengerPosition(Id id) const {
   const auto &l = lifts.at(residents.at(id).lift);
@@ -47,6 +95,18 @@ Vec3 World::liftPassengerPosition(Id id) const {
     if (p.resident == id) {
       Vec3 seat = p.seat + Vec3{0, liftHeight(l.id), 0};
       float t = std::clamp(float((time - p.start) / std::max(.01, p.until - p.start)), 0.f, 1.f);
+      if (p.viaThreshold && t > 0 && t < 1) {
+        auto path = boardingPath(*this, p.from, seat);
+        float distance = (p.exiting ? 1 - t : t) * boardingDistance(path);
+        for (std::size_t i = 1; i < path.size(); ++i) {
+          auto leg = path[i] - path[i - 1];
+          float metres = length(leg);
+          if (distance < metres)
+            return path[i - 1] + leg * (distance / metres);
+          distance -= metres;
+        }
+        return seat;
+      }
       return p.exiting ? seat + (p.from - seat) * t : p.from + (seat - p.from) * t;
     }
   return residents.at(id).pos;
@@ -126,6 +186,10 @@ void World::goByLift(Id id, Id cabin, int destination) {
   int start = nearestLanding(*this, f, floor);
   if (start < 0 || start == destination)
     throw std::runtime_error("Choose a different lift stop");
+  if (standingInLift(id, cabin)) {
+    requestLift(id, cabin, destination);
+    return;
+  }
   travel(id, liftDoor(start), TaskKind::LiftWait, cabin);
   liftJourneys[id] = {cabin, destination, liftDoor(destination), TaskKind::None, none};
 }
@@ -139,7 +203,8 @@ void World::requestLift(Id id, Id cabin, int destination) {
   if (!r.alive || !r.present || r.lift != none || r.ambulance != none || r.carriedBy != none ||
       r.vehicle != none || r.surrendered || r.activity == Activity::Jailed ||
       r.activity == Activity::Escorted || inCustody(id) || !operational(f.id) ||
-      !accessAllowed(id, f.id) || !near(id, liftDoor(floor), 3) || floor == destination ||
+      !accessAllowed(id, f.id) || (!standingInLift(id, cabin) && !near(id, liftDoor(floor), 3)) ||
+      floor == destination ||
       l.calls.size() >= 64 || std::find(f.stops.begin(), f.stops.end(), floor) == f.stops.end() ||
       std::find(f.stops.begin(), f.stops.end(), destination) == f.stops.end() ||
       !usableLanding(*this, floor) || !usableLanding(*this, destination))
@@ -185,6 +250,10 @@ void World::liftTick() {
     }
     int floor = int(std::round(l.y / 3));
     std::vector<std::pair<Id, LiftJourney>> completed;
+    auto crossing = [&] {
+      return std::any_of(l.passengers.begin(), l.passengers.end(),
+                         [&](const LiftPassenger &p) { return p.until > time; });
+    };
     for (auto it = l.passengers.begin(); it != l.passengers.end();) {
       auto &p = *it;
       auto &r = residents[p.resident];
@@ -196,7 +265,7 @@ void World::liftTick() {
       }
       if (!usableLanding(*this, p.destination)) {
         p.exiting = false;
-        p.until = time;
+        p.start = p.until = time;
         p.from = p.seat + Vec3{0, l.y, 0};
         int alternative = nearestLanding(*this, f, p.destination);
         if (alternative < 0) {
@@ -206,21 +275,34 @@ void World::liftTick() {
         p.destination = alternative;
         liftJourneys.erase(r.id); // The old destination cannot resume from the diversion.
       }
-      if (p.destination == floor && !p.exiting && time >= p.until) {
-        p.exiting = true;
-        p.from = liftDoor(floor);
-        p.start = time;
-        p.until =
-            time + length(p.from - (p.seat + Vec3{0, l.y, 0})) / 1.6 * (1440 / config.dayMinutes);
-        l.doorsUntil = std::max(l.doorsUntil, p.until + 30);
+      if (p.destination == floor && !p.exiting && !crossing()) {
+        for (float z : {0.f, -.95f, .95f, -1.8f, 1.8f}) {
+          Vec3 landing = liftDoor(floor) + Vec3{0, 0, z};
+          auto path = boardingPath(*this, landing, p.seat + Vec3{0, l.y, 0});
+          if (!clearPosition(landing) || structuralDangerAt(landing) != 0 ||
+              !clearLiftLeg(*this, r.id, path[1], path[0]) ||
+              !clearLiftLeg(*this, r.id, path[3], path[2]) ||
+              !clearLiftLeg(*this, r.id, path[2], path[1]))
+            continue;
+          p.exiting = true;
+          p.from = landing;
+          p.start = time;
+          p.viaThreshold = true;
+          p.until = time + boardingDistance(path) / 1.6 * (1440 / config.dayMinutes);
+          l.doorsUntil = std::max(l.doorsUntil, p.until + 30);
+          break;
+        }
       }
       if (p.exiting && time >= p.until) {
         r.pos = p.from;
         r.lift = none;
         r.activity = Activity::Idle;
         crowd.erase(r.id);
-        if (liftJourneys.contains(r.id))
-          completed.push_back({r.id, liftJourneys.at(r.id)});
+        if (auto found = liftJourneys.find(r.id); found != liftJourneys.end()) {
+          const auto &j = found->second;
+          if (j.task != TaskKind::None || length(j.goal - liftDoor(floor)) > .05f)
+            completed.push_back({r.id, j});
+        }
         liftJourneys.erase(r.id);
         it = l.passengers.erase(it);
         continue;
@@ -265,8 +347,26 @@ void World::liftTick() {
         continue;
       }
       int row = rows[call.from]++;
-      if (call.from == floor && l.passengers.size() < std::size_t(f.stations) &&
-          near(r.id, liftDoor(floor), 2.8f)) {
+      Vec3 here = position(r.id);
+      bool inside = standingInLift(r.id, l.id);
+      std::optional<Vec3> seat;
+      if (call.from == floor && liftDoorsOpen(l.id) && !crossing() &&
+          l.passengers.size() < std::size_t(f.stations) &&
+          (inside || near(r.id, liftDoor(floor), 2.8f))) {
+        for (int slot = 0; slot < 8; ++slot) {
+          Vec3 at{-1.5f + (slot / 2) * .8f, l.y, slot % 2 == 0 ? -.98f : .98f};
+          auto path = boardingPath(*this, here, at);
+          bool clear = inside ? clearLiftLeg(*this, r.id, here, at) :
+              clearLiftLeg(*this, r.id, path[0], path[1]) &&
+              clearLiftLeg(*this, r.id, path[1], path[2]) &&
+              clearLiftLeg(*this, r.id, path[2], path[3]);
+          if (clear) {
+            seat = at - Vec3{0, l.y, 0};
+            break;
+          }
+        }
+      }
+      if (seat) {
         try {
           payLift(r.id, f.id, call.to);
         } catch (const std::runtime_error &) {
@@ -275,41 +375,49 @@ void World::liftTick() {
           it = l.calls.erase(it);
           continue;
         }
-        Vec3 here = position(r.id);
         r.route.clear();
         ++r.routeVersion;
         r.lift = l.id;
         r.activity = Activity::Using;
+        bodyPlatforms.erase(r.id);
         crowd.erase(r.id);
-        int seat = 0;
-        for (; seat < f.stations; ++seat) {
-          Vec3 proposed{-1.5f + (seat % 4) * .8f, 0, -.99f + (seat / 4) * .66f};
-          if (std::none_of(l.passengers.begin(), l.passengers.end(),
-                           [&](const LiftPassenger &p) { return length(p.seat - proposed) < .2f; }))
-            break;
-        }
         LiftPassenger p;
         p.resident = r.id;
         p.destination = call.to;
         p.from = here;
-        p.seat = {-1.5f + (seat % 4) * .8f, 0, -.99f + (seat / 4) * .66f};
+        p.seat = *seat;
         p.start = time;
-        p.until =
-            time + length(here - (p.seat + Vec3{0, l.y, 0})) / 1.6 * (1440 / config.dayMinutes);
+        p.viaThreshold = !inside;
+        auto seatAt = p.seat + Vec3{0, l.y, 0};
+        float distance = inside ? length(here - seatAt) :
+                                  boardingDistance(boardingPath(*this, here, seatAt));
+        p.until = time + distance / 1.6 * (1440 / config.dayMinutes);
         l.doorsUntil = std::max(l.doorsUntil, p.until + 30);
         l.passengers.push_back(p);
         it = l.calls.erase(it);
         continue;
       }
-      Vec3 slot = accessible(liftDoor(call.from) + Vec3{.4f, 0, float(row) * .8f});
-      if (r.route.empty() || length(r.route.back().p - slot) > .1f)
+      if (!inside)
         try {
+          Vec3 slot = accessible(liftDoor(call.from) + Vec3{.4f, 0, float(row) * .8f});
+          if (!r.route.empty() && length(r.route.back().p - slot) <= .1f) {
+            ++it;
+            continue;
+          }
           routeTo(r.id, slot);
         } catch (const std::runtime_error &) {
         }
       ++it;
     }
     if (time < l.doorsUntil || !operational(f.id))
+      continue;
+    if (std::any_of(l.passengers.begin(), l.passengers.end(),
+                    [&](const LiftPassenger &p) { return p.destination == floor; }))
+      continue;
+    // A person who walked into the cabin can still choose and pay for a ride.
+    // Keep the doors open while they are standing in the cabin without a booking.
+    if (std::any_of(bodyPlatforms.begin(), bodyPlatforms.end(),
+                    [&](const auto &entry) { return standingInLift(entry.first, l.id); }))
       continue;
     int destination = floor;
     for (auto &p : l.passengers)

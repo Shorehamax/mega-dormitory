@@ -134,7 +134,7 @@ const std::vector<Obstacle> &World::floorObstacles(int floor) const {
         for (int side : {-1, 1})
           add({road.pos.x + side * (road.width / 2 + .1f), y + .6f, road.pos.z},
               {.15f, 1.2f, road.length});
-        if (road.moving || std::abs(freightHeight(road.id) - y) > .15f)
+        if (freightGateClosed(road.id, floor))
           for (int side : {-1, 1})
             add({road.pos.x, y + .65f, road.pos.z + side * (road.length / 2 + .1f)},
                 {road.width, 1.3f, .15f});
@@ -360,6 +360,26 @@ std::vector<Waypoint> World::walkingRoute(Id id, Vec3 p, Vec3 dest) const {
     planned.push_back({next, at});
     p = next;
   };
+  if (auto found = bodyPlatforms.find(id);
+      found != bodyPlatforms.end() && length(p - position(id)) < .01f) {
+    const auto &contact = found->second;
+    Vec3 exit;
+    if (contact.freight) {
+      const auto &road = roads[contact.id];
+      if (road.moving || (std::abs(p.y - road.from * 3.f) > .03f &&
+                          std::abs(p.y - road.to * 3.f) > .03f))
+        throw std::runtime_error("structure.error.route");
+      float end = road.length / 2 + .65f;
+      exit = {p.x, p.y, road.pos.z + (p.z < road.pos.z ? -end : end)};
+    } else {
+      if (contact.offset != 0 || !liftDoorsOpen(contact.id))
+        throw std::runtime_error("structure.error.route");
+      exit = liftDoor(int(std::round(p.y / 3)));
+    }
+    if (!clearPosition(exit) || length(moveCapsule(id, p, exit - p, false, true) - exit) > .04f)
+      throw std::runtime_error("structure.error.route");
+    point(exit);
+  }
   auto path = [&](Vec3 target) {
     auto path =
         floorPath(p, target,
@@ -396,6 +416,12 @@ std::vector<Waypoint> World::walkingRoute(Id id, Vec3 p, Vec3 dest) const {
 void World::routeTo(Id id, Vec3 dest) {
   auto &r = residents.at(id);
   auto planned = walkingRoute(id, position(id), dest);
+  if (auto found = bodyPlatforms.find(id); found != bodyPlatforms.end()) {
+    auto contact = found->second;
+    double &doors = contact.freight ? roads[contact.id].doorsUntil : lifts[contact.id].doorsUntil;
+    if (planned.size() > 1)
+      doors = std::max(doors, planned[1].time + 60);
+  }
   r.pos = planned.front().p;
   r.route = std::move(planned);
   ++r.routeVersion;
@@ -516,6 +542,8 @@ void World::replanGeometryRoutes(int floor, const std::vector<Obstacle> &plots, 
   }
 }
 void World::focus(int floor) {
+  if (focusFloor != floor)
+    crowdGrid.clear();
   focusFloor = floor;
   nearbyResidents.clear();
   for (auto &r : residents) {
@@ -555,6 +583,18 @@ Vec3 World::moveCapsule(Id id, Vec3 p, Vec3 delta, bool people, bool deckContact
   constexpr float height = 1.75f;
   int steps = std::max(1, int(std::ceil(length(delta) / .12f)));
   Vec3 step = delta * (1.f / steps);
+  bool offCamera = people && (crowdGrid.empty() || focusFloor < 0 ||
+                             std::abs(p.y - focusFloor * 3.f) + std::abs(delta.y) >= 4.f);
+  std::vector<Id> nearby;
+  if (offCamera)
+    for (const auto &other : residents)
+      if (other.id != id && other.alive && other.present) {
+        auto at = position(other.id);
+        if (std::abs(at.x - p.x) < std::abs(delta.x) + .6f &&
+            std::abs(at.y - p.y) < std::abs(delta.y) + 1.75f &&
+            std::abs(at.z - p.z) < std::abs(delta.z) + .6f)
+          nearby.push_back(other.id);
+      }
   auto hits = [&](Vec3 q, const Obstacle &o) {
     if (!overlaps(q, o))
       return false;
@@ -566,6 +606,20 @@ Vec3 World::moveCapsule(Id id, Vec3 p, Vec3 delta, bool people, bool deckContact
     // Vertical motion is allowed only toward the nearest free side.
     auto depth = [&](Vec3 at) { return std::min(at.y + height - o.min.y, o.max.y - at.y); };
     return depth(q) >= depth(p) - .000001f;
+  };
+  auto hitsPerson = [&](Vec3 q, Id other) {
+    const auto &o = residents[other];
+    if (other == id || !o.alive || !o.present || o.activity == Activity::Sleeping ||
+        o.vehicle != none || o.ambulance != none || o.carriedBy != none)
+      return false;
+    auto at = position(other);
+    Vec3 d = q - at;
+    if (std::abs(d.y) >= 1.7f || d.x * d.x + d.z * d.z >= .58f * .58f)
+      return false;
+    Vec3 prior = p - at;
+    // Coarse routes or a loaded world can begin in contact. Only allow separation.
+    return std::abs(prior.y) >= 1.7f || prior.x * prior.x + prior.z * prior.z >= .58f * .58f ||
+           dot(d, d) <= dot(prior, prior) + .000001f;
   };
   auto blocked = [&](Vec3 q) {
     if (deckContact) {
@@ -597,44 +651,81 @@ Vec3 World::moveCapsule(Id id, Vec3 p, Vec3 delta, bool people, bool deckContact
         for (const auto &obstacle : cell->second)
           if (hits(q, obstacle))
             return true;
+      if (std::abs(q.z) < 1.9f && std::abs(q.x - liftHalfWidth() - .3f) < .5f)
+        if (auto gate = liftLandingGate(floor); gate && hits(q, *gate))
+          return true;
     }
+    if (std::abs(q.z) < 1.95f && std::abs(q.x) < 8.5f) {
+      float half = liftHalfWidth();
+      auto cabinPart = [&](Vec3 center, Vec3 size) {
+        return hits(q, {center - size * .5f, center + size * .5f});
+      };
+      for (const auto &lift : lifts) {
+        float y = liftHeight(lift.id);
+        if (q.y + height <= y - LiftCar::deckThickness || q.y >= y + LiftCar::roofHeight)
+          continue;
+        if (cabinPart({0, y - LiftCar::deckThickness / 2, 0},
+                      {half * 2, LiftCar::deckThickness, LiftCar::halfDepth * 2}) ||
+            cabinPart({0, y + LiftCar::roofHeight - .07f, 0},
+                      {half * 2, .14f, LiftCar::halfDepth * 2}) ||
+            cabinPart({-half, y + 1.25f, 0}, {.12f, 2.5f, 3.f}))
+          return true;
+        for (int side : {-1, 1})
+          if (cabinPart({0, y + 1.25f, side * 1.5f}, {half * 2, 2.5f, .12f}))
+            return true;
+        if (q.x > half - .5f) {
+          if (liftDoorsOpen(lift.id)) {
+            if (cabinPart({half + 1.2f, y - .04f, 0}, {2.4f, .08f, 2.7f}))
+              return true;
+          } else if (cabinPart({half, y + 1.25f, 0}, {.1f, 2.5f, 3.f}))
+            return true;
+        }
+      }
+    }
+    for (const auto &road : roads)
+      if (road.active && road.kind == RoadKind::FreightLift &&
+          std::abs(q.x - road.pos.x) < road.width / 2 + .4f &&
+          std::abs(q.z - road.pos.z) < road.length / 2 + .4f) {
+        float y = freightHeight(road.id);
+        Vec3 half{road.width / 2, .12f, road.length / 2};
+        Vec3 center{road.pos.x, y - .12f, road.pos.z};
+        if (hits(q, {center - half, center + half}))
+          return true;
+        // The guard rails travel with the deck between the fixed landing rails.
+        if (road.moving)
+          for (int side : {-1, 1}) {
+            Vec3 rail{road.pos.x + side * half.x, y + .5f, road.pos.z};
+            Vec3 extent{.06f, .5f, half.z};
+            if (hits(q, {rail - extent, rail + extent}))
+              return true;
+          }
+      }
     for (const auto &v : vehicles)
       if (v.driver != id && q.y < v.pos.y + 1.6f && q.y + height > v.pos.y &&
           std::abs(q.x - v.pos.x) < 4 && std::abs(q.z - v.pos.z) < 4 &&
           hits(q, orientedObstacle(v.pos + Vec3{0, .8f, 0},
                                    {vehicleWidth(v.id), 1.6f, vehicleLength(v.id)}, v.yaw)))
         return true;
-    if (people)
+    if (offCamera)
+      return std::any_of(nearby.begin(), nearby.end(), [&](Id other) { return hitsPerson(q, other); });
+    if (people) {
       for (int y = int(std::floor(q.y / 3)) - 1; y <= int(std::floor(q.y / 3)) + 1; ++y)
         for (int z = int(std::floor(q.z)) - 1; z <= int(std::floor(q.z)) + 1; ++z)
           for (int x = int(std::floor(q.x)) - 1; x <= int(std::floor(q.x)) + 1; ++x) {
             auto it = crowdGrid.find({x, y, z});
             if (it == crowdGrid.end())
               continue;
-            for (Id other : it->second) {
-              if (other == id)
-                continue;
-              const auto &o = residents[other];
-              if (!o.alive || !o.present || o.activity == Activity::Sleeping || o.vehicle != none ||
-                  o.ambulance != none || o.carriedBy != none || o.lift != none)
-                continue;
-               auto at = position(other);
-               Vec3 d = q - at;
-               if (std::abs(d.y) < 1.7f && d.x * d.x + d.z * d.z < .58f * .58f) {
-                 Vec3 previous = p - at;
-                // A loaded world or wake-up can begin in contact. Permit only motion
-                // increasing separation; this never lets a clear body enter another.
-                float before = previous.x * previous.x + previous.z * previous.z;
-                // Coarse-to-near transitions may begin with overlapping bodies on a ladder.
-                // Permit motion that separates those existing contacts in any axis; never
-                // allow a fresh overlap or movement deeper into an existing one.
-                if (std::abs(previous.y) >= 1.7f || before >= .58f * .58f ||
-                    d.x * d.x + d.z * d.z + d.y * d.y <=
-                        before + previous.y * previous.y + .000001f)
-                  return true;
-              }
-            }
-          }
+             for (Id other : it->second)
+               if (hitsPerson(q, other))
+                 return true;
+           }
+      if (std::abs(q.z) < 4 && std::abs(q.x) < 12)
+        for (const auto &lift : lifts)
+          if (std::abs(q.y - liftHeight(lift.id)) < 1.75f)
+            for (const auto &passenger : lift.passengers)
+              if (hitsPerson(q, passenger.resident))
+                return true;
+    }
     return false;
   };
   for (int i = 0; i < steps; ++i)
@@ -838,7 +929,7 @@ float World::moveBody(Id id, Body &body, Vec3 desired, float dt) const {
     body.position = moveCapsule(id, body.position, {desired.x * s, 0, desired.z * s}, true, true);
     float dy = body.velocity.y * s;
     bool following = body.grounded && body.velocity.y <= 0;
-    float plane = supportHeight(body.position, oldY + (following ? .18f : .0001f));
+    float plane = supportHeight(body.position, oldY + (following ? .18f : .0001f), true);
     bool reachedSupport = plane > -9000 && body.velocity.y <= 0 &&
                           (oldY + dy <= plane || (following && oldY - plane <= .18f));
     if (reachedSupport)

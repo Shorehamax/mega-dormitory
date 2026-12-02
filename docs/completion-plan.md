@@ -8,7 +8,7 @@ Updated: **2026-11-27** · Plan revision: **1**
 
 ## Current work
 
-**M08.1** — Add physical contact for moving lift decks, cabin doors and landing thresholds. Verify body contact at those thresholds and outside camera detail.
+**M08.2** — Verify and align walking, running, ladder transitions, jumps, sleep, seating and carried objects with supported geometry in player controls and autonomous routines.
 
 This register contains **33 milestones / 132 tasks** for remaining work. **8 milestones have passed their gates.** This is not a percentage of the whole game: the working baseline below already exists.
 
@@ -428,8 +428,8 @@ Gate 3 evidence: Paid shoring, actual rubble disposal and protected clearance ga
 
 **Tasks**
 
-- [ ] **M08.1** Complete continuous contacts with furniture, doors, stairs/ramps, gallery edges, other bodies and moving platforms.
-  - Evidence: docs/evidence/resident-contact-verification.json: first contact checkpoint covers fixture landing, ceiling and opening collision, and grounded ramp transitions. Moving-platform and off-camera body contacts remain open.
+- [x] **M08.1** Complete continuous contacts with furniture, doors, stairs/ramps, gallery edges, other bodies and moving platforms.
+  - Evidence: docs/evidence/resident-contact-verification.json: shared fixture and deck contact, continuous ramps and gallery edges, gated passenger crossings, freight deck support across reload, and resident sweeps outside camera detail.
 - [ ] **M08.2** Keep walking/running, ladders, jumping, sleep/seating and carried objects aligned with supported geometry.
 - [ ] **M08.3** Handle stacked/movable objects, platform boarding/leaving, contacts during save/load and physically displaced occupants.
 - [ ] **M08.4** Resolve crowd jams and camera contact behaviour without bypassing body collision or hiding a real fall.
@@ -1097,3 +1097,4 @@ None recorded. Optional new ideas go here rather than silently expanding release
 - **2026-11-30** — Completed M07.3: collapsing support releases occupants and possessions into persistent gravity, interrupts unsafe access and preserves property claims. Next is M07.4, physical shoring, clearance and reconstruction.
 - **2026-12-01** — Completed M07.4 and the M07 gate: funded crews shore damaged sections, haul the actual rubble, and rebuild after clearance. Cancellation preserves damage and returns unused funds and recoverable supplies. M08.1 starts continuous body contacts.
 - **2026-12-01** — Started M08.1 with body sweeps against furniture and deck geometry, plus continuous support through both ramp landings. Moving-platform and off-camera body contacts are next within M08.1.
+- **2026-12-01** — Completed M08.1: landing gates, cabin doors and moving decks take physical contacts; paid passengers cross a supported threshold, and physical body sweeps see other residents without a camera. M08.2 starts alignment of movement, rest and carried objects with supporting geometry.

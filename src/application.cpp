@@ -295,7 +295,7 @@ public:
   ImpactFilter structureImpactFilter = ImpactFilter::All;
   std::map<Id, std::array<std::string, 3>> relocationInputs;
   std::map<Id, float> closetAnimation, curtainAnimation, lockerAnimation, characterHeading,
-      walkBlend, liftDoorAnimation;
+      walkBlend;
   struct PoseTransition {
     CharacterPose previous = CharacterPose::Idle, current = CharacterPose::Idle;
     float blend = 1;
@@ -901,7 +901,6 @@ public:
     closetAnimation.clear();
     curtainAnimation.clear();
     lockerAnimation.clear();
-    liftDoorAnimation.clear();
     mouseLocked = false;
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
     currentFloor = int(world->position(selected).y / 3);
@@ -1761,10 +1760,11 @@ public:
     if (closest != none)
       return {InteractionKind::Belonging, closest};
     for (const auto &lift : w.lifts)
-      if (w.near(selected, w.liftDoor(currentFloor), 3) &&
-          std::find(w.facilities[lift.facility].stops.begin(),
-                    w.facilities[lift.facility].stops.end(),
-                    currentFloor) != w.facilities[lift.facility].stops.end())
+      if (w.standingInLift(selected, lift.id) ||
+          (w.near(selected, w.liftDoor(currentFloor), 3) &&
+           std::find(w.facilities[lift.facility].stops.begin(),
+                     w.facilities[lift.facility].stops.end(),
+                     currentFloor) != w.facilities[lift.facility].stops.end()))
         return {InteractionKind::Lift, lift.id};
     for (const auto &l : w.storageLeases)
       if (!l.released && w.near(selected, w.storagePosition(l.id), 2.2f))
@@ -7878,6 +7878,14 @@ public:
           float h = w.freightHeight(road.id);
           box(v, {road.pos.x, h - .12f, road.pos.z}, {road.width, .24f, road.length},
               hex(0xb29b62));
+          int firstGate = std::max(road.from, int(std::ceil((floorY - 12) / 3)));
+          for (int floor = firstGate; floor <= road.to &&
+               floor * 3.f < std::min(floorY + 12, ceilingCut); ++floor)
+            if (w.freightGateClosed(road.id, floor))
+              for (int side : {-1, 1})
+                box(v, {road.pos.x, floor * 3.f + .65f,
+                        road.pos.z + side * (road.length / 2 + .1f)},
+                    {road.width, 1.3f, .15f}, hex(0x77694f));
           for (int side : {-1, 1})
             for (int end : {-1, 1})
               cylinder(v,
@@ -7968,21 +7976,24 @@ public:
             box(v, item.pos + Vec3{0, .81f, 0}, {.13f, .025f, .91f}, hex(0xc5bfa0));
         }
       }
+    for (int floor = std::max(0, int(std::floor((floorY - 12) / 3)));
+         floor < w.config.floors && floor * 3.f < std::min(floorY + 12, ceilingCut); ++floor)
+      if (auto gate = w.liftLandingGate(floor))
+        box(v, (gate->min + gate->max) * .5f, gate->max - gate->min, hex(0x667e84));
     for (const auto &lift : w.lifts) {
       float y = w.liftHeight(lift.id);
       auto &facility = w.facilities[lift.facility];
       if (std::abs(y - floorY) < 12 && y < ceilingCut) {
-        float half = w.layout(currentFloor).shaftWidth() - .3f;
-        box(v, {0, y - .12f, 0}, {half * 2, .24f, 3.1f}, hex(0x567078));
-        box(v, {0, y + 2.65f, 0}, {half * 2, .14f, 3.1f}, hex(0x546e77));
+        float half = w.liftHalfWidth();
+        box(v, {0, y - LiftCar::deckThickness / 2, 0},
+            {half * 2, LiftCar::deckThickness, LiftCar::halfDepth * 2}, hex(0x567078));
+        box(v, {0, y + LiftCar::roofHeight - .07f, 0},
+            {half * 2, .14f, LiftCar::halfDepth * 2}, hex(0x546e77));
         for (int side : {-1, 1})
           box(v, {0, y + 1.25f, side * 1.5f}, {half * 2, 2.5f, .12f}, hex(0x425d66));
         box(v, {-half, y + 1.25f, 0}, {.12f, 2.5f, 3.f}, hex(0x425d66));
-        bool open = !lift.moving;
-        auto [door, inserted] = liftDoorAnimation.try_emplace(lift.id, open ? 1.f : 0.f);
-        if (!inserted)
-          door->second += ((open ? 1.f : 0.f) - door->second) * (1 - std::exp(-sceneDelta * 8));
-        float gap = door->second * 1.35f;
+        bool open = w.liftDoorsOpen(lift.id);
+        float gap = open ? 1.35f : 0.f;
         for (int side : {-1, 1})
           box(v, {half, y + 1.25f, side * (.75f + gap)}, {.1f, 2.5f, 1.5f}, hex(0x94a5a6));
         if (open)
@@ -10421,6 +10432,66 @@ int runApplication(int argc, char **argv) {
         app.drawerOpen = app.structuralOpen = true;
         app.drawerSlide = 1;
         app.tab = 4;
+      } else if (panel == "lift-contact") {
+        auto &w = *app.world;
+        if (w.lifts.empty() || w.facilities[w.lifts.front().facility].stops.size() < 2)
+          throw std::runtime_error("Lift contact demo needs at least two served floors");
+        while (!w.events.empty())
+          w.events.pop();
+        for (auto &r : w.residents) {
+          w.leaveQueue(r.id);
+          w.clockOut(r.id);
+          w.stopWalking(r.id);
+          r.activity = Activity::Idle;
+          r.automatic = false;
+          r.pos = {100.f + r.id * 2, 0, 100};
+        }
+        w.crowd.clear();
+        auto &lift = w.lifts.front();
+        auto &facility = w.facilities[lift.facility];
+        facility.open = facility.publicAccess = true;
+        facility.opensAt = 0;
+        facility.openHours = 24;
+        facility.staffNeeded = 0;
+        int floor = facility.stops[1];
+        Vec3 landing = w.liftDoor(floor);
+        w.residents[1].pos = landing;
+        for (int i = 0; i < 10; ++i)
+          w.stepControlledBody(1, {-5, 0, 0}, .1f);
+        if (!w.liftLandingGate(floor) || w.position(1).x < w.liftHalfWidth() + .6f ||
+            w.position(1).y != landing.y)
+          throw std::runtime_error("The empty landing did not stop first-person movement");
+        w.residents[1].pos = landing + Vec3{3, 0, 1};
+        w.residents[w.player].pos = w.liftDoor(facility.stops.front());
+        auto balance = w.accounts[w.residents[w.player].account].balance;
+        w.requestLift(w.player, lift.id, floor);
+        std::optional<World> approaching;
+        for (int i = 0; i < 250; ++i) {
+          w.liftTick();
+          w.advance(.1 * (1440 / w.config.dayMinutes));
+          if (!approaching && lift.moving && landing.y - w.liftHeight(lift.id) < 4) {
+            if (!w.liftLandingGate(floor) ||
+                std::abs(w.position(w.player).y - w.liftHeight(lift.id)) > .001f)
+              throw std::runtime_error("The moving cabin lost its rider or opened the landing early");
+            approaching.emplace(w);
+          }
+          if (approaching && w.residents[w.player].lift == none)
+            break;
+        }
+        if (!approaching || w.liftLandingGate(floor) || w.residents[w.player].lift != none ||
+            !w.layout(floor).supported(w.position(w.player)) ||
+            w.accounts[w.residents[w.player].account].balance != balance - facility.price)
+          throw std::runtime_error("The paid ride did not end on the supported landing");
+        float shaftWidth = w.layout(floor).shaftWidth();
+        app.setWorld(std::move(*approaching));
+        app.helpOpen = false;
+        app.setFirstPerson(false);
+        app.currentFloor = floor;
+        app.cameraFocus = {shaftWidth, floor * 3.f - 1.f, 0};
+        app.distance = 14;
+        app.pitch = .5f;
+        app.orbit = 1.3f;
+        std::cout << "LIFT CONTACT PASS: closed gate stopped walking; paid ride reached a real landing\n";
       } else if (panel == "integrity-recovery") {
         auto &w = *app.world;
         constexpr int floor = 5;

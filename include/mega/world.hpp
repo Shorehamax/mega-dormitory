@@ -655,14 +655,23 @@ struct LiftPassenger {
   Vec3 from{}, seat{};
   double start = 0, until = 0;
   bool exiting = false;
+  bool viaThreshold = false;
 };
 struct LiftCar {
+  static constexpr float halfDepth = 1.55f;
+  static constexpr float deckThickness = .24f;
+  static constexpr float roofHeight = 2.72f;
   Id id = none, facility = none;
   float y = 0, startY = 0, targetY = 0;
   double departAt = 0, arriveAt = 0, doorsUntil = 0;
   bool moving = false;
   std::vector<LiftCall> calls;
   std::vector<LiftPassenger> passengers;
+};
+struct BodyPlatform {
+  Id id = none;
+  bool freight = false;
+  float offset = 0;
 };
 struct LiftJourney {
   Id lift = none;
@@ -1102,6 +1111,7 @@ public:
   std::vector<Ambulance> ambulances;
   std::vector<Remains> remains;
   std::map<Id, LooseBody> looseBodies, airborneRemains;
+  std::map<Id, BodyPlatform> bodyPlatforms;
   std::map<Id, FallingItem> airborneItems;
   double nextPhysicsAt = -1;
   Id physicsController = none; // transient: the active first-person input controller
@@ -1114,6 +1124,9 @@ public:
   void ensurePhysicsTick();
   void physicsTick();
   void clearPhysics(Id resident);
+  std::optional<BodyPlatform> bodyPlatformAt(Vec3 feet) const;
+  float bodyPlatformHeight(const BodyPlatform &contact, double at) const;
+  void movePlatformRiders(double previous);
   void startItemFall(Id item, float speed = 0);
   void releaseCollapsedSupport(int floor, DeckCut area);
   void shove(Id actor, Id victim);
@@ -1480,10 +1493,12 @@ public:
   void activateRoad(Id road, bool active);
   void checkRoadSite(Id road) const;
   void generateRoads();
-  float freightHeight(Id road) const;
+  float freightHeight(Id road) const { return freightHeight(road, time); }
+  float freightHeight(Id road, double at) const;
+  bool freightGateClosed(Id road, int floor) const;
   void requestVehicleLift(Id driver, Id road, int destination);
   void freightVehicleTick();
-  float supportHeight(Vec3 p, float ceiling) const;
+  float supportHeight(Vec3 p, float ceiling, bool passengerLift = false) const;
   float vehicleWidth(Id vehicle) const;
   float vehicleLength(Id vehicle) const;
   float vehicleMass(Id vehicle) const;
@@ -1710,7 +1725,12 @@ public:
   void submitOffice(Id order, const std::vector<int> &answer);
   void generateLifts();
   Vec3 liftDoor(int floor) const;
-  float liftHeight(Id lift) const;
+  float liftHeight(Id lift) const { return liftHeight(lift, time); }
+  float liftHeight(Id lift, double at) const;
+  float liftHalfWidth() const;
+  bool liftDoorsOpen(Id lift) const;
+  bool standingInLift(Id resident, Id lift) const;
+  std::optional<Obstacle> liftLandingGate(int floor) const;
   Vec3 liftPassengerPosition(Id resident) const;
   bool planLift(Id resident, Vec3 destination, TaskKind task, Id target);
   void requestLift(Id resident, Id lift, int destination);

@@ -14,7 +14,110 @@ bool physicsPending(const World &w) {
   return !w.looseBodies.empty() || !w.airborneRemains.empty() || !w.airborneItems.empty();
 }
 bool finite(Vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+bool withinFreightDeck(const RoadLink &road, Vec3 at) {
+  return road.active && road.kind == RoadKind::FreightLift &&
+         std::abs(at.x - road.pos.x) <= road.width / 2 &&
+         std::abs(at.z - road.pos.z) <= road.length / 2;
+}
 } // namespace
+std::optional<BodyPlatform> World::bodyPlatformAt(Vec3 feet) const {
+  for (const auto &road : roads)
+    if (withinFreightDeck(road, feet) && std::abs(feet.y - freightHeight(road.id)) < .01f)
+      return BodyPlatform{road.id, true};
+  if (std::abs(feet.z) >= LiftCar::halfDepth || std::abs(feet.x) >= liftHalfWidth())
+    return std::nullopt;
+  for (const auto &lift : lifts) {
+    float level = liftHeight(lift.id);
+    for (float offset : {0.f, LiftCar::roofHeight})
+      if (std::abs(feet.y - level - offset) < .01f)
+        return BodyPlatform{lift.id, false, offset};
+  }
+  return std::nullopt;
+}
+float World::bodyPlatformHeight(const BodyPlatform &contact, double at) const {
+  return contact.freight ? freightHeight(contact.id, at)
+                         : liftHeight(contact.id, at) + contact.offset;
+}
+void World::movePlatformRiders(double previous) {
+  for (auto it = bodyPlatforms.begin(); it != bodyPlatforms.end();) {
+    auto &[id, contact] = *it;
+    auto &r = residents[id];
+    if (!r.alive || !r.present || attached(r) || looseBodies.contains(id)) {
+      it = bodyPlatforms.erase(it);
+      continue;
+    }
+    if (!r.route.empty()) {
+      auto underfoot = bodyPlatformAt(position(id));
+      if (!underfoot || underfoot->id != contact.id || underfoot->freight != contact.freight) {
+        it = bodyPlatforms.erase(it);
+        continue;
+      }
+      double &doors = contact.freight ? roads[contact.id].doorsUntil : lifts[contact.id].doorsUntil;
+      doors = std::max(doors, time + 60);
+      ++it;
+      continue;
+    }
+    if (contact.freight && !roads[contact.id].active) {
+      r.pos = position(id);
+      crowd.erase(id);
+      looseBodies.try_emplace(id, LooseBody{{}, none, false, time});
+      ensurePhysicsTick();
+      it = bodyPlatforms.erase(it);
+      continue;
+    }
+    auto at = position(id);
+    bool within = contact.freight ? withinFreightDeck(roads[contact.id], at)
+                                  : std::abs(at.x) < liftHalfWidth() &&
+                                        std::abs(at.z) < LiftCar::halfDepth;
+    if (!within || std::abs(at.y - bodyPlatformHeight(contact, previous)) > .04f) {
+      it = bodyPlatforms.erase(it);
+      continue;
+    }
+    r.pos.y = bodyPlatformHeight(contact, time);
+    if (auto entry = crowd.find(id); entry != crowd.end())
+      entry->second.pos.y = r.pos.y;
+    ++it;
+  }
+  if (previous >= time || looseBodies.empty())
+    return;
+  for (auto it = looseBodies.begin(); it != looseBodies.end();) {
+    Id id = it->first;
+    auto state = it->second;
+    auto &r = residents[id];
+    ++it;
+    if (!r.alive || !r.present || attached(r))
+      continue;
+    Vec3 feet = position(id);
+    std::optional<BodyPlatform> hit;
+    auto crosses = [&](BodyPlatform contact) {
+      float before = bodyPlatformHeight(contact, previous), now = bodyPlatformHeight(contact, time);
+      if (before <= feet.y && now > feet.y &&
+          (!hit || now > bodyPlatformHeight(*hit, time)))
+        hit = contact;
+    };
+    for (const auto &road : roads)
+      if (road.moving && withinFreightDeck(road, feet))
+        crosses({road.id, true});
+    if (std::abs(feet.z) < LiftCar::halfDepth && std::abs(feet.x) < liftHalfWidth())
+      for (const auto &lift : lifts)
+        if (lift.moving) {
+          crosses({lift.id, false});
+          crosses({lift.id, false, LiftCar::roofHeight});
+        }
+    if (!hit)
+      continue;
+    double elapsed = (time - previous) / (1440 / config.dayMinutes);
+    float y = bodyPlatformHeight(*hit, time);
+    float impact = float((y - bodyPlatformHeight(*hit, previous)) / elapsed) - state.velocity.y;
+    r.pos = {feet.x, y, feet.z};
+    if (auto entry = crowd.find(id); entry != crowd.end())
+      entry->second.pos = r.pos;
+    clearPhysics(id);
+    bodyPlatforms[id] = *hit;
+    if (impact > 7)
+      applyFall(id, impact, state.pusher, state.justified);
+  }
+}
 void World::ensurePhysicsTick() {
   if (physicsPending(*this) && nextPhysicsAt < 0) {
     nextPhysicsAt = time + .02 * (1440 / config.dayMinutes);
@@ -23,6 +126,7 @@ void World::ensurePhysicsTick() {
 }
 void World::clearPhysics(Id id) {
   looseBodies.erase(id);
+  bodyPlatforms.erase(id);
   if (!physicsPending(*this))
     nextPhysicsAt = -1;
 }
@@ -90,7 +194,7 @@ Body World::stepBody(Id id, Vec3 desired, float seconds, bool jump) {
     body.velocity = state.velocity;
   } else {
     body.grounded =
-        std::abs(supportHeight(body.position, body.position.y + .02f) - body.position.y) < .025f;
+        std::abs(supportHeight(body.position, body.position.y + .02f, true) - body.position.y) < .025f;
     if (jump && !body.grounded)
       body.grounded = moveCapsule(id, body.position, {0, -.002f, 0}, true, true).y >
                       body.position.y - .001f;
@@ -102,12 +206,17 @@ Body World::stepBody(Id id, Vec3 desired, float seconds, bool jump) {
   if (auto near = crowd.find(id); near != crowd.end())
     near->second.pos = body.position;
   if (!body.grounded) {
+    bodyPlatforms.erase(id);
     state.velocity = body.velocity;
     state.updated = time;
     looseBodies[id] = state;
     ensurePhysicsTick();
   } else {
     clearPhysics(id);
+    if (auto contact = bodyPlatformAt(body.position))
+      bodyPlatforms[id] = *contact;
+    else
+      bodyPlatforms.erase(id);
   }
   if (impact > 7)
     applyFall(id, impact, state.pusher, state.justified);
@@ -436,6 +545,7 @@ void World::shove(Id actor, Id victim) {
   float power = std::clamp(2.5f + (a.strength - v.strength) * .035f, 1.2f, 5.5f);
   auto velocity = normalized(direction) * power;
   velocity.y = 1.7f;
+  bodyPlatforms.erase(victim);
   looseBodies[victim] = {velocity, actor, justified, time};
   rememberEncounter(actor, victim, EncounterKind::Assault, -.05f, -.65f);
   ensurePhysicsTick();
@@ -457,6 +567,16 @@ void World::validatePhysics() const {
         std::abs(residents[id].pos.z) > 1e6f || residents[id].pos.y < -101 ||
         residents[id].pos.y > config.floors * 3.f + 5000)
       throw std::runtime_error("Invalid airborne body");
+  }
+  for (const auto &[id, contact] : bodyPlatforms) {
+    if (id < 0 || std::size_t(id) >= residents.size() || !residents[id].alive ||
+        !residents[id].present || looseBodies.contains(id) || contact.id < 0 ||
+        (contact.freight
+             ? std::size_t(contact.id) >= roads.size() ||
+                   roads[contact.id].kind != RoadKind::FreightLift || contact.offset != 0
+             : std::size_t(contact.id) >= lifts.size() ||
+                   (contact.offset != 0 && contact.offset != LiftCar::roofHeight)))
+      throw std::runtime_error("Invalid body platform contact");
   }
   for (const auto &[id, state] : airborneRemains) {
     if (id < 0 || std::size_t(id) >= remains.size() || remains[id].lost || remains[id].cremated ||

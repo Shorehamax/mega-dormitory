@@ -64,16 +64,21 @@ float World::vehicleMass(Id id) const {
          : k == VehicleKind::CompactCar ? 1500
                                         : 3000;
 }
-float World::freightHeight(Id id) const {
+float World::freightHeight(Id id, double at) const {
   const auto &r = roads.at(id);
   if (!r.moving)
     return r.height;
   float t =
-      std::clamp(float((time - r.departAt) / std::max(.01, r.arriveAt - r.departAt)), 0.f, 1.f);
+      std::clamp(float((at - r.departAt) / std::max(.01, r.arriveAt - r.departAt)), 0.f, 1.f);
   t = t * t * (3 - 2 * t);
   return r.startHeight + (r.targetHeight - r.startHeight) * t;
 }
-float World::supportHeight(Vec3 p, float ceiling) const {
+bool World::freightGateClosed(Id id, int floor) const {
+  const auto &road = roads.at(id);
+  return road.moving || (floor != road.from && floor != road.to) ||
+         std::abs(road.height - floor * 3.f) > .15f;
+}
+float World::supportHeight(Vec3 p, float ceiling, bool passengerLift) const {
   float best = -10000;
   for (int floor = std::min(config.floors - 1, int(std::floor((ceiling + .001f) / 3)));
        floor >= std::max(0, int(std::floor((p.y - 6) / 3))); --floor) {
@@ -94,6 +99,16 @@ float World::supportHeight(Vec3 p, float ceiling) const {
       if (h <= ceiling + .001f)
         best = std::max(best, h);
     }
+  if (passengerLift && std::abs(p.z) < LiftCar::halfDepth) {
+    float half = liftHalfWidth();
+    for (const auto &lift : lifts) {
+      float y = liftHeight(lift.id);
+      if (y <= ceiling + .001f &&
+          (std::abs(p.x) < half || (p.x >= half && p.x < half + 2.4f &&
+                                   std::abs(p.z) < 1.35f && liftDoorsOpen(lift.id))))
+        best = std::max(best, y);
+    }
+  }
   return best;
 }
 bool World::vehicleContact(Id id, Vec3 p, float yaw, Id other) const {

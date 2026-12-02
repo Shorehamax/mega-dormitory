@@ -1215,12 +1215,19 @@ int main() {
     Body b{{200, 3, 180}, {}, true};
     w.moveBody(0, b, {}, .05f);
     require(b.grounded && b.position.y == 3, "Large floor had no collision support");
-    b = {{0, 15, 0}, {}, false};
+    b = {{0, 15, 4}, {}, false};
     float impact = 0;
     for (int i = 0; i < 600; ++i)
       impact = std::max(impact, w.moveBody(0, b, {}, .01f));
     require(b.grounded && b.position.y == 0 && fallDamage(impact) > 50,
-            "Shaft fall has no consequence");
+             "Shaft fall has no consequence");
+    b = {{0, 15, 0}, {}, false};
+    float cabinImpact = 0;
+    for (int i = 0; i < 600; ++i)
+      cabinImpact = std::max(cabinImpact, w.moveBody(0, b, {}, .01f));
+    require(b.grounded && std::abs(b.position.y - LiftCar::roofHeight) < .001f &&
+                cabinImpact > 7 && cabinImpact < impact,
+            "The cabin roof did not intercept the fall through its footprint");
   });
   test("Expansion requires authority, funds and actual construction attendance", [] {
     Config c;
